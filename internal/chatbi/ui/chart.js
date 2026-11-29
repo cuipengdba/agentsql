@@ -154,7 +154,7 @@ export function renderChart(series, type) {
   return figure;
 }
 
-export function resultChartPanel(result, storedChart, table, t) {
+export function resultChartPanel(result, storedChart, table, t, addToDashboard) {
   const available = chartFields(result), initial = chartSeries(result);
   if (!initial) {
     if (result?.truncated !== true) return table;
@@ -166,6 +166,8 @@ export function resultChartPanel(result, storedChart, table, t) {
   const controls = document.createElement('div'); controls.className = 'chart-controls';
   const plot = document.createElement('div'); plot.className = 'chart-plot';
   const note = document.createElement('p'); note.className = 'chart-note';
+  const add = document.createElement('button'); add.type = 'button'; add.textContent = t('dashboardAddChart');
+  add.onclick = () => addToDashboard?.({ kind: active, chart_selection: { dimension: dimension.value, measures: selectedMeasures.slice() } });
   const dimension = document.createElement('select'), measures = document.createElement('select');
   measures.multiple = true; measures.size = Math.min(4, available.numeric.length);
   const addLabel = (key, input) => { const label = document.createElement('label'); label.append(document.createTextNode(t(key)), input); controls.append(label); };
@@ -205,6 +207,7 @@ export function resultChartPanel(result, storedChart, table, t) {
       button.disabled = type !== 'table' && (!series || (type === 'pie' && !pieAllowed(series)));
     }
     controls.hidden = active === 'table';
+    add.hidden = !addToDashboard || active === 'table' || !series || (active === 'pie' && !pieAllowed(series));
     if (active === 'table') { plot.replaceChildren(table); note.textContent = series?.truncated ? t('chartTruncated') : ''; return; }
     if (!series || (active === 'pie' && !pieAllowed(series))) {
       plot.replaceChildren(table); note.textContent = t('chartInvalid'); return;
@@ -218,6 +221,6 @@ export function resultChartPanel(result, storedChart, table, t) {
     measureChoices(); draw();
   };
   measures.onchange = () => { selectedMeasures = Array.from(measures.selectedOptions, option => option.value); draw(); };
-  measureChoices(); root.append(tabs, controls, plot, note); draw();
+  measureChoices(); root.append(tabs, controls, plot, note, add); draw();
   return root;
 }

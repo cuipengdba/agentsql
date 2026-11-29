@@ -22,7 +22,110 @@ export function setupDashboard({ api, t, node, get }) {
     $('dashboard-status').textContent = value;
     $('dashboard-status').classList.toggle('error', error);
   };
+  Object.assign(labels['zh-CN'], {
+    share:'共享给成员', viewers:'工作空间成员 ID，以逗号分隔', saveShare:'保存共享',
+    sharedRefresh:'刷新共享看板', shareLink:'共享链接',
+    sharedUnavailable:'当前权限下无法读取这张图表。', shareUnavailable:'当前无法打开共享看板。',
+  });
+  Object.assign(labels.en, {
+    share:'Share with members', viewers:'Workspace member IDs, comma-separated', saveShare:'Save sharing',
+    sharedRefresh:'Refresh shared dashboard', shareLink:'Shared link',
+    sharedUnavailable:'This chart is unavailable under current permissions.', shareUnavailable:'This shared dashboard is unavailable.',
+  });
+  const shareButton = node('button'); shareButton.type = 'button';
+  const sharePanel = node('div', undefined, 'dashboard-toolbar'); sharePanel.hidden = true;
+  const viewerInput = node('input'); viewerInput.type = 'text'; viewerInput.maxLength = 176;
+  const saveShare = node('button'); saveShare.type = 'button';
+  const shareLink = node('a'); shareLink.hidden = true;
+  toolbar.append(shareButton);
+  toolbar.after(sharePanel);
+  sharePanel.append(viewerInput, saveShare, shareLink);
+  const sharedPanel = node('section', undefined, 'dashboard-shared'); sharedPanel.hidden = true;
+  $('dashboard-editor').after(sharedPanel);
+  let shareEpoch = 0;
+  function closeSharing() {
+    shareEpoch++;
+    sharePanel.hidden = true;
+    shareLink.hidden = true;
+    sharedPanel.hidden = true;
+    sharedPanel.replaceChildren();
+    viewerInput.value = '';
+  }
+  function sharingLabels() {
+    shareButton.textContent = label('share');
+    viewerInput.placeholder = label('viewers');
+    viewerInput.setAttribute('aria-label', label('viewers'));
+    saveShare.textContent = label('saveShare');
+    shareLink.textContent = label('shareLink');
+  }
+  function setShareLink(id, grant) {
+    const href = new URL('/', location.href);
+    href.searchParams.set('shared_dashboard', id);
+    href.searchParams.set('lang', document.documentElement.lang);
+    shareLink.href = href.href; shareLink.hidden = !grant.viewers?.length;
+  }
+  shareButton.onclick = async () => {
+    if (!selected?.id) { status(label('saveFirst'), true); return; }
+    closeSharing();
+    sharingLabels();
+    const id = selected.id, epoch = shareEpoch;
+    try {
+      const endpoint = '/agentsql/dashboards/' + encodeURIComponent(id) + '/share';
+      let grant = await api(endpoint);
+      if (!active || epoch !== shareEpoch || selected?.id !== id) return;
+      viewerInput.value = (grant.viewers || []).join(', ');
+      sharePanel.hidden = false;
+      setShareLink(id, grant);
+      viewerInput.focus();
+      saveShare.onclick = async () => {
+        if (!active || epoch !== shareEpoch || selected?.id !== id) return;
+        const viewers = viewerInput.value.split(',').map(value => value.trim()).filter(Boolean);
+        if (viewers.length > 8 || !viewers.every(value => /^\d{1,20}$/.test(value))) {
+          status(label('viewers'), true); return;
+        }
+        saveShare.disabled = true;
+        try {
+          grant = await api(endpoint, {viewers, revision:grant.revision}, 'PUT');
+          if (!active || epoch !== shareEpoch || selected?.id !== id) return;
+          setShareLink(id, grant);
+          status(t('dashboardSaved'));
+        } catch {
+          if (active && epoch === shareEpoch) status(t('failed'), true);
+        } finally { saveShare.disabled = false; }
+      };
+    } catch { if (active && epoch === shareEpoch) status(t('failed'), true); }
+  };
+  async function openShared(id) {
+    if (!/^[a-f0-9]{32}$/.test(id)) return;
+    closeSharing();
+    const epoch = shareEpoch;
+    selected = null; results = {};
+    $('dashboard-editor').hidden = true;
+    sharedPanel.hidden = false;
+    status(t('reading'));
+    try {
+      const view = await api('/agentsql/shared-dashboards/' + id);
+      if (!active || epoch !== shareEpoch) return;
+      const title = node('h2', view.name);
+      const refresh = node('button', label('sharedRefresh')); refresh.type = 'button';
+      refresh.onclick = () => { void openShared(id); };
+      sharedPanel.append(title, refresh);
+      for (const card of view.cards || []) {
+        const shell = node('article', undefined, 'dashboard-card');
+        shell.append(node('h3', card.title));
+        const data = view.results?.[card.id];
+        const series = data && chartSeries(data, card.chart_selection);
+        if (series && (card.kind !== 'pie' || pieAllowed(series))) {
+          shell.append(renderChart(series, card.kind));
+          shell.append(node('small', `${t('audit')} #${data.audit_id}`, 'dashboard-audit'));
+        } else shell.append(node('p', label('sharedUnavailable'), 'dashboard-note'));
+        sharedPanel.append(shell);
+      }
+      status('');
+    } catch { if (active && epoch === shareEpoch) status(label('shareUnavailable'), true); }
+  }
   const hidden = () => {
+    closeSharing();
     active = false;
     $('dashboards').hidden = true;
     $('dashboards-nav').classList.remove('active');
@@ -92,7 +195,7 @@ export function setupDashboard({ api, t, node, get }) {
         const data = results[card.id];
         if (!data) shell.append(node('p', t('dashboardPending'), 'dashboard-note'));
         else {
-          const series = chartSeries(data);
+          const series = chartSeries(data, card.chart_selection);
           if (card.kind === 'table') shell.append(renderTable(data));
           else if (series && (card.kind !== 'pie' || pieAllowed(series))) shell.append(renderChart(series, card.kind));
           else shell.append(node('p', t('dashboardNoChart'), 'dashboard-note'));
@@ -118,6 +221,7 @@ export function setupDashboard({ api, t, node, get }) {
     if (active) renderList();
   }
   async function load(id) {
+    closeSharing();
     status(t('reading'));
     selected = null; results = {}; preview = false; $('dashboard-editor').hidden = true;
     try {
@@ -134,12 +238,14 @@ export function setupDashboard({ api, t, node, get }) {
   }
   async function show() {
     if (active) return;
+    sharingLabels();
     active = true; $('dashboards').hidden = false; $('dashboards-nav').classList.add('active');
     renderRecordChoices(); listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); status(t('reading'));
     try { await refreshList(); status(''); }
     catch { if (active) status(t('failed'), true); }
   }
   $('dashboard-new').onclick = () => {
+    closeSharing();
     selected = { name: '', tabs: [], cards: [], revision: 0 }; results = {}; activeTab = ''; preview = false;
     $('dashboard-name').value = ''; $('dashboard-editor').hidden = false;
     renderList(); renderTabs(); renderCards(); status(''); $('dashboard-name').focus();
@@ -227,7 +333,15 @@ export function setupDashboard({ api, t, node, get }) {
   };
   listSearch.oninput = renderList;
   return {
-    show, hide: hidden, visible: () => active,
+    show, openShared, hide: hidden, visible: () => active,
+    addAnswerCard(recordID, configuration) {
+      if (!active || !records.some(record => String(record.id) === String(recordID))) return;
+      if (!selected) $('dashboard-new').onclick();
+      if (!selected || selected.cards.length >= 32 || preview) return;
+      selected.cards.push({ id: key(), record_id: String(recordID), kind: configuration.kind, title: t('dashboardChart'),
+        chart_selection: configuration.chart_selection, tab_id: activeTab, span: 1 });
+      renderCards();
+    },
     setRecords(chat) {
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();

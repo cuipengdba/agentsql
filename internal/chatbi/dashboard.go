@@ -12,20 +12,48 @@ import (
 
 var ErrInvalidDashboard = errors.New("invalid dashboard configuration")
 
+type DashboardChartSelection struct {
+	Dimension string   `json:"dimension"`
+	Measures  []string `json:"measures"`
+}
+
+func (selection DashboardChartSelection) matches(data QueryData, kind string) bool {
+	if selection.Dimension == "" || len(selection.Dimension) > 256 || len(selection.Measures) == 0 ||
+		len(selection.Measures) > 4 || (kind == "pie" && len(selection.Measures) != 1) {
+		return false
+	}
+	fields := make(map[string]bool, len(data.Fields))
+	for _, field := range data.Fields {
+		fields[field] = true
+	}
+	if !fields[selection.Dimension] {
+		return false
+	}
+	delete(fields, selection.Dimension)
+	for _, measure := range selection.Measures {
+		if measure == "" || len(measure) > 256 || !fields[measure] {
+			return false
+		}
+		delete(fields, measure)
+	}
+	return true
+}
+
 // Dashboard cards retain text, tab layout, and references to owned
 // query records. Query rows are never persisted with the canvas.
 type DashboardCard struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	Title    string `json:"title"`
-	Text     string `json:"text,omitempty"`
-	RecordID ID     `json:"record_id,omitempty"`
-	TabID    string `json:"tab_id,omitempty"`
-	Span     int    `json:"span,omitempty"`
-	X        int    `json:"x,omitempty"`
-	Y        int    `json:"y,omitempty"`
-	SizeX    int    `json:"size_x,omitempty"`
-	SizeY    int    `json:"size_y,omitempty"`
+	ID             string                   `json:"id"`
+	Kind           string                   `json:"kind"`
+	Title          string                   `json:"title"`
+	Text           string                   `json:"text,omitempty"`
+	RecordID       ID                       `json:"record_id,omitempty"`
+	TabID          string                   `json:"tab_id,omitempty"`
+	Span           int                      `json:"span,omitempty"`
+	X              int                      `json:"x,omitempty"`
+	Y              int                      `json:"y,omitempty"`
+	SizeX          int                      `json:"size_x,omitempty"`
+	SizeY          int                      `json:"size_y,omitempty"`
+	ChartSelection *DashboardChartSelection `json:"chart_selection,omitempty"`
 	// Legacy SQLBot SQTab pages contain only validated child cards. Query
 	// rows and client-supplied SQL are never retained in this structure.
 	TabPages    []DashboardTabPage `json:"tab_pages,omitempty"`
@@ -145,20 +173,26 @@ func (service *Service) dashboardCardsValid(ctx context.Context, p Principal, ta
 			return ErrInvalidDashboard
 		}
 		seen[card.ID] = true
+		if card.ChartSelection != nil && (card.Kind == "text" || card.Kind == "table" || card.Kind == "tab") {
+			return ErrInvalidDashboard
+		}
 		switch card.Kind {
 		case "text":
 			if card.RecordID != "" {
 				return ErrInvalidDashboard
 			}
-		case "table", "bar", "line", "pie":
+		case "table", "bar", "horizontal", "line", "pie":
 			if !card.RecordID.Valid() || card.Text != "" {
 				return ErrInvalidDashboard
 			}
 			// The referenced record must be owned by this user in this workspace
 			// and the source must still be available. No result is kept here.
-			record, err := service.Record(ctx, p, card.RecordID, false)
+			record, err := service.Record(ctx, p, card.RecordID, card.ChartSelection != nil)
 			if err != nil {
 				return err
+			}
+			if card.ChartSelection != nil && (record.Data == nil || record.Data.AuditID <= 0 || !card.ChartSelection.matches(*record.Data, card.Kind)) {
+				return ErrInvalidDashboard
 			}
 			if _, err := service.binding(ctx, p, record.Datasource); err != nil {
 				return err

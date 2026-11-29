@@ -408,6 +408,13 @@ func TestManagedQueryNullMetadataDoesNotExposeProtectedCells(t *testing.T) {
 	managed := pipelineToolResponse(response, true, true).Data.(pipelineData)
 	require.Equal(t, []byte{1}, managed.NullBitmap)
 	require.Equal(t, []byte{1}, managed.ExactNumericBitmap)
+	typedChart := pipelineToolResponse(response, false, true).Data.(pipelineData)
+	require.Equal(t, []byte{1}, typedChart.NullBitmap)
+	require.Equal(t, []byte{1}, typedChart.ExactNumericBitmap)
+	response.Result.ExactNumericBitmap = nil
+	untyped := pipelineToolResponse(response, false, true).Data.(pipelineData)
+	require.Empty(t, untyped.NullBitmap)
+	response.Result.ExactNumericBitmap = []byte{1}
 	response.Redact.TouchedColumns = map[int]mask.SensitiveType{0: mask.TypeGeneric}
 	protected := pipelineToolResponse(response, true, true).Data.(pipelineData)
 	require.Empty(t, protected.NullBitmap)
