@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +17,40 @@ func sqlbotTestBinding(t *testing.T, s *Store) SQLBotBinding {
 	_, err := s.RBAC().CreateUser(context.Background(), model.User{ID: "sqlbot-human", TenantID: DefaultTenantID, Username: "sqlbot-human", DisplayName: "Human", PasswordHash: "test-hash", Status: "active"})
 	require.NoError(t, err)
 	return SQLBotBinding{WorkspaceID: "1", DatasourceName: "Sales", SQLBotUserID: "1", AgentSQLUserID: "sqlbot-human", AgentID: agent.ID, DatasourceID: ds.ID, SchemaName: "public", NumericColumns: []string{"amount"}, Enabled: true}
+}
+
+func TestSQLBotBindingConcurrentCreation(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	r := s.SQLBotBindings()
+	binding := sqlbotTestBinding(t, s)
+	// Exercise all four SQLite metadata connections at once.
+	const count = 4
+	start := make(chan struct{})
+	results := make(chan error, count)
+	for i := range count {
+		go func() {
+			b := binding
+			b.SQLBotUserID = strconv.Itoa(i + 1)
+			<-start
+			_, _, err := r.Create(ctx, b, "operator")
+			results <- err
+		}()
+	}
+	close(start)
+	var failures []error
+	for range count {
+		if err := <-results; err != nil {
+			failures = append(failures, err)
+		}
+	}
+	require.Empty(t, failures)
+	bindings, err := r.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, bindings, count)
+	var audits int
+	require.NoError(t, s.metaDB.QueryRow(`SELECT COUNT(*) FROM management_audit_outbox WHERE action='sqlbot_binding.create'`).Scan(&audits))
+	require.Equal(t, count, audits)
 }
 
 func TestSQLBotBindingIsolationCredentialRotationAndRevocation(t *testing.T) {
@@ -203,6 +238,9 @@ func TestSQLBotBindingRejectsAmbiguousAndInvalidConfigurations(t *testing.T) {
 		_, _, err = r.Create(ctx, candidate, "operator")
 		require.ErrorIs(t, err, ErrSQLBotBindingInvalid)
 	}
+	stored, err := r.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
 	for _, credential := range []string{"", strings.Repeat("x", 100), strings.Repeat("!", 43)} {
 		_, err = r.ResolveConnector(ctx, credential)
 		require.ErrorIs(t, err, ErrSQLBotBindingDenied)
