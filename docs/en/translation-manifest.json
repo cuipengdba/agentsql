@@ -1440,6 +1440,11 @@
       "source": "docs/v4.20.0-design.md",
       "english": "docs/en/v4.20.0-design.md",
       "source_sha256": "d4ade5fa38db0cb3c293e207ecb2069ce851badf97f06629788a7a15a72425c4"
+    },
+    {
+      "source": "docs/v4.21.0-design.md",
+      "english": "docs/en/v4.21.0-design.md",
+      "source_sha256": "8362d79d9c8a43c4e667a06a5348dcfc09da691eb6417895da94505132a7c580"
     }
   ]
 }
