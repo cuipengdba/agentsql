@@ -110,7 +110,10 @@ func (service *Service) semanticSchemaWithPermissionSnapshot(ctx context.Context
 }
 
 func (service *Service) query(ctx context.Context, principal Principal, binding Binding, sql string) (QueryData, error) {
-	variables := service.newRowVariableSnapshot(ctx, principal)
+	return service.queryWithVariables(ctx, principal, binding, sql, service.newRowVariableSnapshot(ctx, principal))
+}
+
+func (service *Service) queryWithVariables(ctx context.Context, principal Principal, binding Binding, sql string, variables *rowVariableSnapshot) (QueryData, error) {
 	snapshot, err := service.dataPermissionSnapshot(ctx, principal.Workspace)
 	if err != nil {
 		return QueryData{}, err

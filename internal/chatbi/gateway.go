@@ -181,6 +181,9 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	if err != nil {
 		return nil, r, err
 	}
+	if expected, pinned := ctx.Value(sharedGatewayScopeKey{}).(sharedGatewayScope); pinned && expected != r.sharedScope() {
+		return nil, r, ErrGatewaySourceDenied
+	}
 	u, _ := url.Parse(gateway.Endpoint)
 	client := mcp.NewClient(&mcp.Implementation{Name: "agentsql-chatbi", Version: "1"}, nil)
 	httpClient := &http.Client{Transport: gatewayTransport{gateway, u, b.AgentKey, r.Token}, Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -278,7 +281,9 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 		return QueryData{}, ErrGateway
 	}
 	if len(result.NullBitmap) != 0 {
-		if b.ManagedFileID == "" || len(result.NullBitmap) > (cells+7)/8 {
+		managed := b.ManagedFileID != ""
+		typedPostgreSQL := b.Dialect == "pg" && len(result.ExactNumericBitmap) != 0
+		if (!managed && !typedPostgreSQL) || len(result.NullBitmap) > (cells+7)/8 {
 			return QueryData{}, ErrGateway
 		}
 		if tail := cells % 8; tail != 0 && len(result.NullBitmap) == (cells+7)/8 && result.NullBitmap[len(result.NullBitmap)-1]>>tail != 0 {

@@ -234,7 +234,13 @@ async function enter(){
   $('login').hidden=true;$('login-tools').hidden=true;$('workspace').hidden=false;
   if(!sourceList.length)status(t('empty'),true);
   await history();
-  void loadSuggestions();
+  const sharedDashboard = new URLSearchParams(location.search).get('shared_dashboard');
+  if (/^[a-f0-9]{32}$/.test(sharedDashboard || '')) {
+    await showDashboards();
+    await dashboard.openShared(sharedDashboard);
+  } else {
+    void loadSuggestions();
+  }
 }
 function show(chat){
   $('welcome').hidden=true;$('conversation').replaceChildren();
@@ -263,7 +269,11 @@ function show(chat){
         const body=node('tbody');
         for(const item of data.data){const row=node('tr');for(const field of data.fields||[])row.append(node('td',item[field]===null?'—':String(item[field]??'')));body.append(row);}
         table.append(body);wrap.append(table);
-        answer.append(resultChartPanel(data,record.chart,wrap,t));
+        answer.append(resultChartPanel(data, record.chart, wrap, t, async configuration => {
+          if (controller || !record.finish || record.error || record.action || !record.sql) return;
+          await showDashboards();
+          dashboard.addAnswerCard(record.id, configuration);
+        }));
       }
       answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_id}`,'audit'));
       for(const format of ['csv','xlsx']){

@@ -1425,6 +1425,11 @@
       "source": "docs/v4.19.0-design.md",
       "english": "docs/en/v4.19.0-design.md",
       "source_sha256": "4d9486266219ee84f11e8e5a86291e65110dbe79546ae498c3070f4d37c862bb"
+    },
+    {
+      "source": "docs/v4.20.0-design.md",
+      "english": "docs/en/v4.20.0-design.md",
+      "source_sha256": "d4ade5fa38db0cb3c293e207ecb2069ce851badf97f06629788a7a15a72425c4"
     }
   ]
 }

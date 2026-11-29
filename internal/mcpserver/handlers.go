@@ -529,7 +529,7 @@ func pipelineToolResponse(response pipeline.Response, managedQuery, scopedQuery 
 	}
 	if response.Result != nil && (response.Decision == model.DecisionAllow || response.Decision == model.DecisionWarn) &&
 		len(response.Redact.TouchedColumns) == 0 && response.Redact.MaskedCells == 0 {
-		if managedQuery {
+		if managedQuery || (scopedQuery && len(response.Result.ExactNumericBitmap) != 0) {
 			data.NullBitmap = response.Result.NullBitmap
 		}
 		if scopedQuery {
