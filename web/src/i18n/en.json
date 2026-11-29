@@ -1529,5 +1529,19 @@
   "离线交付与跨版本升级指南": "Offline delivery and cross-version upgrade guide",
   "导出诊断包": "Export a support bundle",
   "在服务器上导出只读诊断，便于排查元数据库和审计库的版本及可用性。输出只含固定检查结果和产品能力证据，不包含连接串、凭据、SQL、日志或业务数据。": "Export read-only diagnostics on the server to inspect metadata and audit store versions and availability. The output contains fixed check results and product capability evidence, without connection strings, credentials, SQL, logs or business data.",
-  "输出路径必须是新文件；已有文件和符号链接会被拒绝。返回码 0 表示就绪，2 表示待迁移，1 表示检查受阻；检查受阻时也会保存诊断结果。": "The output must be a new file; existing files and symlinks are refused. Exit code 0 means ready, 2 means migrations pending, and 1 means blocked. Blocked checks also produce a diagnostic report."
+  "输出路径必须是新文件；已有文件和符号链接会被拒绝。返回码 0 表示就绪，2 表示待迁移，1 表示检查受阻；检查受阻时也会保存诊断结果。": "The output must be a new file; existing files and symlinks are refused. Exit code 0 means ready, 2 means migrations pending, and 1 means blocked. Blocked checks also produce a diagnostic report.",
+  "服务未返回策略修订号": "The service returned no policy revision",
+  "策略已变化，请刷新并重新选择": "The policy changed. Refresh and select it again.",
+  "请选择具有明确数据库、表及列清单的允许策略": "Select an allow policy with a specific database, table, and column list.",
+  "读取 MySQL 列策略失败": "Could not read the MySQL column policy",
+  "MySQL 列授权已登记": "MySQL column grants enrolled",
+  "登记失败，请核对目录账号或刷新策略": "Enrollment failed. Check the catalog account or refresh the policy.",
+  "登记列授权": "Enroll column grants",
+  "MySQL 单表查询须完成列授权登记": "Enroll column grants before MySQL single-table queries",
+  "先配置独立目录账号，再提交同范围的表与列允许策略。对已保存的列策略登记输出列和引用列。目录无法确认时查询会拒绝。": "Configure a separate catalog account and save matching table and column allow policies. Enroll output and reference columns for the saved policy. Queries are denied when the catalog cannot be verified.",
+  "登记 MySQL 列授权": "Enroll MySQL column grants",
+  "登记到当前策略修订": "Enroll for current revision",
+  "输出列": "Output columns",
+  "引用列": "Reference columns",
+  "输出列可在结果中显示。引用列可用于经过授权的过滤条件。登记后重新校验连接与问数。": "Output columns can appear in results. Reference columns can appear in authorized filters. Verify the connection and Q&A after enrollment."
 }

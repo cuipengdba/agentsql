@@ -15,6 +15,8 @@ import (
 
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/google/uuid"
+	modernsqlite "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite/lib"
 )
 
 var (
@@ -233,18 +235,13 @@ func (r *SQLBotBindingRepository) create(ctx context.Context, b SQLBotBinding, a
 		hash = hex.EncodeToString(digest[:])
 	}
 	b.ConnectorTokenHash = hash
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.insertBinding(ctx, b)
 	if err != nil {
 		return SQLBotBinding{}, "", err
 	}
 	defer tx.Rollback()
 	if err = r.validateReferences(ctx, tx, b); err != nil {
 		return SQLBotBinding{}, "", err
-	}
-	columns, _ := json.Marshal(b.NumericColumns)
-	_, err = tx.ExecContext(ctx, r.bind(`INSERT INTO sqlbot_bindings(id,tenant_id,workspace_id,datasource_name,sqlbot_user_id,agentsql_user_id,agent_id,datasource_id,schema_name,numeric_columns,agent_key_env,connector_token_env,connector_token_hash,parent_binding_id,parent_binding_revision,enabled,revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`), b.ID, b.TenantID, b.WorkspaceID, b.DatasourceName, b.SQLBotUserID, b.AgentSQLUserID, b.AgentID, b.DatasourceID, b.SchemaName, string(columns), b.AgentKeyEnv, b.ConnectorTokenEnv, b.ConnectorTokenHash, b.ParentBindingID, b.ParentRevision, b.Enabled)
-	if err != nil {
-		return SQLBotBinding{}, "", ErrSQLBotBindingInvalid
 	}
 	if err = r.audit(ctx, tx, b, actorID, "sqlbot_binding.create"); err != nil {
 		return SQLBotBinding{}, "", err
@@ -254,6 +251,37 @@ func (r *SQLBotBindingRepository) create(ctx context.Context, b SQLBotBinding, a
 	}
 	b, err = r.Get(ctx, b.ID)
 	return b, plain, err
+}
+
+// insertBinding acquires SQLite's writer before reference reads can start a
+// stale snapshot. Only a busy first statement can be retried after rollback.
+// The caller validates references, appends the audit and commits only once.
+func (r *SQLBotBindingRepository) insertBinding(ctx context.Context, b SQLBotBinding) (*sql.Tx, error) {
+	const maxAttempts = 3
+	columns, _ := json.Marshal(b.NumericColumns)
+	for attempt := 1; ; attempt++ {
+		tx, err := r.db.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		_, err = tx.ExecContext(ctx, r.bind(`INSERT INTO sqlbot_bindings(id,tenant_id,workspace_id,datasource_name,sqlbot_user_id,agentsql_user_id,agent_id,datasource_id,schema_name,numeric_columns,agent_key_env,connector_token_env,connector_token_hash,parent_binding_id,parent_binding_revision,enabled,revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`), b.ID, b.TenantID, b.WorkspaceID, b.DatasourceName, b.SQLBotUserID, b.AgentSQLUserID, b.AgentID, b.DatasourceID, b.SchemaName, string(columns), b.AgentKeyEnv, b.ConnectorTokenEnv, b.ConnectorTokenHash, b.ParentBindingID, b.ParentRevision, b.Enabled)
+		if err == nil {
+			return tx, nil
+		}
+		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			return nil, errors.Join(err, rollbackErr)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		var sqliteErr *modernsqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != sqlite.SQLITE_BUSY {
+			return nil, ErrSQLBotBindingInvalid
+		}
+		if attempt == maxAttempts {
+			return nil, err
+		}
+	}
 }
 
 func (r *SQLBotBindingRepository) Update(ctx context.Context, b SQLBotBinding, actorID string) (SQLBotBinding, error) {

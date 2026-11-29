@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { listAgents } from "@/api/agents";
 import { listDatasources } from "@/api/datasources";
-import { createPolicy, deletePolicy, listPolicies, preflightPolicy, updatePolicy } from "@/api/policies";
+import { bindMySQLColumnPolicy, createPolicy, deletePolicy, listPolicies, preflightPolicy, readPolicyRevision, updatePolicy } from "@/api/policies";
+import type { MySQLColumnGrant } from "@/api/policies";
 import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { configLabel, objectTypeMeta, policyActionMeta } from "@/constants/labels";
@@ -71,6 +72,10 @@ export function Policies() {
   const [changes, setChanges] = useState<PolicyChange[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [mysqlBinding, setMySQLBinding] = useState<{ policy: PolicyView; revision: string; columns: string[] } | null>(null);
+  const [mysqlOutput, setMySQLOutput] = useState<string[]>([]);
+  const [mysqlReference, setMySQLReference] = useState<string[]>([]);
+  const [bindingBusy, setBindingBusy] = useState(false);
   const [preflightSQL, setPreflightSQL] = useState("");
   const [preflightResult, setPreflightResult] = useState<PolicyPreflightView | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(false);
@@ -139,6 +144,58 @@ export function Policies() {
     setChanges([]);
     setList([]);
     setPreflightResult(null);
+  };
+
+  const openMySQLBinding = async (row: PolicyView) => {
+    if (changes.length || saving || bindingBusy) return;
+    setBindingBusy(true);
+    try {
+      const { data: current, revision } = await readPolicyRevision(row.id);
+      if (current.agent_id !== row.agent_id || current.datasource_id !== row.datasource_id ||
+          current.object_type !== "column" || current.action !== "allow" || current.row_filter ||
+          current.object_name !== row.object_name || current.columns !== row.columns) {
+        throw new Error("策略已变化，请刷新并重新选择");
+      }
+      const columns = cleanColumns(current.columns?.split(","));
+      if (!columns.length || !/^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/.test(current.object_name)) {
+        throw new Error("请选择具有明确数据库、表及列清单的允许策略");
+      }
+      if (!mountedRef.current) return;
+      setMySQLOutput([]);
+      setMySQLReference([]);
+      setMySQLBinding({ policy: current, revision, columns });
+    } catch (error: unknown) {
+      if (mountedRef.current) void message.error(apiErrorMessage(error, "读取 MySQL 列策略失败"));
+    } finally {
+      if (mountedRef.current) setBindingBusy(false);
+    }
+  };
+
+  const submitMySQLBinding = async () => {
+    if (!mysqlBinding || !mysqlOutput.length || bindingBusy || changes.length) return;
+    const { policy, revision, columns } = mysqlBinding;
+    if (policy.agent_id !== agentID || policy.datasource_id !== datasourceID) return;
+    const [schema, table] = policy.object_name.split(".");
+    const grants: MySQLColumnGrant[] = [
+      ...mysqlOutput.filter(name => columns.includes(name)).map(column => ({ column, usage: "output" as const })),
+      ...mysqlReference.filter(name => columns.includes(name)).map(column => ({ column, usage: "reference" as const })),
+    ];
+    if (grants.length > 256 || !grants.some(grant => grant.usage === "output")) return;
+    setBindingBusy(true);
+    try {
+      await bindMySQLColumnPolicy(policy.id, revision, { schema, table, grants });
+      if (!mountedRef.current) return;
+      setMySQLBinding(null);
+      void message.success("MySQL 列授权已登记");
+      await load();
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+      setMySQLBinding(null);
+      await load();
+      void message.error(apiErrorMessage(error, "登记失败，请核对目录账号或刷新策略"));
+    } finally {
+      if (mountedRef.current) setBindingBusy(false);
+    }
   };
 
   const runPreflight = async () => {
@@ -253,16 +310,18 @@ export function Policies() {
     }
   };
 
+  const selectedDatasource = datasources.find((source) => source.id === datasourceID);
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
     { title: "动作", dataIndex: "action", width: 90, render: (value: string) => <Tag color={policyActionMeta[value as keyof typeof policyActionMeta]?.color}>{configLabel(policyActionMeta, value)}</Tag> },
     { title: "授权列", dataIndex: "columns", width: 220, ellipsis: true, render: (value: string | null) => value || "—" },
     { title: "行过滤", dataIndex: "row_filter", ellipsis: true, render: (value: string | null) => value || "—" },
-    { title: "操作", key: "action", width: 150, render: (_: unknown, row: PolicyView) => <Space size={4}><Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
+    { title: "操作", key: "action", width: selectedDatasource?.db_type === "mysql" ? 225 : 150, render: (_: unknown, row: PolicyView) => <Space size={4}>
+      {selectedDatasource?.db_type === "mysql" && row.object_type === "column" && row.action === "allow" && <Button type="link" size="small" disabled={Boolean(changes.length) || saving || bindingBusy} onClick={() => void openMySQLBinding(row)}>登记列授权</Button>}
+      <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
   ];
 
-  const selectedDatasource = datasources.find((source) => source.id === datasourceID);
   const hasColumnPolicy = list.some((policy) => policy.object_type === "column") || changes.some((change) => change.after?.object_type === "column");
 
   return (
@@ -273,9 +332,11 @@ export function Policies() {
       </section>
       {!agentID || !datasourceID ? <div className="cfg-empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先选择 Agent 与数据源" /></div> : <>
         {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="策略加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
-        {hasColumnPolicy && <Alert className="cfg-inline-alert" type={selectedDatasource?.db_type === "postgres" || selectedDatasource?.db_type === "clickhouse" || selectedDatasource?.db_type === "milvus" ? "warning" : "error"} showIcon
-          message={selectedDatasource?.db_type === "postgres" ? "列级策略要求 PostgreSQL B2 绑定器可用" : selectedDatasource?.db_type === "clickhouse" ? "ClickHouse query_analytics 必须同时配置精确表授权和显式列授权" : selectedDatasource?.db_type === "milvus" ? "Milvus search_vectors 必须同时配置精确 collection 授权和显式字段授权" : "当前数据源的列级授权尚无可验证路径"}
-          description={selectedDatasource?.db_type === "postgres"
+        {hasColumnPolicy && <Alert className="cfg-inline-alert" type={selectedDatasource?.db_type === "postgres" || selectedDatasource?.db_type === "mysql" || selectedDatasource?.db_type === "clickhouse" || selectedDatasource?.db_type === "milvus" ? "warning" : "error"} showIcon
+          message={selectedDatasource?.db_type === "mysql" ? "MySQL 单表查询须完成列授权登记" : selectedDatasource?.db_type === "postgres" ? "列级策略要求 PostgreSQL B2 绑定器可用" : selectedDatasource?.db_type === "clickhouse" ? "ClickHouse query_analytics 必须同时配置精确表授权和显式列授权" : selectedDatasource?.db_type === "milvus" ? "Milvus search_vectors 必须同时配置精确 collection 授权和显式字段授权" : "当前数据源的列级授权尚无可验证路径"}
+          description={selectedDatasource?.db_type === "mysql"
+            ? "先配置独立目录账号，再提交同范围的表与列允许策略。对已保存的列策略登记输出列和引用列。目录无法确认时查询会拒绝。"
+            : selectedDatasource?.db_type === "postgres"
             ? "B2 不可用时，带列级策略的 SELECT 会在执行前失败关闭；多表 JOIN、自连接、谓词和通配列不会退回表级授权。上线前请在目标数据源验证 B2 健康状态与拒绝审计。"
             : selectedDatasource?.db_type === "clickhouse"
               ? "表对象请填写 database.table，列策略使用相同对象；返回列和过滤列均须在白名单内。通用 query SQL 路径不适用于 ClickHouse 的受控查询。"
@@ -312,6 +373,24 @@ export function Policies() {
         </Form>
       </Drawer>
 
+      <Modal open={Boolean(mysqlBinding)} title="登记 MySQL 列授权" okText="登记到当前策略修订"
+        okButtonProps={{ disabled: !mysqlOutput.length || Boolean(changes.length) || mysqlOutput.length + mysqlReference.length > 256 }}
+        confirmLoading={bindingBusy} closable={!bindingBusy} maskClosable={!bindingBusy}
+        cancelButtonProps={{ disabled: bindingBusy }} onCancel={() => { if (!bindingBusy) setMySQLBinding(null); }}
+        onOk={() => void submitMySQLBinding()}>
+        {mysqlBinding && <Form layout="vertical">
+          <Descriptions size="small" column={1}><Descriptions.Item label="表">{mysqlBinding.policy.object_name}</Descriptions.Item></Descriptions>
+          <Form.Item label="输出列" required>
+            <Select aria-label="输出列" mode="multiple" options={mysqlBinding.columns.map(value => ({ value, label: value }))}
+              value={mysqlOutput} disabled={bindingBusy} onChange={setMySQLOutput} />
+          </Form.Item>
+          <Form.Item label="引用列">
+            <Select aria-label="引用列" mode="multiple" options={mysqlBinding.columns.map(value => ({ value, label: value }))}
+              value={mysqlReference} disabled={bindingBusy} onChange={setMySQLReference} />
+          </Form.Item>
+          <p>输出列可在结果中显示。引用列可用于经过授权的过滤条件。登记后重新校验连接与问数。</p>
+        </Form>}
+      </Modal>
       <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交" confirmLoading={saving} onOk={() => void commit()} onCancel={() => setPreviewOpen(false)}>
         <div className="cfg-diff-list">{changes.map((change, index) => <div className="cfg-diff" key={`${change.id}-${index}`}><Tag color={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "processing"}>{change.kind === "create" ? "新增" : change.kind === "update" ? "修改" : "删除"}</Tag><code>{change.id}</code><div><span>变更前</span><p>{policySummary(change.before)}</p></div><div><span>变更后</span><p>{policySummary(change.after)}</p></div></div>)}</div>
       </Modal>

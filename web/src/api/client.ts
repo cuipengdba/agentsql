@@ -87,6 +87,13 @@ export async function request<T>(config: ApiRequestConfig): Promise<T> {
   return response.data;
 }
 
+export async function requestWithRevision<T>(config: ApiRequestConfig): Promise<{ data: T; revision: string }> {
+  const response = await apiClient.request<T>(config);
+  const revision = response.headers.etag;
+  if (typeof revision !== "string" || !revision) throw new Error("服务未返回策略修订号");
+  return { data: response.data, revision };
+}
+
 export async function requestRaw<T>(config: ApiRequestConfig): Promise<T> {
   const response = await rawClient.request<T>(config);
   return response.data;
