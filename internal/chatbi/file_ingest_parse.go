@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -196,7 +197,7 @@ func parseCSVRows(data []byte) ([][]string, error) {
 }
 
 func fileSheetFromRows(name string, rows [][]string) (FileSheet, error) {
-	if name == "" || len(name) > 64 || strings.TrimSpace(name) != name || !validFileText(name) || len(rows) == 0 || len(rows) > maxFileRows+1 ||
+	if name == "" || utf8.RuneCountInString(name) > 31 || strings.ContainsAny(name, "\\/:*?[]\r\n\t") || strings.TrimSpace(name) != name || !validFileText(name) || len(rows) == 0 || len(rows) > maxFileRows+1 ||
 		len(rows[0]) == 0 || len(rows[0]) > maxFileFields {
 		return FileSheet{}, errFileImport
 	}
@@ -254,7 +255,13 @@ func inferFileField(rows [][]string, index int) string {
 			continue
 		}
 		nonempty = true
-		if _, err := strconv.ParseInt(value, 10, 64); err != nil {
+		if _, err := strconv.ParseInt(value, 10, 64); err == nil {
+			digits := strings.TrimLeft(value, "+-")
+			if len(digits) > 1 && digits[0] == '0' {
+				// Preserve source identifiers with significant leading zeros.
+				return "string"
+			}
+		} else {
 			integer = false
 		}
 		if n, err := strconv.ParseFloat(value, 64); err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
@@ -271,15 +278,22 @@ func inferFileField(rows [][]string, index int) string {
 }
 
 func filePreviewValue(kind, value string) any {
-	if strings.TrimSpace(value) == "" {
+	if value == "" || (kind != "string" && strings.TrimSpace(value) == "") {
 		return nil
 	}
 	switch kind {
 	case "int":
 		n, _ := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if n > 9007199254740991 || n < -9007199254740991 {
+			return strconv.FormatInt(n, 10)
+		}
 		return n
 	case "float":
-		n, _ := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		trimmed := strings.TrimSpace(value)
+		n, _ := strconv.ParseFloat(trimmed, 64)
+		if json.Valid([]byte(trimmed)) && strconv.FormatFloat(n, 'g', -1, 64) != trimmed {
+			return trimmed
+		}
 		return n
 	default:
 		return value
@@ -490,8 +504,22 @@ func parseFileSheetXML(body []byte, shared []string) ([][]string, error) {
 					value += run.Text
 				}
 			case "", "n":
-			case "str", "e", "b":
-				return nil, errFileImport
+			case "b":
+				switch value {
+				case "0":
+					value = "false"
+				case "1":
+					value = "true"
+				default:
+					return nil, errFileImport
+				}
+			case "e":
+				switch value {
+				case "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA":
+					value = ""
+				default:
+					return nil, errFileImport
+				}
 			default:
 				return nil, errFileImport
 			}

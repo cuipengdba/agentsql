@@ -10,6 +10,15 @@ function element(name, attributes = {}, content = '') {
   return item;
 }
 
+function decimalIdentity(value) {
+  const [signed, exponent = '0'] = value.toLowerCase().split('e');
+  const [integer, fraction = ''] = signed.replace(/^[+-]/, '').split('.');
+  const digits = (integer + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const coefficient = digits.replace(/0+$/, '');
+  return `${signed.startsWith('-') ? '-' : ''}${coefficient}e${Number(exponent) - fraction.length + digits.length - coefficient.length}`;
+}
+
 // Null is a missing point, not zero. Never coerce booleans, empty strings or
 // integers outside the JS exact range into a plotted business value.
 export function chartNumber(value) {
@@ -18,8 +27,13 @@ export function chartNumber(value) {
   if (typeof value === 'string' && !decimal.test(value.trim())) return undefined;
   const number = Number(value);
   if (!Number.isFinite(number) || Math.abs(number) >= Number.MAX_SAFE_INTEGER) return undefined;
-  if (typeof value === 'string' && number === 0 && /[1-9]/.test(value.toLowerCase().split('e')[0])) return undefined;
+  if (typeof value === 'string' && decimalIdentity(value.trim()) !== decimalIdentity(String(number))) return undefined;
   return number;
+}
+
+function chartPoint(value) {
+  const percent = typeof value === 'string' && value.trim().endsWith('%');
+  return { number: chartNumber(percent ? value.trim().slice(0, -1).trim() : value), percent };
 }
 
 export function chartFields(result) {
@@ -28,16 +42,23 @@ export function chartFields(result) {
   if (!Array.isArray(fields) || !Array.isArray(rows) || !rows.length || fields.length < 2 ||
       fields.some(field => typeof field !== 'string' || !field) || new Set(fields).size !== fields.length ||
       rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) return null;
+  const units = new Map();
   const numeric = fields.filter(field => {
-    let present = false;
+    let present = false, unit = '';
     for (const row of rows) {
-      const value = chartNumber(own(row, field) ? row[field] : null);
-      if (value === undefined) return false;
-      if (value !== null) present = true;
+      const { number, percent } = chartPoint(own(row, field) ? row[field] : null);
+      if (number === undefined) return false;
+      if (number === null) continue;
+      present = true;
+      if (number === 0 && !percent) continue;
+      const current = percent ? '%' : 'number';
+      if (unit && unit !== current) return false;
+      unit = current;
     }
+    if (present) units.set(field, unit === '%' ? '%' : '');
     return present;
   });
-  return { fields: fields.slice(), numeric };
+  return { fields: fields.slice(), numeric, units };
 }
 
 // The chart never stores rows, credentials or SQL. Callers provide only the
@@ -53,11 +74,13 @@ export function chartSeries(result, selection) {
       new Set(measures).size !== measures.length || measures.some(field => field === dimension || !available.numeric.includes(field))) return null;
   const items = result.data.slice(0, 20).map(row => ({
     label: String(own(row, dimension) ? row[dimension] ?? '' : ''),
-    values: measures.map(field => chartNumber(own(row, field) ? row[field] : null)),
-    value: chartNumber(own(row, measures[0]) ? row[measures[0]] : null)
+    values: measures.map(field => chartPoint(own(row, field) ? row[field] : null).number),
+    rawValues: measures.map(field => own(row, field) ? row[field] : null),
+    value: chartPoint(own(row, measures[0]) ? row[measures[0]] : null).number
   }));
   if (!items.some(item => item.values.some(value => value !== null))) return null;
-  return { labelField: dimension, valueField: measures[0], measures: measures.slice(), items,
+  return { labelField: dimension, valueField: measures[0], measures: measures.slice(),
+    units: measures.map(field => available.units.get(field)), items,
     totalRows: result.data.length, truncated: result.truncated === true };
 }
 
@@ -75,8 +98,12 @@ export function renderChart(series, type) {
   figure.append(title);
   if (!['bar', 'horizontal', 'line', 'pie'].includes(type) || (type === 'pie' && !pieAllowed(series))) return figure;
   const svg = element('svg', { viewBox: '0 0 760 340', role: 'img', 'aria-label': `${type}: ${measures.join(', ')} by ${labelField}` });
-  const numberTitle = (mark, item, measure, value) => {
-    mark.append(element('title', {}, `${item.label} · ${measure}: ${value}`));
+  const rawLabel = (item, index) => {
+    const value = String(item.rawValues[index]).trim();
+    return series.units[index] === '%' && !value.endsWith('%') ? value + '%' : value;
+  };
+  const numberTitle = (mark, item, index) => {
+    mark.append(element('title', {}, `${item.label} · ${measures[index]}: ${rawLabel(item, index)}`));
     svg.append(mark);
   };
   if (type === 'pie') {
@@ -88,7 +115,7 @@ export function renderChart(series, type) {
       const end = angle + Math.min(sweep, Math.PI * 2 - 0.000001);
       const point = a => `${380 + 136 * Math.cos(a)} ${170 + 136 * Math.sin(a)}`;
       numberTitle(element('path', { d: `M 380 170 L ${point(angle)} A 136 136 0 ${sweep > Math.PI ? 1 : 0} 1 ${point(end)} Z`,
-        fill: `hsl(${(index * 47 + 164) % 360} 58% 42%)` }), item, measures[0], item.value);
+        fill: `hsl(${(index * 47 + 164) % 360} 58% 42%)` }), item, 0);
       angle += sweep;
     });
   } else {
@@ -100,7 +127,7 @@ export function renderChart(series, type) {
     svg.append(element('line', type === 'horizontal' ?
       { x1: x(0), x2: x(0), y1: 22, y2: 300, class: 'chart-axis' } :
       { x1: 60, x2: 720, y1: y(0), y2: y(0), class: 'chart-axis' }));
-    for (const [measureIndex, measure] of measures.entries()) {
+    for (const measureIndex of measures.keys()) {
       if (type === 'line') {
         let run = [];
         const flush = () => {
@@ -129,7 +156,7 @@ export function renderChart(series, type) {
           mark = element('rect', { x: center - width * .36 + measureIndex * barWidth,
             y: Math.min(y(0), y(value)), width: barWidth, height: Math.abs(y(value) - y(0)), fill: colors[measureIndex] });
         }
-        numberTitle(mark, item, measure, value);
+        numberTitle(mark, item, measureIndex);
       });
     }
     items.forEach((item, index) => {
@@ -144,8 +171,8 @@ export function renderChart(series, type) {
   }
   figure.append(svg);
   const legend = document.createElement('div'); legend.className = 'chart-legend';
-  const entries = type === 'pie' ? items.filter(item => item.value !== null).map((item, index) => [item.label, String(item.value), `hsl(${(items.indexOf(item) * 47 + 164) % 360} 58% 42%)`]) :
-    measures.map((measure, index) => [measure, '', colors[index]]);
+  const entries = type === 'pie' ? items.filter(item => item.value !== null).map((item, index) => [item.label, rawLabel(item, 0), `hsl(${(items.indexOf(item) * 47 + 164) % 360} 58% 42%)`]) :
+    measures.map((measure, index) => [measure + (series.units[index] ? ' (%)' : ''), '', colors[index]]);
   for (const [label, value, color] of entries) {
     const entry = document.createElement('span'), swatch = document.createElement('i');
     swatch.style.backgroundColor = color; entry.append(swatch, document.createTextNode(label + (value ? `: ${value}` : ''))); legend.append(entry);

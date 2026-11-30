@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,17 +157,7 @@ func chartConfigForQuestion(question string, data *QueryData) string {
 			return tableChartConfig(data.Fields)
 		}
 		seen[field] = true
-		numeric, present := true, false
-		for _, row := range data.Data {
-			if row[field] == nil {
-				continue
-			}
-			if _, valid := chartNumber(row[field]); !valid {
-				numeric = false
-				break
-			}
-			present = true
-		}
+		numeric, present := chartMeasureField(data.Data, field)
 		data.FieldsInfo[i].Numeric = numeric && present
 		if numeric && present {
 			measures = append(measures, field)
@@ -211,7 +202,7 @@ func chartConfigForQuestion(question string, data *QueryData) string {
 			if row[measures[0]] == nil {
 				continue
 			}
-			n, valid := chartNumber(row[measures[0]])
+			n, valid := chartNumber(strings.TrimSuffix(strings.TrimSpace(fmt.Sprint(row[measures[0]])), "%"))
 			if !valid || n < 0 {
 				return tableChartConfig(data.Fields)
 			}
@@ -242,19 +233,58 @@ func chartConfigForQuestion(question string, data *QueryData) string {
 	return string(raw)
 }
 
+func chartMeasureField(rows []map[string]any, field string) (valid, present bool) {
+	unit := ""
+	for _, row := range rows {
+		value := row[field]
+		if value == nil {
+			continue
+		}
+		text := strings.TrimSpace(fmt.Sprint(value))
+		currentUnit := "number"
+		if strings.HasSuffix(text, "%") {
+			currentUnit = "percent"
+			text = strings.TrimSpace(strings.TrimSuffix(text, "%"))
+		}
+		if n, ok := chartNumber(text); !ok {
+			return false, false
+		} else if n != 0 || currentUnit == "percent" {
+			if unit != "" && unit != currentUnit {
+				return false, false
+			}
+			unit = currentUnit
+		}
+		present = true
+	}
+	return true, present
+}
+
+// Chart coordinates may use ordinary floating point. The original decimal
+// must still round trip without changes before a chart can use it.
 func chartNumber(value any) (float64, bool) {
 	if value == nil {
 		return 0, false
 	}
 	text := strings.TrimSpace(fmt.Sprint(value))
-	if text == "" || (text[0] != '-' && (text[0] < '0' || text[0] > '9')) || !json.Valid([]byte(text)) {
+	if len(text) == 0 || len(text) > 128 || (text[0] != '-' && (text[0] < '0' || text[0] > '9')) || !json.Valid([]byte(text)) {
 		return 0, false
 	}
 	n, err := strconv.ParseFloat(text, 64)
 	if n == 0 && strings.ContainsAny(strings.SplitN(strings.ToLower(text), "e", 2)[0], "123456789") {
 		return 0, false
 	}
-	return n, err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && math.Abs(n) < 9007199254740991
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || math.Abs(n) >= 9007199254740991 {
+		return 0, false
+	}
+	if _, exponent, found := strings.Cut(strings.ToLower(text), "e"); found {
+		power, err := strconv.Atoi(exponent)
+		if err != nil || power < -324 || power > 308 {
+			return 0, false
+		}
+	}
+	exact, valid := new(big.Rat).SetString(text)
+	roundTrip, roundTripValid := new(big.Rat).SetString(strconv.FormatFloat(n, 'g', -1, 64))
+	return n, valid && roundTripValid && exact.Cmp(roundTrip) == 0
 }
 
 func (service *Service) Record(ctx context.Context, p Principal, id ID, withData bool) (Record, error) {

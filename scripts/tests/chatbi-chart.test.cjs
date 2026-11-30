@@ -85,3 +85,20 @@ test('chart rows are bounded and retain explicit returned and truncated counts',
   assert.equal(chart.truncated, true);
   assert.equal(data.data.length, 30);
 });
+
+
+test('mixed chart measures retain percent units and exact source text per series', async () => {
+  const { chartSeries, chartNumber } = await modulePromise;
+  const table = { fields: ['region', 'sales', 'margin'], data: [
+    { region: 'east', sales: '25.50', margin: '12.5%' },
+    { region: 'west', sales: '30', margin: '0' },
+    { region: 'south', sales: '35', margin: null }
+  ] };
+  const series = chartSeries(table);
+  assert.deepEqual(series.units, ['', '%']);
+  assert.deepEqual(series.items.map(item => item.values), [[25.5, 12.5], [30, 0], [35, null]]);
+  assert.deepEqual(series.items[0].rawValues, ['25.50', '12.5%']);
+  assert.equal(chartNumber('0.123456789012345678'), undefined);
+  table.data[1].margin = '24';
+  assert.equal(chartSeries(table, {dimension: 'region', measures: ['margin']}), null);
+});

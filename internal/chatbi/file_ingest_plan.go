@@ -105,7 +105,7 @@ func validImportFieldType(value string) bool {
 }
 
 func convertFileValue(kind, raw string) (any, error) {
-	if strings.TrimSpace(raw) == "" {
+	if raw == "" || (kind != "string" && strings.TrimSpace(raw) == "") {
 		return nil, nil
 	}
 	switch kind {
@@ -143,7 +143,7 @@ func convertFileValue(kind, raw string) (any, error) {
 		return value, nil
 	case "datetime":
 		value := strings.TrimSpace(raw)
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"} {
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"} {
 			if instant, err := time.ParseInLocation(layout, value, time.UTC); err == nil && instant.Year() >= 1 && instant.Year() <= 9999 {
 				return instant.UTC(), nil
 			}
