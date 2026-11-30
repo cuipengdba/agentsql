@@ -1470,6 +1470,11 @@
       "source": "docs/v4.22.0-design.md",
       "english": "docs/en/v4.22.0-design.md",
       "source_sha256": "9386c3871cdb85a731071c0fc67df9ad5f3210c517df769c08e81d058e140112"
+    },
+    {
+      "source": "docs/v4.23.0-design.md",
+      "english": "docs/en/v4.23.0-design.md",
+      "source_sha256": "5418b04729e67b1c13a1c26657fe725600e00ef4f2a99e24c9108515adc4df35"
     }
   ]
 }

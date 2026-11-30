@@ -303,7 +303,8 @@ func (model OpenAIModel) Narrate(ctx context.Context, config ModelConfig, kind, 
 	if err != nil {
 		return "", ErrModel
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	timeout := model.requestTimeout()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(config.Endpoint, "/")+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
@@ -313,7 +314,7 @@ func (model OpenAIModel) Narrate(ctx context.Context, config ModelConfig, kind, 
 	if config.APIKey != "" {
 		request.Header.Set("Authorization", "Bearer "+config.APIKey)
 	}
-	client := &http.Client{Transport: model.Transport, Timeout: 3 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: model.Transport, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
 		return "", ErrModel

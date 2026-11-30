@@ -74,7 +74,23 @@ type DescribedGenerator interface {
 	GenerateWithDescriptions(context.Context, ModelConfig, string, string, []Column, []TurnContext, []SemanticHint, []ExampleHint, []RemarkHint) (SQLGeneration, error)
 }
 
-type OpenAIModel struct{ Transport http.RoundTripper }
+const (
+	minimumModelRequestTimeoutMS = 1000
+	maximumModelRequestTimeoutMS = 180000
+)
+
+type OpenAIModel struct {
+	Transport      http.RoundTripper
+	RequestTimeout time.Duration
+}
+
+func (model OpenAIModel) requestTimeout() time.Duration {
+	if model.RequestTimeout >= minimumModelRequestTimeoutMS*time.Millisecond &&
+		model.RequestTimeout <= maximumModelRequestTimeoutMS*time.Millisecond {
+		return model.RequestTimeout
+	}
+	return maximumModelRequestTimeoutMS * time.Millisecond
+}
 
 // questionLanguageKey is request scoped. MCP language overrides must never
 // change the stored user setting or leak into another request.
@@ -278,7 +294,8 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	if err != nil {
 		return SQLGeneration{}, ErrModel
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	timeout := model.requestTimeout()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(config.Endpoint, "/")+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
@@ -289,7 +306,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	if config.APIKey != "" {
 		request.Header.Set("Authorization", "Bearer "+config.APIKey)
 	}
-	client := &http.Client{Transport: model.Transport, Timeout: 3 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: model.Transport, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
 		return SQLGeneration{}, ErrModel
