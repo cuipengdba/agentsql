@@ -324,3 +324,169 @@ func (s *Store) changeCatalogModelMappings(ctx context.Context, p Principal, id 
 	}
 	return sortedCatalogMappings(desired), nil
 }
+
+func (s *Store) workspaceModelSettingsTx(ctx context.Context, tx *sql.Tx, workspace ID) (workspaceModelSettings, int64, error) {
+	key := workspaceModelSettingsKey(workspace)
+	var body []byte
+	var revision int64
+	err := tx.QueryRowContext(ctx, `SELECT revision,body FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=?`,
+		key.Kind, key.Scope, key.Owner, key.ID).Scan(&revision, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return workspaceModelSettings{}, 0, nil
+	}
+	var settings workspaceModelSettings
+	if err != nil || s.decode(key, body, &settings) != nil || !validWorkspaceModelSettings(settings) {
+		return workspaceModelSettings{}, 0, ErrUnavailable
+	}
+	return settings, revision, nil
+}
+
+func (s *Store) requireKnownModelWorkspaceTx(ctx context.Context, tx *sql.Tx, workspace ID) error {
+	known, err := s.knownModelWorkspacesTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if _, ok := known[workspace]; !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) writeWorkspaceModelSettingsTx(ctx context.Context, tx *sql.Tx, p Principal, workspace ID,
+	before workspaceModelSettings, revision int64, settings workspaceModelSettings) error {
+	if settings.Model != nil {
+		views, err := s.catalogWorkspaceModelsTx(ctx, tx, workspace)
+		if err != nil {
+			return err
+		}
+		mapped := false
+		for _, view := range views {
+			if view.Model.ID == *settings.Model {
+				mapped = true
+				break
+			}
+		}
+		if !mapped {
+			return ErrConflict
+		}
+	}
+	key := workspaceModelSettingsKey(workspace)
+	if revision == 0 {
+		if err := s.insertModelMigrationObject(ctx, tx, key, settings); err != nil {
+			return err
+		}
+	} else {
+		body, err := s.seal(key, settings)
+		if err != nil {
+			return ErrUnavailable
+		}
+		row, err := tx.ExecContext(ctx, `UPDATE chatbi_objects SET revision=revision+1,body=? WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?`,
+			body, key.Kind, key.Scope, key.Owner, key.ID, revision)
+		if err != nil {
+			return ErrUnavailable
+		}
+		count, err := row.RowsAffected()
+		if err != nil || count != 1 {
+			return ErrConflict
+		}
+	}
+	auditID, err := newID()
+	if err != nil {
+		return err
+	}
+	return s.insertModelMigrationObject(ctx, tx, objectKey{"management-audit", "system", "system", string(auditID)}, map[string]any{
+		"action": "workspace.model.settings", "actor": p.User.ID, "workspace": workspace,
+		"before": before, "after": settings, "time": time.Now().UTC(),
+	})
+}
+
+func (s *Store) modelImpactTx(ctx context.Context, tx *sql.Tx, model ID, filter map[ID]struct{}) (map[ID]*modelWorkspaceImpact, error) {
+	impacts := make(map[ID]*modelWorkspaceImpact)
+	if filter != nil && len(filter) == 0 {
+		return impacts, nil
+	}
+	getImpact := func(workspace ID) *modelWorkspaceImpact {
+		if impacts[workspace] == nil {
+			impacts[workspace] = &modelWorkspaceImpact{Workspace: workspace, Assistants: []string{}}
+		}
+		return impacts[workspace]
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT kind,scope,id,revision,body FROM chatbi_objects
+		WHERE owner='workspace' AND kind IN ('workspace-model-settings','assistant') ORDER BY kind,scope,id LIMIT 100001`)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var key objectKey
+		var revision int64
+		var body []byte
+		key.Owner = "workspace"
+		count++
+		if rows.Scan(&key.Kind, &key.Scope, &key.ID, &revision, &body) != nil || count > 100000 {
+			return nil, ErrUnavailable
+		}
+		workspace := ID(key.Scope)
+		if _, include := filter[workspace]; filter != nil && !include {
+			continue
+		}
+		if !workspace.Valid() {
+			return nil, ErrUnavailable
+		}
+		switch key.Kind {
+		case "workspace-model-settings":
+			var settings workspaceModelSettings
+			if key != workspaceModelSettingsKey(workspace) || s.decode(key, body, &settings) != nil ||
+				!validWorkspaceModelSettings(settings) {
+				return nil, ErrUnavailable
+			}
+			if settings.Enabled && settings.Model != nil && *settings.Model == model {
+				impact := getImpact(workspace)
+				impact.Default, impact.settings, impact.revision = true, settings, revision
+			}
+		case "assistant":
+			var app AssistantApplication
+			if s.decode(key, body, &app) != nil || app.Workspace != workspace || app.ID != ID(key.ID) {
+				return nil, ErrUnavailable
+			}
+			if app.UseCustomModel && app.CustomModel != nil && *app.CustomModel == model {
+				impact := getImpact(workspace)
+				impact.Assistants = append(impact.Assistants, app.Name)
+			}
+		}
+	}
+	if rows.Err() != nil {
+		return nil, ErrUnavailable
+	}
+	return impacts, nil
+}
+
+func (s *Store) resolveModelImpactTx(ctx context.Context, tx *sql.Tx, p Principal, model ID, filter map[ID]struct{},
+	resolutions []modelImpactResolution) error {
+	impacts, err := s.modelImpactTx(ctx, tx, model, filter)
+	if err != nil {
+		return err
+	}
+	if len(impacts) != len(resolutions) {
+		return ErrConflict
+	}
+	for _, resolution := range resolutions {
+		impact := impacts[resolution.Workspace]
+		if impact == nil {
+			return ErrConflict
+		}
+		delete(impacts, resolution.Workspace)
+		if resolution.Model == nil {
+			continue
+		}
+		if !impact.Default || *resolution.Model == model || !resolution.Model.Valid() {
+			return ErrConflict
+		}
+		settings := workspaceModelSettings{Enabled: true, Model: resolution.Model}
+		if err := s.writeWorkspaceModelSettingsTx(ctx, tx, p, resolution.Workspace, impact.settings, impact.revision, settings); err != nil {
+			return err
+		}
+	}
+	return nil
+}

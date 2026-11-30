@@ -2,8 +2,6 @@ package chatbi
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"net/http"
 	"sort"
 )
@@ -80,7 +78,7 @@ func (s *Store) catalogModelImpact(ctx context.Context, p Principal, model ID, r
 	for workspace, impact := range impacts {
 		var nameBody []byte
 		err := tx.QueryRowContext(ctx, `SELECT body FROM chatbi_objects WHERE kind='workspace' AND scope='system' AND owner='system' AND id=?`, workspace).Scan(&nameBody)
-		if errors.Is(err, sql.ErrNoRows) {
+		if controlNoRows(err) {
 			impact.Name = string(workspace)
 		} else {
 			var row workspaceOption
@@ -99,95 +97,4 @@ func (s *Store) catalogModelImpact(ctx context.Context, p Principal, model ID, r
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Workspace < result[j].Workspace })
 	return result, nil
-}
-
-func (s *Store) modelImpactTx(ctx context.Context, tx *sql.Tx, model ID, filter map[ID]struct{}) (map[ID]*modelWorkspaceImpact, error) {
-	impacts := make(map[ID]*modelWorkspaceImpact)
-	if filter != nil && len(filter) == 0 {
-		return impacts, nil
-	}
-	getImpact := func(workspace ID) *modelWorkspaceImpact {
-		if impacts[workspace] == nil {
-			impacts[workspace] = &modelWorkspaceImpact{Workspace: workspace, Assistants: []string{}}
-		}
-		return impacts[workspace]
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT kind,scope,id,revision,body FROM chatbi_objects
-		WHERE owner='workspace' AND kind IN ('workspace-model-settings','assistant') ORDER BY kind,scope,id LIMIT 100001`)
-	if err != nil {
-		return nil, ErrUnavailable
-	}
-	defer rows.Close()
-	count := 0
-	for rows.Next() {
-		var key objectKey
-		var revision int64
-		var body []byte
-		key.Owner = "workspace"
-		count++
-		if rows.Scan(&key.Kind, &key.Scope, &key.ID, &revision, &body) != nil || count > 100000 {
-			return nil, ErrUnavailable
-		}
-		workspace := ID(key.Scope)
-		if _, include := filter[workspace]; filter != nil && !include {
-			continue
-		}
-		if !workspace.Valid() {
-			return nil, ErrUnavailable
-		}
-		switch key.Kind {
-		case "workspace-model-settings":
-			var settings workspaceModelSettings
-			if key != workspaceModelSettingsKey(workspace) || s.decode(key, body, &settings) != nil ||
-				!validWorkspaceModelSettings(settings) {
-				return nil, ErrUnavailable
-			}
-			if settings.Enabled && settings.Model != nil && *settings.Model == model {
-				impact := getImpact(workspace)
-				impact.Default, impact.settings, impact.revision = true, settings, revision
-			}
-		case "assistant":
-			var app AssistantApplication
-			if s.decode(key, body, &app) != nil || app.Workspace != workspace || app.ID != ID(key.ID) {
-				return nil, ErrUnavailable
-			}
-			if app.UseCustomModel && app.CustomModel != nil && *app.CustomModel == model {
-				impact := getImpact(workspace)
-				impact.Assistants = append(impact.Assistants, app.Name)
-			}
-		}
-	}
-	if rows.Err() != nil {
-		return nil, ErrUnavailable
-	}
-	return impacts, nil
-}
-
-func (s *Store) resolveModelImpactTx(ctx context.Context, tx *sql.Tx, p Principal, model ID, filter map[ID]struct{},
-	resolutions []modelImpactResolution) error {
-	impacts, err := s.modelImpactTx(ctx, tx, model, filter)
-	if err != nil {
-		return err
-	}
-	if len(impacts) != len(resolutions) {
-		return ErrConflict
-	}
-	for _, resolution := range resolutions {
-		impact := impacts[resolution.Workspace]
-		if impact == nil {
-			return ErrConflict
-		}
-		delete(impacts, resolution.Workspace)
-		if resolution.Model == nil {
-			continue
-		}
-		if !impact.Default || *resolution.Model == model || !resolution.Model.Valid() {
-			return ErrConflict
-		}
-		settings := workspaceModelSettings{Enabled: true, Model: resolution.Model}
-		if err := s.writeWorkspaceModelSettingsTx(ctx, tx, p, resolution.Workspace, impact.settings, impact.revision, settings); err != nil {
-			return err
-		}
-	}
-	return nil
 }
