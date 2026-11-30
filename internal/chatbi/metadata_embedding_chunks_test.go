@@ -89,7 +89,9 @@ func TestAuthorizedBackfillResumesAfterPartialFailureAndRestart(t *testing.T) {
 		t.Fatalf("backfill did not reuse the first durable batch: %d %d %v", len(vectors), recovered.batches, err)
 	}
 	denied := func(context.Context) error { return ErrGateway }
-	if vectors, err = store.indexedTableVectors(ctx, p, "10", recovered, candidates, denied, false); !errors.Is(err, ErrGateway) || vectors != nil {
+	vectors, err = store.indexedTableVectors(ctx, p, "10", recovered, candidates, denied, false)
+	var authorization tableIndexAuthorizationError
+	if !errors.As(err, &authorization) || !errors.Is(authorization.error, ErrGateway) || vectors != nil {
 		t.Fatalf("warm backfill bypassed authorization: %d %v", len(vectors), err)
 	}
 }
