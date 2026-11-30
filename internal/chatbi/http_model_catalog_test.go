@@ -145,7 +145,6 @@ func TestOriginalGenericOpenAITemperatureIsValidatedAndSent(t *testing.T) {
 	}
 	for _, invalid := range []any{
 		[]any{map[string]any{"key": "temperature", "name": "temperature", "val": 1.5}},
-		[]any{map[string]any{"key": "temperature", "name": "temperature", "val": nil}},
 		[]any{map[string]any{"key": "top_p", "name": "top_p", "val": 0.5}},
 		[]any{map[string]any{"key": "temperature", "name": "temperature", "val": 0.6, "extra": true}},
 	} {
@@ -193,7 +192,7 @@ func TestOriginalGenericOpenAITemperatureIsValidatedAndSent(t *testing.T) {
 	if _, err := (OpenAIModel{}).Generate(context.Background(), stored, "pg", "show amount", []Column{{Schema: "public", Table: "sales", Name: "amount", DataType: "numeric"}}); err != nil || received != 0.25 {
 		t.Fatalf("updated temperature did not reach local model: received=%v err=%v", received, err)
 	}
-	body["config_list"] = []any{}
+	body["config_list"] = []any{map[string]any{"key": "temperature", "name": "temperature", "val": nil}}
 	if cleared := update(); cleared.Code != http.StatusOK {
 		t.Fatalf("original temperature clear: %d %s", cleared.Code, cleared.Body.String())
 	}
