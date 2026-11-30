@@ -187,7 +187,7 @@ func (s *Store) knownModelWorkspacesTx(ctx context.Context, tx *sql.Tx) (map[ID]
 // change with its revision and a durable audit. The model revision also
 // invalidates in-flight leases. No database or gateway grant is changed.
 func (s *Store) changeCatalogModelMappings(ctx context.Context, p Principal, id ID, requested []ID,
-	mode catalogMappingChange, expectedRevision int64) ([]ID, error) {
+	mode catalogMappingChange, expectedRevision int64, resolutions ...modelImpactResolution) ([]ID, error) {
 	if !p.Workspace.Valid() || !p.User.ID.Valid() || !id.Valid() || p.EmbeddedApp != "" ||
 		expectedRevision < 1 || len(requested) > 10000 ||
 		(mode != catalogMappingsReplace && mode != catalogMappingsAdd && mode != catalogMappingsRemove) {
@@ -262,12 +262,22 @@ func (s *Store) changeCatalogModelMappings(ctx context.Context, p Principal, id 
 		}
 	}
 	if !changed {
+		if len(resolutions) != 0 {
+			return nil, ErrConflict
+		}
 		return sortedCatalogMappings(current), nil
 	}
+	removed := make(map[ID]struct{})
 	for workspace := range current {
 		if _, keep := desired[workspace]; keep {
 			continue
 		}
+		removed[workspace] = struct{}{}
+	}
+	if err := s.resolveModelImpactTx(ctx, tx, p, id, removed, resolutions); err != nil {
+		return nil, err
+	}
+	for workspace := range removed {
 		key := modelMappingKey(id, workspace)
 		result, err := tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=?`,
 			key.Kind, key.Scope, key.Owner, key.ID)
@@ -305,7 +315,7 @@ func (s *Store) changeCatalogModelMappings(ctx context.Context, p Principal, id 
 	auditKey := objectKey{"management-audit", "system", "system", string(auditID)}
 	if err := s.insertModelMigrationObject(ctx, tx, auditKey, map[string]any{
 		"action": "model-catalog.mapping." + string(mode), "actor": p.User.ID, "model": id,
-		"requested": requested, "result": sortedCatalogMappings(desired), "time": time.Now().UTC(),
+		"requested": requested, "result": sortedCatalogMappings(desired), "resolutions": resolutions, "time": time.Now().UTC(),
 	}); err != nil {
 		return nil, err
 	}

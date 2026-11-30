@@ -130,7 +130,8 @@ func validateModelConfig(config ModelConfig) error {
 		maxTokens = 32768
 		minTokens = 1
 	}
-	if !config.ID.Valid() || config.Model == "" || len(config.Model) > 200 || len(config.Name) > 256 || len(config.APIKey) > 8192 || (config.MaxTokens != 0 && (config.MaxTokens < minTokens || config.MaxTokens > maxTokens)) || !validTemperature || !supportedLegacySupplier(modelSupplier(config)) || (config.EnableThinking != nil && modelSupplier(config) != 1) {
+	supplier := modelSupplier(config)
+	if !config.ID.Valid() || config.Model == "" || len(config.Model) > 200 || len(config.Name) > 256 || len(config.APIKey) > 8192 || (config.MaxTokens != 0 && (config.MaxTokens < minTokens || config.MaxTokens > maxTokens)) || !validTemperature || !supportedLegacySupplier(supplier) || (config.EnableThinking != nil && supplier != 1 && supplier != 3) {
 		return errors.New("invalid model configuration")
 	}
 	_, err := validateEndpoint(config.Endpoint, config.AllowHTTP)
@@ -157,14 +158,28 @@ func modelSupplier(config ModelConfig) int {
 }
 
 // Only suppliers exposed by the pinned SQLBot Community browser are accepted.
-// The Alibaba enable_thinking extension is explicitly bounded; arbitrary
-// extra_body values and supplier-specific protocols remain unsupported.
 func supportedLegacySupplier(supplier int) bool {
 	switch supplier {
 	case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15:
 		return true
 	default:
 		return false
+	}
+}
+
+func applyModelThinking(payload map[string]any, config ModelConfig) {
+	if config.EnableThinking == nil {
+		return
+	}
+	switch modelSupplier(config) {
+	case 1:
+		payload["enable_thinking"] = *config.EnableThinking
+	case 3:
+		mode := "disabled"
+		if *config.EnableThinking {
+			mode = "enabled"
+		}
+		payload["thinking"] = map[string]string{"type": mode}
 	}
 }
 
@@ -284,12 +299,10 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 		return SQLGeneration{}, ErrModel
 	}
 	payload := map[string]any{"model": config.Model, "stream": false, "temperature": temperature, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": "Authorized schema:\n" + string(schema) + contextText + "\nCurrent question:\n" + question}}}
-	if config.EnableThinking != nil {
-		if modelSupplier(config) != 1 {
-			return SQLGeneration{}, ErrModel
-		}
-		payload["enable_thinking"] = *config.EnableThinking
+	if config.EnableThinking != nil && modelSupplier(config) != 1 && modelSupplier(config) != 3 {
+		return SQLGeneration{}, ErrModel
 	}
+	applyModelThinking(payload, config)
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return SQLGeneration{}, ErrModel

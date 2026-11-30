@@ -33,7 +33,7 @@ func (s *Store) catalogDefaultTx(ctx context.Context, tx *sql.Tx) (ID, error) {
 }
 
 func (s *Store) catalogAdminModel(ctx context.Context, p Principal, id ID) (catalogModelView, error) {
-	if !p.Workspace.Valid() || !p.User.ID.Valid() || !id.Valid() || p.EmbeddedApp != "" {
+	if !p.Workspace.Valid() || !p.User.ID.Valid() || (id != "" && !id.Valid()) || p.EmbeddedApp != "" {
 		return catalogModelView{}, ErrUnauthenticated
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -47,11 +47,14 @@ func (s *Store) catalogAdminModel(ctx context.Context, p Principal, id ID) (cata
 	if err := s.requireActiveModelCatalogTx(ctx, tx); err != nil {
 		return catalogModelView{}, err
 	}
-	model, revision, _, err := s.catalogModelTx(ctx, tx, id)
+	defaultID, err := s.catalogDefaultTx(ctx, tx)
 	if err != nil {
 		return catalogModelView{}, err
 	}
-	defaultID, err := s.catalogDefaultTx(ctx, tx)
+	if id == "" {
+		id = defaultID
+	}
+	model, revision, _, err := s.catalogModelTx(ctx, tx, id)
 	if err != nil {
 		return catalogModelView{}, err
 	}
@@ -138,8 +141,12 @@ func (s *Store) catalogWorkspaceModels(ctx context.Context, p Principal) ([]cata
 	if err := s.requireActiveModelCatalogTx(ctx, tx); err != nil {
 		return nil, err
 	}
+	return s.catalogWorkspaceModelsTx(ctx, tx, p.Workspace)
+}
+
+func (s *Store) catalogWorkspaceModelsTx(ctx context.Context, tx *sql.Tx, workspace ID) ([]catalogModelView, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT scope,body FROM chatbi_objects
-		WHERE kind='model-mapping' AND owner='system' AND id=? ORDER BY scope LIMIT 10001`, string(p.Workspace))
+		WHERE kind='model-mapping' AND owner='system' AND id=? ORDER BY scope LIMIT 10001`, string(workspace))
 	if err != nil {
 		return nil, ErrUnavailable
 	}
@@ -152,8 +159,8 @@ func (s *Store) catalogWorkspaceModels(ctx context.Context, p Principal) ([]cata
 			return nil, ErrUnavailable
 		}
 		var mapping catalogModelMapping
-		if s.decode(modelMappingKey(id, p.Workspace), body, &mapping) != nil ||
-			mapping.Model != id || mapping.Workspace != p.Workspace {
+		if s.decode(modelMappingKey(id, workspace), body, &mapping) != nil ||
+			mapping.Model != id || mapping.Workspace != workspace {
 			rows.Close()
 			return nil, ErrUnavailable
 		}

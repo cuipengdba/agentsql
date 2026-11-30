@@ -299,7 +299,12 @@ func (model OpenAIModel) Narrate(ctx context.Context, config ModelConfig, kind, 
 	if !validTemperature {
 		return "", ErrModel
 	}
-	payload, err := json.Marshal(map[string]any{"model": config.Model, "stream": false, "temperature": temperature, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(input)}}})
+	requestBody := map[string]any{"model": config.Model, "stream": false, "temperature": temperature, "max_tokens": maxTokens,
+		"messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(input)}}}
+	if modelSupplier(config) == 3 {
+		applyModelThinking(requestBody, config)
+	}
+	payload, err := json.Marshal(requestBody)
 	if err != nil {
 		return "", ErrModel
 	}

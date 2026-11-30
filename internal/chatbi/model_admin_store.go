@@ -2,6 +2,7 @@ package chatbi
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -19,6 +20,33 @@ type WorkspaceModelUpdate struct {
 	Supplier           int      `json:"supplier,omitempty"`
 	EnableThinking     *bool    `json:"enable_thinking,omitempty"`
 	ReplaceThinking    bool     `json:"-"`
+}
+
+// An explicit JSON null clears an optional setting. Omitting it preserves
+// the setting on edits made by older clients.
+func (update *WorkspaceModelUpdate) UnmarshalJSON(data []byte) error {
+	type updateFields WorkspaceModelUpdate
+	var input struct {
+		*updateFields
+		Temperature json.RawMessage `json:"temperature"`
+		Thinking    json.RawMessage `json:"enable_thinking"`
+	}
+	*update = WorkspaceModelUpdate{}
+	input.updateFields = (*updateFields)(update)
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	if len(input.Temperature) != 0 {
+		update.ReplaceTemperature = true
+		if err := json.Unmarshal(input.Temperature, &update.Temperature); err != nil {
+			return err
+		}
+	}
+	if len(input.Thinking) != 0 {
+		update.ReplaceThinking = true
+		return json.Unmarshal(input.Thinking, &update.EnableThinking)
+	}
+	return nil
 }
 
 // CreateWorkspaceModel installs the first default model for a workspace.
