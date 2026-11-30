@@ -14,6 +14,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v4.23.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.23.0)) | Local model reliability and the Q&A matrix. [Usage guide](docs/en/v4.23.0-query-guide.md) · [Acceptance and limits](docs/en/v4.23.0-acceptance.md). |
 | v4.22.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.22.0)) | Type 1 assistants and third-party HTTPS catalogs. [Usage guide](docs/en/v4.22.0-query-guide.md) · [Acceptance and limits](docs/en/v4.22.0-acceptance.md). |
 | v4.21.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.21.0)) | Governed MySQL onboarding, enrollment and Q&A. [Usage guide](docs/en/v4.21.0-query-guide.md) · [Acceptance and limits](docs/en/v4.21.0-acceptance.md). |
 | v4.20.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.20.0)) | Save and share governed dashboards from Q&A. [Usage guide](docs/en/v4.20.0-query-guide.md) · [Acceptance and limits](docs/en/v4.20.0-acceptance.md). |
