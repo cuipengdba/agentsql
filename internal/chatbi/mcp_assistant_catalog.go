@@ -28,6 +28,7 @@ type assistantCatalogEntry struct {
 	// embedded applications. External catalog entries use their public name.
 	selectionText       string
 	selectionIncomplete bool
+	selectionChunk      int
 }
 
 type assistantCatalogLookup func(context.Context, string) ([]net.IPAddr, error)

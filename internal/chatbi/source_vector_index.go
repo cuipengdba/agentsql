@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strconv"
 )
 
 // indexedVectorRecord contains no source or table text. The object store
@@ -21,6 +22,10 @@ func (s *Store) sourceVectorKey(p Principal, entry assistantCatalogEntry) object
 	_, _ = mac.Write([]byte(entry.CatalogID))
 	_, _ = mac.Write([]byte{0})
 	_, _ = mac.Write([]byte(entry.Datasource))
+	if entry.selectionChunk != 0 {
+		_, _ = mac.Write([]byte{0})
+		_, _ = mac.Write(strconv.AppendInt(nil, int64(entry.selectionChunk), 10))
+	}
 	return objectKey{"source-vector-v1", string(p.Workspace), string(p.User.ID), hex.EncodeToString(mac.Sum(nil))}
 }
 

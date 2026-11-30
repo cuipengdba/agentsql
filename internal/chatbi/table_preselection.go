@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -49,7 +50,7 @@ func selectModelTablesIndexedWithKeywords(ctx context.Context, store *Store, p P
 	}
 	return selectModelTablesWithKeywords(ctx, model, question, keywords, columns, remarks, limit, alpha, keywordEnabled,
 		func(ctx context.Context, tables []modelTableCandidate) ([][]float32, error) {
-			return store.indexedTableVectors(ctx, p, datasource, model, tables, validate)
+			return store.indexedTableVectors(ctx, p, datasource, model, tables, validate, false)
 		})
 }
 
@@ -160,43 +161,39 @@ func selectModelTablesWithKeywords(ctx context.Context, model EmbeddingModel, qu
 		}
 		return columns, remarks, nil
 	}
-	if indexed != nil {
-		vectors, err := indexed(ctx, tables)
-		if err != nil || len(vectors) != len(tables) {
-			var authorization tableIndexAuthorizationError
-			if errors.As(err, &authorization) {
-				return nil, nil, authorization.error
-			}
-			if ctx.Err() != nil {
-				return nil, nil, ctx.Err()
-			}
+	chunks, owners, err := tableMetadataChunks(ctx, model, tables)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		return columns, remarks, nil
+	}
+	if indexed == nil {
+		indexed = func(ctx context.Context, candidates []modelTableCandidate) ([][]float32, error) {
+			return encodeTableVectors(ctx, model, candidates)
+		}
+	}
+	vectors, err := indexed(ctx, chunks)
+	if err != nil || len(vectors) != len(chunks) {
+		var authorization tableIndexAuthorizationError
+		if errors.As(err, &authorization) {
+			return nil, nil, authorization.error
+		}
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		return columns, remarks, nil
+	}
+	for index := range tables {
+		tables[index].vector = math.Inf(-1)
+	}
+	for index, vector := range vectors {
+		var chunk modelTableCandidate
+		if !scoreTableVector(&chunk, vector, query[0]) {
 			return columns, remarks, nil
 		}
-		for index, vector := range vectors {
-			if !scoreTableVector(&tables[index], vector, query[0]) {
-				return columns, remarks, nil
-			}
-		}
-	} else {
-		for start := 0; start < len(tables); start += 32 {
-			end := min(start+32, len(tables))
-			texts := make([]string, end-start)
-			for index := start; index < end; index++ {
-				texts[index-start] = tables[index].text
-			}
-			vectors, err := model.Encode(ctx, texts)
-			if err != nil || len(vectors) != len(texts) {
-				if ctx.Err() != nil {
-					return nil, nil, ctx.Err()
-				}
-				return columns, remarks, nil
-			}
-			for offset, vector := range vectors {
-				if !scoreTableVector(&tables[start+offset], vector, query[0]) {
-					return columns, remarks, nil
-				}
-			}
-		}
+		owner := owners[index]
+		tables[owner].vector = max(tables[owner].vector, chunk.vector)
 	}
 	explicit := explicitTableMentions(question, tables)
 	var fieldHints map[string]int
@@ -309,11 +306,41 @@ func authorizedTableCandidates(columns []Column, remarks []RemarkHint, minTables
 		}
 		text.WriteString("\n]\n")
 		table.text = text.String()
-		if len(table.text) == 0 || len(table.text) > 4096 {
+		if len(table.text) == 0 || len(table.text) > metadataRecordBytes {
 			return nil, nil, false
 		}
 	}
 	return tables, fieldComments, true
+}
+
+// Chunk records use the same model and authorization scope as their table.
+// Selection only examines a complete result from the current schema snapshot.
+func tableMetadataChunks(ctx context.Context, model EmbeddingModel, tables []modelTableCandidate) ([]modelTableCandidate, []int, error) {
+	var chunks []modelTableCandidate
+	var owners []int
+	totalBytes := 0
+	for index, table := range tables {
+		totalBytes += len(table.text)
+		if totalBytes > metadataBatchBytes {
+			return nil, nil, ErrUnavailable
+		}
+		texts, err := metadataEmbeddingChunks(ctx, model, table.text)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(chunks)+len(texts) > metadataBatchChunks {
+			return nil, nil, ErrUnavailable
+		}
+		for part, text := range texts {
+			key := table.key
+			if part != 0 {
+				key += "\x00" + strconv.Itoa(part)
+			}
+			chunks = append(chunks, modelTableCandidate{key: key, text: text})
+			owners = append(owners, index)
+		}
+	}
+	return chunks, owners, nil
 }
 
 func rankModelTables(tables []modelTableCandidate, alpha float64, keywordEnabled bool) {

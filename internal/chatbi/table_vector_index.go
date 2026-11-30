@@ -87,7 +87,7 @@ func validateTableIndex(ctx context.Context, validate func(context.Context) erro
 // match an old index entry. Storage failure makes preselection keep the entire
 // authorized schema, and the caller rechecks the permission snapshot afterward.
 func (s *Store) indexedTableVectors(ctx context.Context, p Principal, datasource ID,
-	model EmbeddingModel, tables []modelTableCandidate, validate func(context.Context) error) ([][]float32, error) {
+	model EmbeddingModel, tables []modelTableCandidate, validate func(context.Context) error, background bool) ([][]float32, error) {
 	if err := validateTableIndex(ctx, validate); err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func (s *Store) indexedTableVectors(ctx context.Context, p Principal, datasource
 	}
 	for attempt := 0; attempt < 2; attempt++ {
 		flight := s.tableVectorFlights.DoChan(key, func() (any, error) {
-			return s.indexedTableVectorsUnshared(ctx, p, datasource, model, tables, identity.persistentEmbeddingIdentity(), validate)
+			return s.indexedTableVectorsUnshared(ctx, p, datasource, model, tables, identity.persistentEmbeddingIdentity(), validate, background)
 		})
 		select {
 		case <-ctx.Done():
@@ -153,7 +153,7 @@ func (s *Store) tableVectorFlightKey(p Principal, datasource ID, modelIdentity s
 
 func (s *Store) indexedTableVectorsUnshared(ctx context.Context, p Principal, datasource ID,
 	model EmbeddingModel, tables []modelTableCandidate, modelIdentity string,
-	validate func(context.Context) error) ([][]float32, error) {
+	validate func(context.Context) error, background bool) ([][]float32, error) {
 	result := make([][]float32, len(tables))
 	keys := make([]objectKey, len(tables))
 	fingerprints := make([]string, len(tables))
@@ -183,24 +183,33 @@ func (s *Store) indexedTableVectorsUnshared(ctx context.Context, p Principal, da
 	if len(missing) == 0 {
 		return result, nil
 	}
-	toEncode := make([]modelTableCandidate, len(missing))
-	for offset, index := range missing {
-		toEncode[offset] = tables[index]
+	batchSize := len(missing)
+	if background {
+		// Publish each completed batch under the current authorization snapshot.
+		// Foreground ranking still requires every current chunk before narrowing.
+		batchSize = min(batchSize, 32)
 	}
-	vectors, err := encodeTableVectorsChecked(ctx, model, toEncode, validate)
-	if err != nil {
-		return nil, err
-	}
-	writes := make([]vectorIndexWrite, 0, len(missing))
-	for offset, index := range missing {
-		result[index] = vectors[offset]
-		writes = append(writes, vectorIndexWrite{keys[index], revisions[index], fingerprints[index], vectors[offset]})
-	}
-	if err := validateTableIndex(ctx, validate); err != nil {
-		return nil, err
-	}
-	if err := s.putVectorBatch(ctx, writes); err != nil {
-		return nil, err
+	for start := 0; start < len(missing); start += batchSize {
+		batch := missing[start:min(start+batchSize, len(missing))]
+		toEncode := make([]modelTableCandidate, len(batch))
+		for offset, index := range batch {
+			toEncode[offset] = tables[index]
+		}
+		vectors, err := encodeTableVectorsChecked(ctx, model, toEncode, validate)
+		if err != nil {
+			return nil, err
+		}
+		writes := make([]vectorIndexWrite, 0, len(batch))
+		for offset, index := range batch {
+			result[index] = vectors[offset]
+			writes = append(writes, vectorIndexWrite{keys[index], revisions[index], fingerprints[index], vectors[offset]})
+		}
+		if err := validateTableIndex(ctx, validate); err != nil {
+			return nil, err
+		}
+		if err := s.putVectorBatch(ctx, writes); err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }

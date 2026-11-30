@@ -15,7 +15,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 | version | Status | confirmed or target range |
 | --- | --- | --- |
 | v4.26.0 | Planned | Data import, result precision, and end-to-end checks with the original clients. The release threshold is 99 points on the fixed SQLBot Community v1.10.4 Q&A matrix. |
-| v4.25.0 | Planned | Authorized candidate ranking, follow-up completion, and resumable index backfill. Target 92 points. |
+| v4.25.0 | In development | Authorized ranking, follow-up context, and resumed index backfill. Target 92 points. [Design](docs/en/v4.25.0-design.md). |
 | v4.24.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.24.0)) | Provider model discovery and workspace model settings. [Usage guide](docs/en/v4.24.0-query-guide.md) · [Acceptance and limits](docs/en/v4.24.0-acceptance.md). |
 | v4.23.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.23.0)) | Local model reliability and the Q&A matrix. [Usage guide](docs/en/v4.23.0-query-guide.md) · [Acceptance and limits](docs/en/v4.23.0-acceptance.md). |
 | v4.22.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.22.0)) | Type 1 assistants and third-party HTTPS catalogs. [Usage guide](docs/en/v4.22.0-query-guide.md) · [Acceptance and limits](docs/en/v4.22.0-acceptance.md). |

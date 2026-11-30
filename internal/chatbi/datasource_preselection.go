@@ -14,7 +14,10 @@ func selectAssistantCatalogSources(ctx context.Context, model EmbeddingModel, qu
 	if model == nil {
 		return entries, nil
 	}
-	return selectAssistantCatalogSourcesWithVectors(ctx, model, question, entries, limit, model.Encode)
+	return selectAssistantCatalogSourcesWithVectors(ctx, model, question, entries, limit,
+		func(ctx context.Context, _ []assistantCatalogEntry, texts []string) ([][]float32, error) {
+			return model.Encode(ctx, texts)
+		})
 }
 
 // Only the current authorized candidate set can reach the persistent vector
@@ -25,14 +28,14 @@ func selectAssistantCatalogSourcesIndexed(ctx context.Context, store *Store, p P
 		return entries, nil
 	}
 	return selectAssistantCatalogSourcesWithVectors(ctx, model, question, entries, limit,
-		func(ctx context.Context, texts []string) ([][]float32, error) {
+		func(ctx context.Context, entries []assistantCatalogEntry, texts []string) ([][]float32, error) {
 			return store.indexedSourceVectors(ctx, p, model, entries, texts)
 		})
 }
 
 func selectAssistantCatalogSourcesWithVectors(ctx context.Context, model EmbeddingModel, question string,
 	entries []assistantCatalogEntry, limit int,
-	encodeCandidates func(context.Context, []string) ([][]float32, error)) ([]assistantCatalogEntry, error) {
+	encodeCandidates func(context.Context, []assistantCatalogEntry, []string) ([][]float32, error)) ([]assistantCatalogEntry, error) {
 	if model == nil || limit < 1 || len(entries) <= limit || len(entries) > 32 || len(question) > 4096 {
 		return entries, nil
 	}
@@ -47,47 +50,65 @@ func selectAssistantCatalogSourcesWithVectors(ctx context.Context, model Embeddi
 	if !valid {
 		return entries, nil
 	}
-	names := make([]string, len(entries))
-	totalBytes := 0
-	for index, entry := range entries {
-		if entry.selectionIncomplete {
-			return entries, nil
-		}
-		names[index] = entry.Name
-		if entry.selectionText != "" {
-			names[index] = entry.selectionText
-		}
-		totalBytes += len(names[index])
-		if totalBytes > 64<<10 {
-			return entries, nil
-		}
-	}
-	vectors, err := encodeCandidates(ctx, names)
-	if err != nil || len(vectors) != len(entries) {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return entries, nil
-	}
 	type rankedSource struct {
 		entry assistantCatalogEntry
 		score float64
 	}
 	ranked := make([]rankedSource, len(entries))
-	for index, vector := range vectors {
-		norm, valid := embeddingVectorNorm(vector)
-		if !valid {
+	var (
+		chunkEntries []assistantCatalogEntry
+		chunkOwners  []int
+		chunkTexts   []string
+		totalBytes   int
+	)
+	for index, entry := range entries {
+		ranked[index] = rankedSource{entry: entry, score: math.Inf(-1)}
+		if entry.selectionIncomplete {
 			return entries, nil
 		}
-		var dot float64
-		for dimension, value := range vector {
-			dot += float64(value) * float64(query[0][dimension])
+		content := entry.selectionText
+		if content == "" {
+			content = entry.Name
 		}
-		score := dot / (norm * queryNorm)
-		if math.IsNaN(score) || math.IsInf(score, 0) {
+		totalBytes += len(content)
+		if totalBytes > metadataBatchBytes {
 			return entries, nil
 		}
-		ranked[index] = rankedSource{entry: entries[index], score: score}
+		chunks, err := metadataEmbeddingChunks(ctx, model, content)
+		if err != nil || len(chunkTexts)+len(chunks) > metadataBatchChunks {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return entries, nil
+		}
+		for part, chunk := range chunks {
+			entry.selectionChunk = part
+			chunkEntries = append(chunkEntries, entry)
+			chunkOwners = append(chunkOwners, index)
+			chunkTexts = append(chunkTexts, chunk)
+		}
+	}
+	for start := 0; start < len(chunkTexts); start += 32 {
+		end := min(start+32, len(chunkTexts))
+		vectors, err := encodeCandidates(ctx, chunkEntries[start:end], chunkTexts[start:end])
+		if err != nil || len(vectors) != end-start {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return entries, nil
+		}
+		for offset, vector := range vectors {
+			norm, valid := embeddingVectorNorm(vector)
+			if !valid {
+				return entries, nil
+			}
+			var dot float64
+			for dimension, value := range vector {
+				dot += float64(value) * float64(query[0][dimension])
+			}
+			owner := chunkOwners[start+offset]
+			ranked[owner].score = max(ranked[owner].score, dot/(norm*queryNorm))
+		}
 	}
 	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
 	selected := make([]assistantCatalogEntry, limit)
