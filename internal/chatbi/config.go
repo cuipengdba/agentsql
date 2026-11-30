@@ -28,6 +28,7 @@ type Config struct {
 	MaxDataRequests       int    `yaml:"max_concurrent_data_requests"`
 	ManagedFileDatasource ID     `yaml:"managed_file_datasource_id"`
 	EmbeddingModelPath    string `yaml:"embedding_model_path"`
+	ModelRequestTimeoutMS int    `yaml:"model_request_timeout_ms"`
 }
 
 func LoadConfig(path string) (Config, error) {
@@ -73,6 +74,11 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if config.ManagedFileDatasource != "" && !config.ManagedFileDatasource.Valid() {
 		return config, errors.New("ChatBI managed_file_datasource_id must be a valid datasource ID")
+	}
+	if config.ModelRequestTimeoutMS < 0 ||
+		(config.ModelRequestTimeoutMS > 0 && config.ModelRequestTimeoutMS < minimumModelRequestTimeoutMS) ||
+		config.ModelRequestTimeoutMS > maximumModelRequestTimeoutMS {
+		return config, errors.New("ChatBI model_request_timeout_ms must be 0 or between 1000 and 180000")
 	}
 	if config.EmbeddingModelPath != "" && !filepath.IsAbs(config.EmbeddingModelPath) {
 		return config, errors.New("ChatBI embedding_model_path must be absolute")
@@ -222,5 +228,5 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 		}
 		transport.TLSClientConfig.RootCAs = roots
 	}
-	return &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{}, ManagedFileDatasource: config.ManagedFileDatasource}, nil
+	return &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}, nil
 }
