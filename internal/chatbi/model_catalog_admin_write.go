@@ -221,7 +221,7 @@ func (s *Store) UpdateGlobalModel(ctx context.Context, p Principal, id ID, updat
 
 // DeleteGlobalModel removes a non-default model and its explicit mappings in
 // one audited transaction. The default pointer cannot be left dangling.
-func (s *Store) DeleteGlobalModel(ctx context.Context, p Principal, id ID, expectedRevision int64) error {
+func (s *Store) DeleteGlobalModel(ctx context.Context, p Principal, id ID, expectedRevision int64, resolutions ...modelImpactResolution) error {
 	if !p.Workspace.Valid() || !p.User.ID.Valid() || !id.Valid() || p.EmbeddedApp != "" || expectedRevision < 1 {
 		return ErrInvalidAccountChange
 	}
@@ -249,6 +249,9 @@ func (s *Store) DeleteGlobalModel(ctx context.Context, p Principal, id ID, expec
 	}
 	if id == defaultID {
 		return ErrConflict
+	}
+	if err := s.resolveModelImpactTx(ctx, tx, p, id, nil, resolutions); err != nil {
+		return err
 	}
 	mappings, err := s.catalogMappingSetTx(ctx, tx, id)
 	if err != nil {
@@ -283,7 +286,7 @@ func (s *Store) DeleteGlobalModel(ctx context.Context, p Principal, id ID, expec
 	if err := s.insertModelMigrationObject(ctx, tx,
 		objectKey{"management-audit", "system", "system", string(auditID)}, map[string]any{
 			"action": "model-catalog.delete", "actor": p.User.ID,
-			"model": id, "mappings": len(mappings), "time": time.Now().UTC(),
+			"model": id, "mappings": len(mappings), "resolutions": resolutions, "time": time.Now().UTC(),
 		}); err != nil {
 		return err
 	}

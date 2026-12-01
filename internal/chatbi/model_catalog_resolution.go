@@ -16,16 +16,18 @@ func modelCatalogActiveKey() objectKey {
 }
 
 type modelLease struct {
-	catalog         bool
-	mapping         bool
-	activeRevision  int64
-	activeDigest    [32]byte
-	defaultRevision int64
-	defaultDigest   [32]byte
-	mappingRevision int64
-	mappingDigest   [32]byte
-	modelRevision   int64
-	modelDigest     [32]byte
+	catalog           bool
+	mapping           bool
+	activeRevision    int64
+	activeDigest      [32]byte
+	defaultRevision   int64
+	defaultDigest     [32]byte
+	workspaceRevision int64
+	workspaceDigest   [32]byte
+	mappingRevision   int64
+	mappingDigest     [32]byte
+	modelRevision     int64
+	modelDigest       [32]byte
 }
 
 func validModelCatalogActivation(value modelCatalogActivation) bool {
@@ -48,10 +50,8 @@ func (s *Store) modelCatalogIsActive(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// modelForWorkspace reads the global default only after an atomic catalog
-// activation. A staged catalog never changes legacy model selection. The
-// default is available across workspaces, as in SQLBot Community v1.10.3;
-// database and gateway permissions remain separate checks in Service.
+// modelForWorkspace reads the workspace selection after catalog activation,
+// and uses the global default when the workspace inherits it.
 func (s *Store) modelForWorkspace(ctx context.Context, workspace ID) (ModelConfig, modelLease, error) {
 	return s.modelForWorkspaceSelection(ctx, workspace, nil)
 }
@@ -92,12 +92,20 @@ func (s *Store) modelForWorkspaceSelection(ctx context.Context, workspace ID, se
 	if err != nil || !defaultID.Valid() {
 		return ModelConfig{}, modelLease{}, ErrModel
 	}
-	modelID := defaultID
 	lease := modelLease{catalog: true, activeRevision: activeRevision, activeDigest: activeDigest}
+	var settings workspaceModelSettings
+	lease.workspaceRevision, lease.workspaceDigest, err = s.getWithDigest(ctx, workspaceModelSettingsKey(workspace), &settings)
+	if (err != nil && !errors.Is(err, ErrNotFound)) || !validWorkspaceModelSettings(settings) ||
+		(settings.Enabled && settings.Model == nil) {
+		return ModelConfig{}, modelLease{}, ErrModel
+	}
+	modelID := defaultID
 	if selected != nil {
 		modelID = *selected
+	} else if settings.Enabled {
+		modelID = *settings.Model
 	}
-	if modelID == defaultID {
+	if modelID == defaultID && !settings.Enabled {
 		lease.defaultRevision, lease.defaultDigest = defaultRevision, defaultDigest
 	} else {
 		var mapping catalogModelMapping
@@ -135,6 +143,12 @@ func (s *Store) modelLeaseUnchanged(ctx context.Context, workspace ID, model Mod
 	}
 	if err != nil || !validModelCatalogActivation(active) ||
 		activeRevision != lease.activeRevision || activeDigest != lease.activeDigest {
+		return ErrModel
+	}
+	var settings workspaceModelSettings
+	workspaceRevision, workspaceDigest, err := s.getWithDigest(ctx, workspaceModelSettingsKey(workspace), &settings)
+	if (err != nil && !errors.Is(err, ErrNotFound)) || !validWorkspaceModelSettings(settings) ||
+		workspaceRevision != lease.workspaceRevision || workspaceDigest != lease.workspaceDigest {
 		return ErrModel
 	}
 	if lease.mapping {

@@ -14,7 +14,7 @@
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "7087ef12d7f7e42e1906b55076be148f23e81909e3a90c9d9f2872275aeaeb1b"
+      "source_sha256": "769ad4883798117daaa542bc2f8f1aa859c19138904d53b84e366a36e83b1d6d"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1490,6 +1490,16 @@
       "source": "docs/v4.23.0-design.md",
       "english": "docs/en/v4.23.0-design.md",
       "source_sha256": "5418b04729e67b1c13a1c26657fe725600e00ef4f2a99e24c9108515adc4df35"
+    },
+    {
+      "source": "docs/v4.24.0-design.md",
+      "english": "docs/en/v4.24.0-design.md",
+      "source_sha256": "267ec6ba2190c9a9f9c183341646558625e714445b1ed810c46d60fefdcc7bf0"
+    },
+    {
+      "source": "docs/sqlbot-community-chatbi-score-v1104.md",
+      "english": "docs/en/sqlbot-community-chatbi-score-v1104.md",
+      "source_sha256": "7ed9b8afac5803e3e23c58af995947ad029ea39387fd4850c5e6cdd06df498de"
     }
   ]
 }

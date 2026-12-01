@@ -90,6 +90,12 @@ Object.assign(copy['zh-CN'], {modelsSupplier:'供应商',modelsTemperatureExtend
 Object.assign(copy.en, {modelsSupplier:'Supplier',modelsTemperatureExtended:'Temperature (0–2)',supplierQianfan:'Baidu Qianfan',supplierHunyuan:'Tencent Hunyuan',supplierTencentCloud:'Tencent Cloud',supplierVolcano:'Volcano Engine',supplierGeneric:'Generic OpenAI',modelsIntro:'Manage models used for Q&A. Keys are never shown. Switching the default affects local Q&A immediately; verify the model service first.'});
 Object.assign(copy['zh-CN'], {modelsCheck:'测试连接',modelsChecking:'正在测试本机模型配置…',modelsCheckSuccess:'模型服务返回成功。测试 SQL 未执行。'});
 Object.assign(copy.en, {modelsCheck:'Check connection',modelsChecking:'Checking the locally configured model…',modelsCheckSuccess:'The model responded. Test SQL was not executed.'});
+Object.assign(copy['zh-CN'], {modelsDiscover:'获取模型',modelsDiscovering:'正在读取供应商模型列表…',modelsDiscovered:'已获取模型列表，可在模型标识中选择。',modelsDiscoverEmpty:'供应商未返回可选模型。',modelsDiscoverAddress:'请填写公网 HTTPS 模型 API 地址。',modelsDiscoverCredentials:'请检查供应商 API Key。',modelsDiscoverUnsupported:'该供应商未提供模型列表，可手工填写模型标识。',modelsDiscoverTimeout:'读取供应商模型列表超时。',modelsDiscoverInvalid:'供应商返回的模型列表无效。'});
+Object.assign(copy.en, {modelsDiscover:'Find models',modelsDiscovering:'Reading the provider model list…',modelsDiscovered:'Select a model from the suggestions.',modelsDiscoverEmpty:'The provider returned no selectable models.',modelsDiscoverAddress:'Enter a public HTTPS provider API URL.',modelsDiscoverCredentials:'Check the provider API key.',modelsDiscoverUnsupported:'This provider has no model list. Enter the model ID manually.',modelsDiscoverTimeout:'Reading the provider model list timed out.',modelsDiscoverInvalid:'The provider returned an invalid model list.'});
+Object.assign(copy['zh-CN'], {modelsWorkspaceSettings:'工作空间问数模型',modelsWorkspace:'工作空间',modelsWorkspaceChoice:'问数模型',modelsWorkspaceInherit:'使用全局默认模型',modelsWorkspaceDisabled:'暂停此工作空间问数',modelsWorkspaceUnavailable:'当前模型已不可用',modelsWorkspaceSaved:'已保存工作空间问数模型。',modelsImpact:'以下工作空间的问数或助手会受影响。确认前可先切换这些工作空间的模型。',modelsImpactDefault:'工作空间默认模型'});
+Object.assign(copy.en, {modelsWorkspaceSettings:'Workspace question model',modelsWorkspace:'Workspace',modelsWorkspaceChoice:'Question model',modelsWorkspaceInherit:'Use the global default',modelsWorkspaceDisabled:'Pause questions in this workspace',modelsWorkspaceUnavailable:'The current model is unavailable',modelsWorkspaceSaved:'Workspace model saved.',modelsImpact:'This affects questions or assistants in the workspaces below. You can change their model settings before confirming.',modelsImpactDefault:'Workspace default model'});
+Object.assign(copy['zh-CN'], {modelsThinking:'思考模式',modelsThinkingDefault:'使用供应商默认',modelsThinkingDisabled:'关闭',modelsThinkingEnabled:'开启'});
+Object.assign(copy.en, {modelsThinking:'Thinking mode',modelsThinkingDefault:'Provider default',modelsThinkingDisabled:'Off',modelsThinkingEnabled:'On'});
 Object.assign(copy['zh-CN'], {modelsMappings:'授权工作空间',modelsMappingsHint:'勾选可使用该模型的工作空间；全局默认模型无需显式映射也可用于问数。',modelsMappingsSave:'保存映射',modelsMappingsSaved:'工作空间映射已保存并写入审计。',modelsMappingsEmpty:'尚无工作空间可供映射。'});
 Object.assign(copy.en, {modelsMappings:'Authorized workspaces',modelsMappingsHint:'Select workspaces that may use this model. The global default remains available for Q&A without an explicit mapping.',modelsMappingsSave:'Save mappings',modelsMappingsSaved:'Workspace mappings saved with an audit record.',modelsMappingsEmpty:'No workspaces are available for mapping.'});
 copy['zh-CN'].semanticIntro='术语和 SQL 示例仅作为已授权问数的参考；推荐问题只填入提问框，查询仍按当前权限执行。';
@@ -108,6 +114,8 @@ let usersVisible=false,usersEpoch=0,userPage=1,userTotalPages=1,userImportReport
 let userVariableDefinitions=null,userCreateVariableEditor=null,userCreateVariableWorkspace='';
 let variablesVisible=false,variablesEpoch=0,variablePage=1,variableTotalPages=1,variableEditingID=null;
 let modelsVisible=false,modelsEpoch=0,modelRevision=null,modelSelected='default',modelCatalog=[],modelCatalogActive=false;
+let modelDiscoveryRequest=null;
+let workspaceModelEpoch=0;
 const t=key=>copy[lang][key];
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
@@ -351,13 +359,40 @@ function semanticStatus(value,error=false){$('semantic-status').textContent=valu
 function hideSemanticForm(){$('semantic-form').hidden=true;semanticEditing=null;}
 function hideUsers(){usersVisible=false;usersEpoch++;userVariableDefinitions=null;userCreateVariableEditor=null;userImportReportKey='';$('users-import-errors').hidden=true;$('user-create-variables').replaceChildren();$('users').hidden=true;$('users-nav').classList.remove('active');}
 function hideVariables(){variablesVisible=false;variablesEpoch++;$('variables').hidden=true;$('variables-nav').classList.remove('active');}
-function hideModels(){permissions.hide();modelsVisible=false;modelsEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;$('model-key').value='';$('model-mapping').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+function hideModels(){permissions.hide();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
 function modelStatus(message,error=false){$('model-status').textContent=message;$('model-status').classList.toggle('error',error);}
+function clearModelDiscovery(){
+  modelDiscoveryRequest?.abort();modelDiscoveryRequest=null;
+  $('model-discovered').replaceChildren();$('model-discover').disabled=false;
+}
+async function discoverModels(){
+  if(!modelsVisible||modelRevision===null||modelDiscoveryRequest)return;
+  const endpoint=$('model-endpoint').value.trim(),key=$('model-key').value;
+  if(!endpoint){modelStatus(t('modelsDiscoverAddress'),true);return;}
+  const request=new AbortController(),epoch=modelsEpoch;
+  modelDiscoveryRequest=request;$('model-discover').disabled=true;modelStatus(t('modelsDiscovering'));
+  $('model-discovered').replaceChildren();
+  const active=()=>modelsVisible&&epoch===modelsEpoch&&modelDiscoveryRequest===request;
+  try{
+    const result=await api('/system/aimodel/models',{api_domain:endpoint,api_key:key},'POST',request.signal);
+    if(!active())return;
+    if(result.error_code){
+      const labels={address:'modelsDiscoverAddress',credentials:'modelsDiscoverCredentials',unsupported:'modelsDiscoverUnsupported',
+        timeout:'modelsDiscoverTimeout',invalid:'modelsDiscoverInvalid'};
+      modelStatus(t(labels[result.error_code]||'failed'),true);return;
+    }
+    for(const id of result.models){const option=node('option');option.value=id;$('model-discovered').append(option);}
+    modelStatus(t(result.models.length?'modelsDiscovered':'modelsDiscoverEmpty'));
+    if(result.models.length)$('model-base').focus();
+  }catch{if(active())modelStatus(t('failed'),true);}
+  finally{if(active()){modelDiscoveryRequest=null;$('model-discover').disabled=false;}}
+}
 function modelTemperatureRange(){
-  const extended=['4','7'].includes($('model-supplier').value);
+  const supplier=$('model-supplier').value,extended=['4','7'].includes(supplier);
   $('model-temperature').max=extended?'2':'1';
   document.querySelector('label[for="model-temperature"]').textContent=t(extended?'modelsTemperatureExtended':'modelsTemperature');
   if(Number($('model-temperature').value)>Number($('model-temperature').max))$('model-temperature').value=$('model-temperature').max;
+  $('model-thinking').hidden=!['1','3'].includes(supplier);$('model-thinking-label').hidden=$('model-thinking').hidden;
 }
 function modelCatalogControls(){
   const secondary=modelSelected!=='default'&&modelSelected!=='new'&&modelRevision>0;
@@ -366,8 +401,42 @@ function modelCatalogControls(){
   $('model-check').disabled=modelRevision===null||modelRevision===0;
   $('model-mapping-save').disabled=!modelCatalogActive||modelRevision===null||modelRevision===0||modelSelected==='new';
 }
+function workspaceModelStatus(message,error=false){
+  const status=$('model-setting-status');status.textContent=message;status.classList.toggle('error',error);
+}
+async function readWorkspaceModelSettings(){
+  const workspace=$('model-setting-workspace').value,epoch=++workspaceModelEpoch;
+  const picker=$('model-setting-choice'),button=$('model-setting-save');
+  picker.replaceChildren();picker.disabled=true;button.disabled=true;
+  if(!modelsVisible||!workspace)return;
+  const active=()=>modelsVisible&&workspaceModelEpoch===epoch;
+  try{
+    const state=await api('/system/workspace/'+encodeURIComponent(workspace)+'/model');
+    if(!active())return;
+    for(const [id,name] of [['inherit',t('modelsWorkspaceInherit')],['disabled',t('modelsWorkspaceDisabled')],
+      ...state.models.map(model=>[String(model.id),model.name||model.base_model])]){
+      const option=node('option',name);option.value=id;picker.append(option);
+    }
+    if(state.enable_custom_model&&state.custom_model&&!state.model_valid){
+      const unavailable=node('option',t('modelsWorkspaceUnavailable'));
+      unavailable.value='unavailable';unavailable.disabled=true;picker.append(unavailable);picker.value='unavailable';
+    }else picker.value=state.enable_custom_model?String(state.custom_model||'disabled'):'inherit';
+    workspaceModelStatus(picker.value==='unavailable'?t('modelsWorkspaceUnavailable'):'',picker.value==='unavailable');
+    picker.disabled=false;button.disabled=picker.value==='unavailable';
+  }catch{if(active())workspaceModelStatus(t('failed'),true);}
+}
+async function confirmModelImpact(id,removed){
+  const impacts=await api('/system/aimodel/'+encodeURIComponent(id)+'/workspace_impact',removed,'POST');
+  if(!impacts.length)return [];
+  const lines=impacts.map(impact=>{
+    const uses=[...(impact.uses_default?[t('modelsImpactDefault')]:[]),...impact.assistants];
+    return impact.workspace_name+' · '+uses.join(', ');
+  });
+  return confirm(t('modelsImpact')+'\n\n'+lines.join('\n'))?
+    impacts.map(impact=>({workspace_id:impact.workspace_id,custom_model:null})):null;
+}
 async function loadModelMappings(epoch,model){
-  const panel=$('model-mapping');panel.hidden=true;$('model-mapping-options').replaceChildren();
+  const panel=$('model-mapping');panel.hidden=true;$('workspace-model-settings').hidden=true;$('model-mapping-options').replaceChildren();
   if(!modelCatalogActive||!model?.id||modelSelected==='new')return;
   try{
     const [spaces,mapped]=await Promise.all([api('/system/workspace'),api('/system/aimodel/'+encodeURIComponent(model.id)+'/ws_mapping')]);
@@ -379,11 +448,21 @@ async function loadModelMappings(epoch,model){
     }
     if(!spaces.length)$('model-mapping-options').append(node('p',t('modelsMappingsEmpty')));
     $('model-mapping-status').textContent='';$('model-mapping-status').classList.remove('error');panel.hidden=false;
+    const workspacePicker=$('model-setting-workspace'),previous=workspacePicker.value;
+    workspacePicker.replaceChildren();
+    for(const space of spaces){
+      const option=node('option',space.name||String(space.id));option.value=String(space.id);workspacePicker.append(option);
+    }
+    if(spaces.some(space=>String(space.id)===previous))workspacePicker.value=previous;
+    $('workspace-model-settings').hidden=!spaces.length;
+    if(spaces.length)await readWorkspaceModelSettings();
   }catch{if(modelsVisible&&epoch===modelsEpoch){panel.hidden=true;modelStatus(t('failed'),true);}}
 }
 async function loadModel(selected=modelSelected){
   if(!modelsVisible)return;
-  const epoch=++modelsEpoch;modelRevision=null;$('model-mapping').hidden=true;modelStatus(t('reading'));
+  clearModelDiscovery();
+  workspaceModelEpoch++;
+  const epoch=++modelsEpoch;modelRevision=null;$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
   try{
     const [catalog,state]=await Promise.all([api('/agentsql/models'),api('/agentsql/model/catalog-status')]);
     if(!modelsVisible||epoch!==modelsEpoch)return;
@@ -402,7 +481,8 @@ async function loadModel(selected=modelSelected){
     modelRevision=model.revision;modelCatalogControls();
 	$('model-supplier').value=String(model.supplier||15);modelTemperatureRange();
     $('model-name').value=model.name||'';$('model-base').value=model.base_model||'';
-	$('model-endpoint').value=model.api_domain||'';$('model-max-tokens').value=String(model.max_tokens||0);$('model-temperature').value=String(model.temperature??0);
+	$('model-endpoint').value=model.api_domain||'';$('model-max-tokens').value=String(model.max_tokens||0);$('model-temperature').value=model.temperature==null?'':String(model.temperature);
+    $('model-thinking').value=model.enable_thinking==null?'default':model.enable_thinking?'enabled':'disabled';
     $('model-key').value='';$('model-key-state').textContent=t(model.has_api_key?'modelsKeySet':'modelsKeyEmpty');modelStatus('');
     await loadModelMappings(epoch,model);
   }catch(error){if(modelsVisible&&epoch===modelsEpoch){
@@ -1221,9 +1301,27 @@ $('permissions-nav').onclick=()=>{void showPermissions();};
 $('models-nav').onclick=()=>{void showModels();};
 $('model-reload').onclick=()=>{void loadModel();};
 $('model-select').onchange=()=>{modelSelected=$('model-select').value;void loadModel(modelSelected);};
+$('model-discover').onclick=()=>{void discoverModels();};
+$('model-endpoint').addEventListener('input',clearModelDiscovery);
+$('model-key').addEventListener('input',clearModelDiscovery);
+$('model-setting-workspace').onchange=()=>{void readWorkspaceModelSettings();};
+$('model-setting-choice').onchange=()=>{$('model-setting-save').disabled=$('model-setting-choice').value==='unavailable';};
+$('model-setting-save').onclick=async()=>{
+  const workspace=$('model-setting-workspace').value,choice=$('model-setting-choice').value,epoch=workspaceModelEpoch;
+  if(!modelsVisible||!workspace||!choice||choice==='unavailable')return;
+  const button=$('model-setting-save');button.disabled=true;
+  try{
+    await api('/system/workspace/'+encodeURIComponent(workspace)+'/model',{
+      enable_custom_model:choice!=='inherit',custom_model:choice==='inherit'||choice==='disabled'?null:choice},'PUT');
+    if(modelsVisible&&epoch===workspaceModelEpoch)workspaceModelStatus(t('modelsWorkspaceSaved'));
+  }catch{if(modelsVisible&&epoch===workspaceModelEpoch)workspaceModelStatus(t('failed'),true);}
+  finally{if(modelsVisible&&epoch===workspaceModelEpoch)button.disabled=false;}
+};
 $('model-supplier').onchange=modelTemperatureRange;
 $('model-add').onclick=()=>{
   if(!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101)return;
+  clearModelDiscovery();
+  $('workspace-model-settings').hidden=true;workspaceModelEpoch++;
   modelSelected='new';modelRevision=0;$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
   $('model-mapping').hidden=true;
   const option=node('option',t('modelsNew'));option.value='new';$('model-select').append(option);$('model-select').value='new';
@@ -1234,9 +1332,14 @@ $('model-mapping-save').onclick=async()=>{
   const id=modelSelected==='default'?modelCatalog.find(item=>item.default_model)?.id:modelSelected;
   if(!id)return;
   const button=$('model-mapping-save');button.disabled=true;
+  const epoch=modelsEpoch;
   try{
     const spaces=[...$('model-mapping-options').querySelectorAll('input:checked')].map(input=>input.value);
-    await api('/system/aimodel/'+encodeURIComponent(id)+'/ws_mapping',spaces,'PUT');
+    const path='/system/aimodel/'+encodeURIComponent(id)+'/ws_mapping';
+    const current=await api(path),removed=current.map(String).filter(space=>!spaces.includes(space));
+    const resolutions=removed.length?await confirmModelImpact(id,removed):[];
+    if(resolutions===null||!modelsVisible||epoch!==modelsEpoch)return;
+    await api(path,{ws_ids:spaces,resolutions},'PUT');
     await loadModel(modelSelected);
     if(!modelsVisible||$('model-mapping').hidden)throw new Error(t('failed'));
     $('model-mapping-status').textContent=t('modelsMappingsSaved');$('model-mapping-status').classList.remove('error');
@@ -1252,7 +1355,15 @@ $('model-set-default').onclick=async()=>{
 $('model-delete').onclick=async()=>{
   if(modelSelected==='default'||modelSelected==='new'||modelRevision<1||!confirm(t('modelsDeleteConfirm')))return;
   const button=$('model-delete');button.disabled=true;
-  try{await api('/agentsql/models/'+encodeURIComponent(modelSelected),undefined,'DELETE');await loadModel('default');modelStatus(t('modelsDeleted'));}
+  const id=modelSelected,epoch=modelsEpoch;
+  try{
+    if(modelCatalogActive){
+      const resolutions=await confirmModelImpact(id,null);
+      if(resolutions===null||!modelsVisible||epoch!==modelsEpoch)return;
+      await api('/system/aimodel/'+encodeURIComponent(id),resolutions,'DELETE');
+    }else await api('/agentsql/models/'+encodeURIComponent(id),undefined,'DELETE');
+    await loadModel('default');modelStatus(t('modelsDeleted'));
+  }
   catch{modelStatus(t('failed'),true);}finally{modelCatalogControls();}
 };
 $('model-check').onclick=async()=>{
@@ -1265,8 +1376,10 @@ $('model-check').onclick=async()=>{
 $('model-form').onsubmit=async event=>{
   event.preventDefault();if(modelRevision===null)return;
   const submit=event.target.querySelector('button[type=submit]');submit.disabled=true;
+  const temperature=$('model-temperature').value,thinking=$('model-thinking').value;
   const update={revision:modelRevision,supplier:Number($('model-supplier').value),name:$('model-name').value.trim(),base_model:$('model-base').value.trim(),
-    api_domain:$('model-endpoint').value.trim(),max_tokens:Number($('model-max-tokens').value),temperature:Number($('model-temperature').value)};
+    api_domain:$('model-endpoint').value.trim(),max_tokens:Number($('model-max-tokens').value),temperature:temperature===''?null:Number(temperature),
+    enable_thinking:$('model-thinking').hidden||thinking==='default'?null:thinking==='enabled'};
   if($('model-key').value!=='')update.api_key=$('model-key').value;
   const before=new Set(modelCatalog.map(item=>String(item.id)));
   const path=modelSelected==='new'?'/agentsql/models':modelSelected==='default'?'/agentsql/model':'/agentsql/models/'+encodeURIComponent(modelSelected);

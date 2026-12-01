@@ -136,7 +136,9 @@ func (h *Handler) legacyModelRead(w http.ResponseWriter, r *http.Request, p Prin
 		configList = append(configList, map[string]any{"key": "max_tokens", "name": "max_tokens", "val": model.MaxTokens})
 	}
 	if model.EnableThinking != nil {
-		value, _ := json.Marshal(map[string]bool{"enable_thinking": *model.EnableThinking})
+		thinking := map[string]any{}
+		applyModelThinking(thinking, model)
+		value, _ := json.Marshal(thinking)
 		configList = append(configList, map[string]any{"key": "extra_body", "name": "extra_body", "val": string(value)})
 	}
 	okay(w, map[string]any{"id": model.ID, "name": name,
@@ -173,7 +175,11 @@ func (h *Handler) legacyModelDelete(w http.ResponseWriter, r *http.Request, p Pr
 			writeJSON(w, http.StatusConflict, "Default model cannot be deleted")
 			return
 		}
-		if err := h.service.Store.DeleteGlobalModel(r.Context(), p, id, view.Revision); err != nil {
+		var resolutions []modelImpactResolution
+		if r.ContentLength != 0 && !readBody(w, r, &resolutions) {
+			return
+		}
+		if err := h.service.Store.DeleteGlobalModel(r.Context(), p, id, view.Revision, resolutions...); err != nil {
 			failure(w, err)
 			return
 		}
@@ -360,8 +366,21 @@ func (h *Handler) activeCatalogMappingChange(w http.ResponseWriter, r *http.Requ
 		failure(w, ErrNotFound)
 		return true
 	}
-	var spaces []ID
-	if !readBody(w, r, &spaces) {
+	var raw json.RawMessage
+	if !readBody(w, r, &raw) {
+		return true
+	}
+	var input struct {
+		Spaces      []ID                    `json:"ws_ids"`
+		Resolutions []modelImpactResolution `json:"resolutions"`
+	}
+	if len(raw) != 0 && raw[0] == '{' {
+		if json.Unmarshal(raw, &input) != nil || input.Spaces == nil || mode == catalogMappingsAdd {
+			failure(w, ErrInvalidAccountChange)
+			return true
+		}
+	} else if json.Unmarshal(raw, &input.Spaces) != nil {
+		failure(w, ErrInvalidAccountChange)
 		return true
 	}
 	_, revision, err := h.service.Store.catalogModelMappings(r.Context(), p, id)
@@ -369,7 +388,7 @@ func (h *Handler) activeCatalogMappingChange(w http.ResponseWriter, r *http.Requ
 		failure(w, err)
 		return true
 	}
-	mappings, err := h.service.Store.changeCatalogModelMappings(r.Context(), p, id, spaces, mode, revision)
+	mappings, err := h.service.Store.changeCatalogModelMappings(r.Context(), p, id, input.Spaces, mode, revision, input.Resolutions...)
 	if err != nil {
 		failure(w, err)
 		return true
@@ -721,13 +740,18 @@ func parseLegacyModelArguments(items []json.RawMessage, supplier int) (legacyMod
 			return result, ErrInvalidAccountChange
 		}
 		var key, name string
-		if json.Unmarshal(fields["key"], &key) != nil || json.Unmarshal(fields["name"], &name) != nil || key != name || seen[key] || strings.TrimSpace(string(fields["val"])) == "null" {
+		raw, hasValue := fields["val"]
+		if json.Unmarshal(fields["key"], &key) != nil || json.Unmarshal(fields["name"], &name) != nil || key != name || seen[key] || !hasValue {
 			return result, ErrInvalidAccountChange
 		}
 		seen[key] = true
+		clear := strings.TrimSpace(string(raw)) == "null" || strings.TrimSpace(string(raw)) == `""`
 		switch key {
 		case "temperature":
-			numeric, err := legacyModelNumericValue(fields["val"])
+			if clear {
+				continue
+			}
+			numeric, err := legacyModelNumericValue(raw)
 			if err != nil {
 				return result, err
 			}
@@ -737,30 +761,64 @@ func parseLegacyModelArguments(items []json.RawMessage, supplier int) (legacyMod
 			}
 			result.Temperature = &value
 		case "max_tokens":
-			numeric, err := legacyModelNumericValue(fields["val"])
+			if supplier != 5 {
+				return result, ErrInvalidAccountChange
+			}
+			if clear {
+				continue
+			}
+			numeric, err := legacyModelNumericValue(raw)
 			if err != nil {
 				return result, err
 			}
-			if supplier != 5 || json.Unmarshal(numeric, &result.MaxTokens) != nil || result.MaxTokens < 1 || result.MaxTokens > 32768 {
+			if json.Unmarshal(numeric, &result.MaxTokens) != nil || result.MaxTokens < 0 || result.MaxTokens > 32768 {
 				return result, ErrInvalidAccountChange
 			}
 		case "extra_body":
-			if supplier != 1 {
+			if supplier != 1 && supplier != 3 {
 				return result, ErrInvalidAccountChange
+			}
+			if clear {
+				continue
 			}
 			var encoded string
-			if json.Unmarshal(fields["val"], &encoded) != nil || len(encoded) > 128 {
+			if json.Unmarshal(raw, &encoded) != nil || len(encoded) > 128 {
 				return result, ErrInvalidAccountChange
 			}
-			var body map[string]json.RawMessage
-			if json.Unmarshal([]byte(encoded), &body) != nil || len(body) != 1 || json.Unmarshal(body["enable_thinking"], &result.EnableThinking) != nil || result.EnableThinking == nil {
-				return result, ErrInvalidAccountChange
+			var err error
+			result.EnableThinking, err = parseLegacyThinking(encoded, supplier)
+			if err != nil {
+				return result, err
 			}
 		default:
 			return result, ErrInvalidAccountChange
 		}
 	}
 	return result, nil
+}
+
+func parseLegacyThinking(encoded string, supplier int) (*bool, error) {
+	var body map[string]json.RawMessage
+	if json.Unmarshal([]byte(encoded), &body) != nil || len(body) != 1 {
+		return nil, ErrInvalidAccountChange
+	}
+	if supplier == 1 {
+		var enabled *bool
+		if json.Unmarshal(body["enable_thinking"], &enabled) != nil || enabled == nil {
+			return nil, ErrInvalidAccountChange
+		}
+		return enabled, nil
+	}
+	var thinking map[string]string
+	if json.Unmarshal(body["thinking"], &thinking) != nil || len(thinking) != 1 {
+		return nil, ErrInvalidAccountChange
+	}
+	mode := thinking["type"]
+	if mode != "enabled" && mode != "disabled" {
+		return nil, ErrInvalidAccountChange
+	}
+	enabled := mode == "enabled"
+	return &enabled, nil
 }
 
 // The pinned Community editor submits numeric parameter values as strings.

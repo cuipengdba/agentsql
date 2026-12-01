@@ -106,7 +106,8 @@ func (h *Handler) nativeAdditionalModelRead(w http.ResponseWriter, r *http.Reque
 	}
 	okay(w, map[string]any{"id": model.ID, "revision": revision, "name": model.Name,
 		"base_model": model.Model, "api_domain": model.Endpoint, "max_tokens": model.MaxTokens,
-		"temperature": model.Temperature, "allow_http": model.AllowHTTP, "has_api_key": model.APIKey != "", "supplier": modelSupplier(model)})
+		"temperature": model.Temperature, "allow_http": model.AllowHTTP, "has_api_key": model.APIKey != "", "supplier": modelSupplier(model),
+		"enable_thinking": model.EnableThinking})
 }
 
 func (h *Handler) nativeCreateAdditionalModel(w http.ResponseWriter, r *http.Request, p Principal, token string) {

@@ -33,8 +33,12 @@ func (model OpenAIModel) ExtractTableKeywords(ctx context.Context, config ModelC
 		messages = append(messages, map[string]string{"role": "user", "content": turn.Question})
 	}
 	messages = append(messages, map[string]string{"role": "user", "content": question})
-	body, err := json.Marshal(map[string]any{"model": config.Model, "stream": false, "temperature": 0,
-		"max_tokens": 256, "messages": messages})
+	payload := map[string]any{"model": config.Model, "stream": false, "temperature": 0,
+		"max_tokens": 256, "messages": messages}
+	if modelSupplier(config) == 3 {
+		applyModelThinking(payload, config)
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", ErrModel
 	}

@@ -14,6 +14,9 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v4.26.0 | Planned | Data import, result precision, and end-to-end checks with the original clients. The release threshold is 99 points on the fixed SQLBot Community v1.10.4 Q&A matrix. |
+| v4.25.0 | Planned | Authorized candidate ranking, follow-up completion, and resumable index backfill. Target 92 points. |
+| v4.24.0 | In development | Provider discovery, workspace model settings, and live cloud Q&A. Target 83 points. [Design](docs/en/v4.24.0-design.md) · [Scoring](docs/en/sqlbot-community-chatbi-score-v1104.md). |
 | v4.23.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.23.0)) | Local model reliability and the Q&A matrix. [Usage guide](docs/en/v4.23.0-query-guide.md) · [Acceptance and limits](docs/en/v4.23.0-acceptance.md). |
 | v4.22.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.22.0)) | Type 1 assistants and third-party HTTPS catalogs. [Usage guide](docs/en/v4.22.0-query-guide.md) · [Acceptance and limits](docs/en/v4.22.0-acceptance.md). |
 | v4.21.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.21.0)) | Governed MySQL onboarding, enrollment and Q&A. [Usage guide](docs/en/v4.21.0-query-guide.md) · [Acceptance and limits](docs/en/v4.21.0-acceptance.md). |
