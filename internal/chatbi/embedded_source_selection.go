@@ -169,7 +169,7 @@ func embeddedSourceSelectionText(binding Binding, columns []Column) (string, boo
 	})
 	var content strings.Builder
 	appendBounded := func(line string) bool {
-		if content.Len()+len(line) > 32<<10 {
+		if content.Len()+len(line) > metadataRecordBytes {
 			return false
 		}
 		content.WriteString(line)

@@ -56,6 +56,11 @@ func NewLocalEmbeddingModel(path string) (*LocalEmbeddingModel, error) {
 		_ = session.Destroy()
 		return nil, ErrUnavailable
 	}
+	tokenizer := pipeline.GetModel().Tokenizer
+	if tokenizer == nil || tokenizer.GoTokenizer == nil || tokenizer.MaxAllowedTokens < 3 {
+		_ = session.Destroy()
+		return nil, ErrUnavailable
+	}
 	return &LocalEmbeddingModel{session: session, pipeline: pipeline, cache: make(map[string][]float32)}, nil
 }
 
@@ -161,6 +166,9 @@ func (model *LocalEmbeddingModel) Encode(ctx context.Context, texts []string) ([
 		if cached, found := model.cache[value]; found {
 			result[index] = append([]float32(nil), cached...)
 		} else {
+			if !model.inputFitsLocked(value) {
+				return nil, ErrUnavailable
+			}
 			missing = append(missing, value)
 			missingAt = append(missingAt, index)
 		}

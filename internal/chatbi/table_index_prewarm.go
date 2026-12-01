@@ -258,6 +258,10 @@ func (service *Service) prewarmAuthorizedTableIndex(ctx context.Context, p Princ
 		}
 		return validateSnapshot(checkCtx)
 	}
-	_, err = service.Store.indexedTableVectors(ctx, p, datasource, service.Embedding, tables, validate)
+	chunks, _, err := tableMetadataChunks(ctx, service.Embedding, tables)
+	if err != nil {
+		return err
+	}
+	_, err = service.Store.indexedTableVectors(ctx, p, datasource, service.Embedding, chunks, validate, true)
 	return err
 }

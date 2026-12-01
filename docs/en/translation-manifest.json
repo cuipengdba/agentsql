@@ -14,7 +14,7 @@
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "03b184d93bea575b3ce09e9911fb8aa84bf566af045851466d1f9f541a140317"
+      "source_sha256": "48d0e892269f6806c489c541cc1f0ae40ee26612972bd849e1d1c9b94209c8e2"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1505,6 +1505,11 @@
       "source": "docs/v4.24.0-matrix.md",
       "english": "docs/en/v4.24.0-matrix.md",
       "source_sha256": "304743e2a1c2634755985e52ea5ffe61d8f72ce04c8792445db2ff898ec4c8a4"
+    },
+    {
+      "source": "docs/v4.25.0-design.md",
+      "english": "docs/en/v4.25.0-design.md",
+      "source_sha256": "c9ec4ef787090d6055df87681e97398e370bde1517b4e34ba761053948ee16ee"
     },
     {
       "source": "docs/v4.24.0-design.md",

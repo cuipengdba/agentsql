@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -393,6 +394,9 @@ func TestLocalEmbeddingModelMatchesPinnedSQLBotScores(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer model.Close()
+	if vectors, err := model.Encode(context.Background(), []string{strings.Repeat("天气预报", 150)}); err != ErrUnavailable || len(vectors) != 0 {
+		t.Fatalf("overlong query reached inference: vectors=%d err=%v", len(vectors), err)
+	}
 	vectors, err := model.Encode(context.Background(), []string{"营业额是多少", "销售收入是多少", "今天的天气如何"})
 	if err != nil || len(vectors) != 3 {
 		t.Fatalf("local vectors: %v", err)
