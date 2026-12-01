@@ -16,7 +16,7 @@ AgentSQL 是独立 AI 问数 Agent 与独立 MCP Server 数据库安全网关的
 | --- | --- | --- |
 | v4.26.0 | 计划 | 数据导入、结果精度与原版客户端全量对照。SQLBot Community v1.10.4 固定问数矩阵的发布阈值为 99 分。 |
 | v4.25.0 | 计划 | 受权候选排序、追问补全及索引回填恢复。固定矩阵目标 92 分。 |
-| v4.24.0 | 开发中 | 模型发现、工作空间模型和真实云问数。固定矩阵目标 83 分。[设计](docs/v4.24.0-design.md) · [计分](docs/sqlbot-community-chatbi-score-v1104.md)。 |
+| v4.24.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.24.0)） | 供应商模型发现与工作空间管理。[使用指南](docs/v4.24.0-query-guide.md) · [验收与边界](docs/v4.24.0-acceptance.md)。 |
 | v4.23.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.23.0)） | 本地模型可靠性与问数验收矩阵。[使用指南](docs/v4.23.0-query-guide.md) · [验收与边界](docs/v4.23.0-acceptance.md)。 |
 | v4.22.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.22.0)） | Type 1 高级助手与第三方 HTTPS 目录。[使用指南](docs/v4.22.0-query-guide.md) · [验收与边界](docs/v4.22.0-acceptance.md)。 |
 | v4.21.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.21.0)） | MySQL 接入、列授权登记和受控问数。[使用指南](docs/v4.21.0-query-guide.md) · [验收与边界](docs/v4.21.0-acceptance.md)。 |
