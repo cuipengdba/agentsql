@@ -11,7 +11,8 @@
 - `public/favicon.svg`：盾牌与数据库图形的 SVG 站点图标。
 - `public/assets/app.css`：主题、布局、组件、响应式、打印和减少动态效果规则。
 - `public/assets/app.js`：移动导航与年份增强；禁用 JavaScript 不影响正文和原生折叠内容。
-- `public/assets/screenshots/`：从 `docs/images/` 原样复制并重命名的 11 张演示截图。
+- `public/assets/screenshots/`：真实运行与 Demo 截图，包括保留原始字节的 v4.26.0 中文验收截图。
+- `public/assets/promo/`：中文宣传封面和功能示意图。页面将示意图与真实界面分开标注。
 - `public/robots.txt`、`public/sitemap.xml`、`public/.well-known/security.txt`：搜索与安全联系信息。
 - `deploy/`：Caddy 两阶段配置、systemd drop-in、部署脚本、验收脚本和运维文档。
 
@@ -37,11 +38,11 @@ bash ./deploy/verify-static.sh http://127.0.0.1:8080 stage-a
 
 ## 图标与分享资产
 
-- `public/assets/og-cover.png`：1200×630 社交分享卡，已在 `og:image` / Twitter Card 引用。
+- `public/assets/promo/agentsql-overview-zh.jpg`：1280×720 产品封面，同时为首页和 Demo 入口提供分享图。
 - `public/apple-touch-icon.png`（及 `public/assets/` 下同名副本）：180×180 iOS 主屏幕图标。
 - `public/favicon.svg`：站点图标；不提供 `favicon.ico`，现代浏览器均使用 SVG 图标。
 
-新增或替换二进制资产后，应同步更新部署白名单并重新运行验收脚本。
+新增或替换图片后，重新运行静态验收脚本并检查桌面与手机端显示。
 
 ## 阶段 B（域名与 HTTPS）运维检查
 

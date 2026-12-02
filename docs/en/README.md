@@ -27,4 +27,4 @@ The English version is compared section by section with the same Chinese source 
 
 ## History
 
-Release notes, acceptance, design and performance records with file names containing `v0.*`, `v1.*`, and `v2.*` are applicable to the corresponding versions. They are for traceability and are not entry points to the current installation or operations. The local path, version, and outstanding status in earlier reports were recorded at the time; the current status is subject to the official Release and current guidelines.
+Versioned release notes, acceptance reports, designs, and performance records apply to the releases they name. Use the current guides above for installation and operations. Local paths and open items in historical reports reflect the date of each report.

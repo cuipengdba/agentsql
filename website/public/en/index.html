@@ -16,17 +16,17 @@
   <meta property="og:title" content="AgentSQL · AI data Q&amp;A agent + MCP Server security gateway">
   <meta property="og:description" content="AgentSQL combines native AI data Q&amp;A with an independent MCP Server security gateway. SQLBot integration is optional and bounded by the v4.26.0 release notes.">
   <meta property="og:url" content="https://agentsql.cn/en/">
-  <meta property="og:image" content="https://agentsql.cn/assets/og-cover-en.png?v=3.6.0">
+  <meta property="og:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta property="og:image:alt" content="AgentSQL: AI data Q&amp;A agent and MCP Server security gateway">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AgentSQL · AI data Q&amp;A agent + MCP Server security gateway">
   <meta name="twitter:description" content="AgentSQL combines native AI data Q&amp;A with an independent MCP Server security gateway. SQLBot integration is optional and bounded by the v4.26.0 release notes.">
-  <meta name="twitter:image" content="https://agentsql.cn/assets/og-cover-en.png?v=3.6.0">
+  <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL: AI data Q&amp;A agent and MCP Server security gateway">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=4.5.0-usage-gallery">
+  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-promo">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -68,35 +68,16 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v4.26.0</div>
-          <h1>AI Q&amp;A Agent<br>MCP Server security gateway</h1>
-          <p class="hero-lead">AgentSQL combines its own AI data Q&amp;A agent with an independent MCP Server database security gateway. Ask in AgentSQL or connect an external MCP client: both paths enforce current identity and grants, SQL checks, controlled execution, result masking, and durable audit.</p>
-          <p class="positioning">The native Go Q&amp;A service and Web UI run without SQLBot. A fixed-version SQLBot execution path may optionally connect through the verified adapter; arbitrary SQLBot deployments are not drop-in compatible. v4.26.0 covers only the bounded paths in its release notes and has not been validated on the user's actual business system.</p>
+          <h1>Independent AI data Q&amp;A<br>MCP security gateway</h1>
+          <p class="hero-lead">Ask questions in AgentSQL, or connect an AI client through MCP. Both paths check current grants, run SQL under policy, mask protected fields, and record query decisions.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="https://github.com/cuipengdba/agentsql" target="_blank" rel="noopener noreferrer">Check it out on GitHub</a>
-            <a class="button button-secondary" href="#quickstart">Quick Start</a>
-            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">v4.26.0 Release Notes</a>
+            <a class="button button-primary" href="/en/demo/">Try the Demo</a>
+            <a class="button button-secondary" href="#quickstart">Get started</a>
+            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">Download v4.26.0</a>
           </div>
-          <p class="badge-line">Starting from v0.5.0 Apache-2.0 Open Source · Go single binary delivery (glibc/cgo build) · Self-hosted · No third-party telemetry dependencies</p>
-          <p class="positioning">AgentSQL itself interprets the question, selects currently authorized schema and generates SQL; its security core decides whether execution and result delivery are allowed.</p>
+          <p class="badge-line">Open source under Apache-2.0 · Self-hosted · Linux amd64 / arm64</p>
         </div>
-        <div class="gateway-visual" aria-label="Request processing link through AgentSQL gateway">
-          <svg viewBox="0 0 720 430" role="img" aria-labelledby="flow-title flow-desc">
-            <title id="flow-title">AgentSQL two-entry request flow</title>
-            <desc id="flow-desc">Native AgentSQL AI data Q&amp;A and an external MCP client enter the AgentSQL security core independently. Both reach authorized databases only after identity, parsing, security checks, decision, masking, and audit.</desc>
-            <g class="flow-line"><path d="M165 83H300M165 183H240V139H300M490 118H570M395 160V225"/><path class="arrow-head" d="m292 78 8 5-8 5Zm0 56 8 5-8 5Zm270-21 8 5-8 5Zm-5 104 5 8 5-8Z"/></g>
-            <g class="flow-node"><rect x="20" y="50" width="145" height="66" rx="12"/><text x="92" y="89">Native AI Q&amp;A</text></g>
-            <g class="flow-node"><rect x="20" y="150" width="145" height="66" rx="12"/><text x="92" y="190">External MCP</text></g>
-            <g class="flow-node flow-node-accent"><rect x="300" y="75" width="190" height="85" rx="14"/><text x="395" y="108">AgentSQL</text><text class="flow-sub" x="395" y="135">Q&amp;A / MCP security</text></g>
-            <g class="flow-node"><rect x="570" y="83" width="130" height="70" rx="12"/><text x="635" y="125">Authorized DB</text></g>
-            <g class="stage-box">
-              <rect x="83" y="225" width="554" height="172" rx="18"/>
-              <text class="stage-label" x="115" y="270">01 Identity</text><text class="stage-label" x="278" y="270">02 Parse</text><text class="stage-label" x="441" y="270">03 Security checks</text>
-              <text class="stage-label" x="115" y="338">04 Decision</text><text class="stage-label" x="278" y="338">05 Execute + mask</text><text class="stage-label" x="491" y="338">06 Audit</text>
-              <path d="M115 290h490"/>
-            </g>
-          </svg>
-          <div class="visual-note"><span class="pulse" aria-hidden="true"></span> Requests only enter the execution phase if allowed by the policy</div>
-        </div>
+        <img class="hero-cover" src="/assets/promo/agentsql-overview-zh.jpg" width="1280" height="720" fetchpriority="high" alt="AgentSQL product illustration showing independent AI data Q&amp;A and the MCP security gateway.">
       </div>
     </section>
 
@@ -104,9 +85,9 @@
       <div class="container">
         <div class="section-heading"><p class="kicker">Two-in-one product</p><h2 id="usage-modes-title">Native Q&amp;A agent and independent MCP Server</h2><p>Both entry points share AgentSQL's security execution core. SQLBot is an optional integration, not a runtime dependency of native Q&amp;A.</p></div>
         <div class="risk-grid usage-grid">
-          <article class="risk-card"><span class="risk-index">01</span><h3>Independent AI data Q&amp;A agent</h3><p>Sign in to AgentSQL's own UI, select a bound datasource, and ask a natural-language question. Review the SQL, result, and audit. SQLBot is not needed at runtime.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-one-agentsql-native-qa-only">Native Q&amp;A steps →</a></article>
-          <article class="risk-card"><span class="risk-index">02</span><h3>Independent MCP Server security gateway</h3><p>External AI agents call MCP tools with a dedicated Agent Key. AgentSQL rechecks identity, grants, SQL, masking, and audit. SQLBot is an optional fixed-version adapter client.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only">MCP steps →</a></article>
-          <article class="risk-card"><span class="risk-index">03</span><h3>Use both entry points together</h3><p>Employees ask in the native UI while external agents query through MCP. Configure credentials and grants separately; share controlled execution and query audit.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-three-native-qa-and-mcp-server-together">Combined-use steps →</a></article>
+          <article class="risk-card"><h3>Independent AI data Q&amp;A agent</h3><p>Sign in to AgentSQL, select a bound data source, and ask a natural-language question. Review the SQL, result, and audit.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-one-agentsql-native-qa-only">Native Q&amp;A steps →</a></article>
+          <article class="risk-card"><h3>Independent MCP Server security gateway</h3><p>External AI agents call MCP tools with a dedicated Agent Key. The gateway checks identity, authorization, and SQL, then masks and audits the result.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only">MCP steps →</a></article>
+          <article class="risk-card"><h3>Use both entry points together</h3><p>Employees ask in the native UI while external agents query through MCP. Configure credentials and grants separately. Both paths share controlled execution and query audit.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-three-native-qa-and-mcp-server-together">Combined-use steps →</a></article>
         </div>
       </div>
     </section>
@@ -126,38 +107,29 @@
 
     <section id="qa-gallery" class="section" aria-labelledby="qa-gallery-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Native Q&amp;A UI</p><h2 id="qa-gallery-title">Chinese release screenshots and concept images, clearly separated</h2><p>The first two Chinese screenshots show per-measure chart units and governed Type 1 assistant Q&amp;A from signed v4.26.0. The last two images illustrate features.</p></div>
+        <div class="section-heading"><h2 id="qa-gallery-title">Product screens and illustrations</h2><p>The Chinese screenshots show AgentSQL v4.26.0 chart units and an authorized Type 1 assistant query. The illustrations explain native Q&amp;A and gateway authorization.</p></div>
         <div class="qa-gallery">
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/chart-per-measure-units-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/chart-per-measure-units-v426-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="The chart displays counts and percentages with a unit for each measure."></a><figcaption><strong>Real UI · Chart units per measure</strong><span>The chart displays counts and percentages with a unit for each measure.</span></figcaption></figure>
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/type1-reference-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/type1-reference-v426-zh.png" width="1010" height="845" loading="lazy" decoding="async" alt="A member in the second workspace can only access their own mapped catalog and synthetic data."></a><figcaption><strong>Real UI · Type 1 independent catalog</strong><span>A member in the second workspace can only access their own mapped catalog and synthetic data.</span></figcaption></figure>
-          <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/screenshots/qa-concept-answer.svg" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/qa-concept-answer.svg" width="1200" height="680" loading="lazy" decoding="async" alt="Concept image with synthetic data: natural-language question, chart, candidate SQL, and audit; not a product screenshot"></a><figcaption><strong>Concept image · question to controlled result</strong><span>Synthetic data and illustrative layout explain the relation between question interpretation, result display, SQL review, and audit.</span></figcaption></figure>
-          <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/screenshots/qa-concept-deny.svg" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/qa-concept-deny.svg" width="1200" height="680" loading="lazy" decoding="async" alt="Concept image with synthetic data: unauthorized column request denied; not a product screenshot"></a><figcaption><strong>Concept image · unauthorized request denied</strong><span>Synthetic data and illustrative layout explain the gateway's pre-execution grant check and reviewable decision.</span></figcaption></figure>
+          <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-native-qa-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-native-qa-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="An employee asks in natural language and reviews the chart, SQL, and audit."></a><figcaption><strong>Illustration · From question to result</strong><span>An employee asks in natural language and reviews the chart, SQL, and audit.</span></figcaption></figure>
+          <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-mcp-gateway-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-mcp-gateway-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="An external MCP client uses its own identity. The gateway applies current grants and records the decision."></a><figcaption><strong>Illustration · Authorize queries before execution</strong><span>An external MCP client uses its own identity. The gateway applies current grants and records the decision.</span></figcaption></figure>
         </div>
       </div>
     </section>
 
     <section id="capabilities" class="section" aria-labelledby="capabilities-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Current capabilities</p><h2 id="capabilities-title">A capability matrix instead of a release-by-release list</h2><p>v4.26.0 verifies CSV and Excel import, precise results and exports, and per-measure chart units. The fixed SQLBot Community v1.10.4 Q&amp;A matrix scored 100/100. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-acceptance.md">Acceptance results and test conditions</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-query-guide.md">Import files and preserve result precision</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">Q&A acceptance matrix</a></p></div>
+        <div class="section-heading"><h2 id="capabilities-title">Verified capabilities in v4.26.0</h2><p>The fixed SQLBot Community v1.10.4 Q&amp;A matrix passed 25/25 core scenarios and scored 100/100 including model management, retrieval, and data/result checks. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">Review the matrix</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-acceptance.md">Test conditions and limits</a></p></div>
         <div class="table-wrap"><table class="compat-table">
           <caption>AgentSQL v4.26.0 two-in-one product capabilities and verified scope</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">Boundary</th></tr></thead>
           <tbody>
-            <tr><td>Independent AI data Q&amp;A agent</td><td>Verified bounded path</td><td>Native Go/Web Q&amp;A with local models and operator-registered PostgreSQL gateway aliases; no SQLBot runtime</td></tr>
-            <tr><td>Row access, column access and masking</td><td>Verified PostgreSQL path</td><td>Each member sees authorized rows and columns. The gateway masks fields and checks current permissions for saved results and downloads.</td></tr>
-            <tr><td>PostgreSQL and managed CSV/XLSX</td><td>Verified datasource paths</td><td>Also verifies MySQL 8.4.13 InnoDB connections, column enrollment, personal Q&amp;A and credential rotation.</td></tr>
-            <tr><td>Business context and two-table joins</td><td>Verified PostgreSQL path</td><td>Configure terms, SQL examples, and remarks, and aggregate two authorized tables using a registered relation.</td></tr>
-            <tr><td>Single-table analysis and authorized selection</td><td>Verified PostgreSQL path</td><td>Filter, group, order, and limit one table. See acceptance notes for cold and warm runs and the audit scope across 128 authorized tables.</td></tr>
-            <tr><td>Authorized result charts</td><td>Current authorized results</td><td>Save multi-measure charts from Q&amp;A. Shared single-table PostgreSQL charts run under each workspace member’s current permissions.</td></tr>
-            <tr><td>History and file exports</td><td>Recheck current grants each time</td><td>Reopened history and CSV/XLSX downloads recheck permissions and leave audit records; changed grants, deleted conversations or service failures reject stale content</td></tr>
-            <tr><td>Authorized vector prewarm</td><td>Prepare currently allowed schema</td><td>Fixed ONNX table vectors support background prewarm and warm-index reuse; grants are checked again after changes. See release notes for measured environments and timings</td></tr>
-            <tr><td>Private datasource binding rotation</td><td>Verified bounded path</td><td>Operators preflight the new gateway binding and current grants, then compare the old binding ID and revision before committing; browsers cannot replace targets or credentials</td></tr>
-            <tr><td>MCP Server security gateway</td><td>Independently deployable</td><td>Supports stdio and HTTP; this release verifies Streamable HTTP tools, governed queries, credential rotation, and recovery with the original SDK.</td></tr>
-            <tr><td>SQLBot integration</td><td>Optional fixed baseline</td><td>Verified adapter calls AgentSQL MCP; arbitrary SQLBot environments are not automatically compatible</td></tr>
-            <tr><td>Basic assistant and page embed</td><td>Verified original client</td><td>Basic assistants, Type 4 page embedding, and enrolled Type 1 private HTTPS catalogs.</td></tr>
-            <tr><td>Type 1 advanced assistant</td><td>Bounded configuration, not fully rechecked</td><td>Fixed SQLBot Community v1.10.3, operator-registered third-party directory, single-user explicit row rule, and controlled PostgreSQL gateway alias; configure host certificate and origin as documented</td></tr>
-            <tr><td>Active data permissions</td><td>Verified bounded shape</td><td>Explicit current workspace users, built-in role qualifiers, and nonempty whitelist metadata; whitelist never exempts row or column filters, and unlisted users fail closed</td></tr>
-            <tr><td>Broader Community parity</td><td>Planned</td><td>Arbitrary role expansion, direct original-policy DB migration, and remaining Community pages/APIs are not claimed as verified</td></tr>
+            <tr><th scope="row">Independent AI data Q&amp;A</th><td>Verified PostgreSQL paths</td><td>Filter, group and join registered tables. Verified cold, warm, and restarted selection from 128 authorized tables.</td></tr>
+            <tr><th scope="row">Files, charts and exports</th><td>Verified CSV/XLSX and PostgreSQL paths</td><td>Preserve identifiers and precise numbers, show units per measure, and recheck authorization when opening history or exporting.</td></tr>
+            <tr><th scope="row">Models and datasources</th><td>Real inference and queries verified</td><td>Qwen3-4B and DeepSeek Flash recovery. MySQL 8.4.13 InnoDB single-table Q&amp;A, column enrollment, and credential rotation.</td></tr>
+            <tr><th scope="row">Independent MCP Server</th><td>Streamable HTTP verified</td><td>Separate Agent Keys and current grants, controlled SQL, masking, audit, credential rotation, and recovery. Supports HTTP and stdio.</td></tr>
+            <tr><th scope="row">SQLBot and embeds</th><td>Verified fixed Community v1.10.4 paths</td><td>Original Web and SDK paths, Basic assistant, Type 4 pages, and enrolled Type 1 private HTTPS catalogs in two workspaces.</td></tr>
+            <tr><th scope="row">Deployment and upgrade</th><td>Signed Linux amd64 and arm64</td><td>Offline systemd installation, upgrade and rollback verified on amd64 and QEMU ARM64.</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -253,14 +225,15 @@
 
     <section id="docs" class="section section-muted" aria-labelledby="docs-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Docs / Downloads</p><h2 id="docs-title">Choose a guide by usage mode</h2><p><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md" target="_blank" rel="noopener noreferrer">Native Q&amp;A, the independent MCP gateway, and combined use</a> each have setup steps and acceptance checks. Online guides follow current main; the downloadable PDFs retain the v4.13.0 Chinese and English manuals; v4.6.0 files remain historical archives. Use the v4.26.0 release notes for current verified limits.</p></div>
+        <div class="section-heading"><h2 id="docs-title">Setup guides and downloads</h2><p>Choose <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md">native Q&amp;A, the MCP gateway, or both</a>. The online guides point to the current release.</p></div>
         <div class="feature-grid">
-          <article class="feature-card"><span class="risk-index">01</span><h3>Get started quickly</h3><p>Use the local Live Demo to see the effect, and then access your database in the order of default rejection.</p><div class="doc-actions"><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/GETTING_STARTED.md" target="_blank" rel="noopener noreferrer">Read online</a><a class="pdf-download" href="/assets/docs/agentsql-getting-started-en-v4.13.0.pdf" download="agentsql-getting-started-en-v4.13.0.pdf" aria-label="Download &quot;Getting Started Quickly&quot; PDF">PDF download</a></div></article>
-          <article class="feature-card"><span class="risk-index">02</span><h3>User manual</h3><p>Press the console menu to learn about auditing, agents, data sources, permissions, rules, approval and masking boundaries.</p><div class="doc-actions"><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/USER_GUIDE.md" target="_blank" rel="noopener noreferrer">Read online</a><a class="pdf-download" href="/assets/docs/agentsql-user-guide-en-v4.13.0.pdf" download="agentsql-user-guide-en-v4.13.0.pdf" aria-label="Download the User Manual PDF">PDF download</a></div></article>
-          <article class="feature-card"><span class="risk-index">03</span><h3>MCP Access Guide</h3><p>Select existing ones based on client capabilities <code>/mcp</code>, independent and stateless <code>/mcp/2026-07-28</code> or stdio, view tools with reject boundaries.</p><div class="doc-actions"><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/INTEGRATIONS.md" target="_blank" rel="noopener noreferrer">Read online</a><a class="pdf-download" href="/assets/docs/agentsql-mcp-integrations-en-v4.13.0.pdf" download="agentsql-mcp-integrations-en-v4.13.0.pdf" aria-label="Download the MCP Access Guide PDF">PDF download</a></div></article>
+          <article class="feature-card"><h3>Quickstart</h3><p>Install the gateway and run your first controlled query.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/GETTING_STARTED.md">Read guide →</a></article>
+          <article class="feature-card"><h3>Import and query files</h3><p>Import CSV or Excel, check chart units, and export precise results.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-query-guide.md">Read guide →</a></article>
+          <article class="feature-card"><h3>Connect an MCP client</h3><p>Choose Streamable HTTP or stdio and check the client’s permissions.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/INTEGRATIONS.md">Read guide →</a></article>
         </div>
+        <details class="docs-archive"><summary>Archived PDFs · v4.13.0</summary><p><a href="/assets/docs/agentsql-getting-started-en-v4.13.0.pdf" download>Quickstart</a> · <a href="/assets/docs/agentsql-user-guide-en-v4.13.0.pdf" download>User guide</a> · <a href="/assets/docs/agentsql-mcp-integrations-en-v4.13.0.pdf" download>MCP integration</a></p></details>
         <div class="license-panel callout">
-          <div class="docs-callout-copy"><h3>More information</h3><p><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/DEPLOY.md" target="_blank" rel="noopener noreferrer">Deployment Guide</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/OPERATIONS.md" target="_blank" rel="noopener noreferrer">Current operation and maintenance manual</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.0.0-delivery.md" target="_blank" rel="noopener noreferrer">Offline delivery</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/SQLBOT.md" target="_blank" rel="noopener noreferrer">SQLBot access</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.6.0-design.md#production-deployment-boundary" target="_blank" rel="noopener noreferrer">Type 1 setup</a> · <a href="/en/demo/">Online demo instructions</a></p><p>v4.26.0 provides Linux amd64/arm64 installation packages and multi-architecture images; the Live Demo entry only uses synthetic data.</p><h4>GHCR multi-architecture pull (automatically matches amd64/arm64)</h4><pre class="install-command"><code>docker pull ghcr.io/cuipengdba/agentsql:v4.26.0</code></pre><h4>One-click installation (Linux amd64/arm64)</h4><pre class="install-command"><code>curl -fsSL https://github.com/cuipengdba/agentsql/releases/download/v4.26.0/install.sh | sudo sh -s -- install --version v4.26.0</code></pre><p class="install-conditions">linux/arm64 native glibc package is provided starting from v0.4.0 · x86_64 / amd64 or aarch64 / arm64 · glibc ≥ 2.28 · systemd · requires sudo/root</p></div>
+          <div class="docs-callout-copy"><h3>More resources</h3><p><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/DEPLOY.md">Deployment and offline installation</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/USER_GUIDE.md">User guide</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/SQLBOT.md">SQLBot integration</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/RELEASE_ASSETS.md">Verify signatures</a></p></div>
           <div class="license-links"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">GitHub Release (v4.26.0)</a></div>
         </div>
       </div>
@@ -269,10 +242,10 @@
     <section id="compatibility" class="section section-muted">
       <div class="container">
         <div class="section-heading"><p class="kicker">Compatibility</p><h2>Database compatibility matrix</h2><p>This matrix summarizes previously verified scope; see the v4.26.0 release notes for same-package checks. Registered connectors, protocol connectivity and full protection are different levels, limited by verified versions, topology and evidence.</p></div>
-        <div class="compat-summary"><strong>8 categories / 30 models registered</strong><span>openGauss and HighGo HighGo have been included; another designated instance of KingbaseES KingbaseES V9 is listed for PG protocol verification</span></div>
+        <div class="compat-summary"><strong>8 categories / 30 registered connectors</strong><span>Individual rows identify the tested database versions and supported paths.</span></div>
         <div class="table-wrap">
           <table class="compat-table">
-            <caption>AgentSQL v4.3.0 database compatibility matrix: 8 categories, 30 registered databases, KingbaseES KingbaseES V9 is listed separately, with a total of 31 rows.</caption>
+            <caption>Database compatibility evidence across releases. KingbaseES V9 is listed separately for its verified PostgreSQL protocol path.</caption>
             <thead><tr><th scope="col">Category</th><th scope="col">database</th><th scope="col">Adaptation status</th><th scope="col">Boundary description</th></tr></thead>
             <tbody>
               <tr><th scope="rowgroup" rowspan="10" class="compat-category">Relational</th><td>PostgreSQL 14–18</td><td><span class="compat-status tier-full">🟢 Adapted · Complete protection</span></td><td>Passed the actual test of the whole link</td></tr>
@@ -369,7 +342,7 @@ bash ./demo/reset.sh
 
     <section id="roadmap" class="section" aria-labelledby="roadmap-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Future scope</p><h2 id="roadmap-title">Advance capabilities without repeating every release on the homepage</h2><p>Detailed changes and acceptance records remain in <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. Current support follows the capability matrix above and the v4.26.0 release notes.</p></div>
+        <div class="section-heading"><p class="kicker">Future scope</p><h2 id="roadmap-title">Product roadmap</h2><p>Detailed changes and acceptance records remain in <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. Current support follows the capability matrix above and the v4.26.0 release notes.</p></div>
         <ol class="roadmap">
           <li><span>Further acceptance</span><strong>Verify Community pages/APIs, connectors, and models one entry at a time</strong></li>
         </ol>
@@ -390,7 +363,7 @@ bash ./demo/reset.sh
           <details><summary>How does it relate to MCP?</summary><p>It is itself an MCP Server; MCP is the standard protocol for model communication with external tools/data.</p></details>
           <details><summary>Can't the model be connected to the database without MCP?</summary><p>Yes, applications can also use self-developed APIs, database agents or server-side managed credentials to connect; AgentSQL provides a unified identity, policy, controlled execution and audit entrance for MCP, not the only connection method.</p></details>
           <details><summary>How does AgentSQL Q&amp;A relate to SQLBot?</summary><p>AgentSQL has its own Go Q&amp;A agent, Web UI, and model orchestration; it does not require SQLBot. SQLBot is an optional integration that can route database execution through the verified AgentSQL MCP security gateway adapter. This does not imply full SQLBot feature parity; see the v4.26.0 release notes.</p></details>
-          <details><summary>How is the performance?</summary><p>Static determination is at the millisecond level; in the benchmark of in-memory fake executor, 20 workers / 200,000 samples, stripping the real database network and execution time, the gateway CPU path P99 is about 1.81 ms. This number is not the end-to-end query delay. The real delay depends on the connection, EXPLAIN, database execution and audit storage.</p></details>
+          <details><summary>How long does a question take?</summary><p>Latency depends on model generation, the number of authorized tables, database execution, and audit writes. The <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">v4.26.0 acceptance matrix</a> records table selection on 128 tables with cold, warm, and restarted services in the test environment.</p></details>
           <details><summary>Can individuals and companies use it?</summary><p>The current release is licensed under Apache-2.0. Read the repository's LICENSE and NOTICE for the conditions of use, modification and distribution.</p></details>
           <details><summary>What databases/clients are supported?</summary><p>Please see above<a href="#compatibility">Compatibility matrix</a>, which lists the business database, control plane, MCP transport, host and deployment scope.</p></details>
         </div>

@@ -4,7 +4,7 @@
 
 AgentSQL 提供独立问数 Agent 与独立 MCP Server 数据库安全网关。使用 AgentSQL 原生问数时，从模型和个人绑定配置开始。[三种使用方式](PRODUCT_MODES.md) · [原生问数配置](CHATBI.md)
 
-当前的能力验收以 SQLBot Community **v1.10.3** 的固定 25 项问数矩阵和各次发布证据为准。[评分合同](sqlbot-community-chatbi-score-v1103.md) · [正式发布](https://github.com/cuipengdba/agentsql/releases)
+AgentSQL v4.26.0 以 SQLBot Community **v1.10.4** 验收 25 个核心问数场景，覆盖原版 Web 页面、SDK 和限定嵌入。 [问数矩阵](v4.26.0-matrix.md) · [计分规则](sqlbot-community-chatbi-score-v1104.md) · [自有问数配置](CHATBI.md)
 
 下文适用于历史托管适配器，使用配置版本 2，把 SQLBot **v1.10.2** 的指定 PostgreSQL/MySQL 只读请求交给网关。固定上游源码为 `aa41fc1033bb974a703df9200a98ec8b9eec5f25`。[托管适配验收](v3.2.0-acceptance.md)
 
