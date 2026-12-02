@@ -67,8 +67,8 @@ External AI agent → AgentSQL MCP Server ┘
 
 ## Current verified limits and further reading
 
-- Check the installed release's exact commit, cases, and performance measurements for verified scope. [Formal releases](https://github.com/cuipengdba/agentsql/releases) · [Scoring contract](sqlbot-community-chatbi-score-v1103.md)
-- Type 1 retains its historical bounded integration scope; see the [Type 1 deployment design](v4.6.0-design.md) for configuration. Register a real non-admin user, existing authorized gateway alias, private directory, and host certificate first. The catalog cannot supply database credentials or bypass current grants. This release does not expand that entry point's verified scope.
-- Active role, multi-user, and non-empty allow-list rules support only the bounded forms in their existing documentation; allow-lists do not exempt row or column restrictions. Full Community page/API operations, wider connector parity, real cloud-model inference, and production-scale p95 still lack complete acceptance. Unsupported paths remain denied or configuration-only.
+- Check the installed release's exact commit, cases, and performance measurements for verified scope. [Formal releases](https://github.com/cuipengdba/agentsql/releases) · [Scoring contract](sqlbot-community-chatbi-score-v1104.md)
+- v4.26.0 verified enrolled Type 1 private HTTPS catalogs in two workspaces, including denied credentials and origins, recovery, and revocation. Register the non-admin user, authorized gateway alias, catalog, and certificate as described in the [Type 1 setup](v4.6.0-design.md#production-deployment-boundary).
+- v4.26.0 verified real Qwen3-4B and DeepSeek Flash inference and recovery. Roles, multiple users, and allow-list metadata follow the documented rule shapes. Broad Community page/API coverage, production-scale p95, and arbitrary datasource connections remain outside the verified scope. [Acceptance](v4.26.0-acceptance.md)
 - The user's real business system has not been validated; this is not a claim of 100% compatibility or zero-change cutover. Production still requires database least privilege, network isolation, backups, and local acceptance.
 - Detailed guides: [native Q&A configuration](CHATBI.md) · [MCP integration](INTEGRATIONS.md) · [gateway user guide](USER_GUIDE.md) · [security boundaries](../../SECURITY.en.md).

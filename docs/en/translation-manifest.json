@@ -4,7 +4,7 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "e0c393de5630b5fa6988316d9c350018ad4f7c619231612ac9f8380332565dea"
+      "source_sha256": "8aa1ca57831993906474bdd67be2cda5cd3ba393b4015c0cbc313681976a04fe"
     },
     {
       "source": "CHANGELOG.md",
@@ -109,7 +109,7 @@
     {
       "source": "docs/GETTING_STARTED.md",
       "english": "docs/en/GETTING_STARTED.md",
-      "source_sha256": "ea01d8bc93dd682759fec44c2fff71c68e1c2362d0ab3b2da932601d58327902"
+      "source_sha256": "2d75e69a92de261a5266c88792d8158f18269bbfcf5a8c21d55689434cb832c0"
     },
     {
       "source": "docs/highgo-verification.md",
@@ -124,7 +124,7 @@
     {
       "source": "docs/INTEGRATIONS.md",
       "english": "docs/en/INTEGRATIONS.md",
-      "source_sha256": "9e62b1def6c711f834f24d205ff1ebb878ae204525d3ccaf28efd6ba2578681b"
+      "source_sha256": "183384e7adec18e12747e879c8293325131b78fcbdabcf55f38914bb682d08fe"
     },
     {
       "source": "docs/joint-case-kingbase-highgo.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "eb2f492107b9f807e4e918848e86e7bd6d3b253511f088d7f0a1d27eb111ac1a"
+      "source_sha256": "4f543526a62a4e5a934362df0e8c37dc86b5873fa5bac6fcc899efc8f1b80140"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -494,7 +494,7 @@
     {
       "source": "docs/SQLBOT.md",
       "english": "docs/en/SQLBOT.md",
-      "source_sha256": "57f3cca3462f6c1c6d917113f7f0a1b60811f94aacf0b2e114f4e389c0c135b2"
+      "source_sha256": "506621e6d6d2b7413910656a541b285f6a967952764e775e84ab002a0a5de674"
     },
     {
       "source": "docs/task-read-grants.md",
@@ -509,7 +509,7 @@
     {
       "source": "docs/USER_GUIDE.md",
       "english": "docs/en/USER_GUIDE.md",
-      "source_sha256": "e95935f4a06bb12db6414cf6bd5cffdd40e3e83e512308895b5492d82d7ada98"
+      "source_sha256": "b860a6bf7aebca01aada8112e83b653986948fb85ebf96309fc5dd88bab169c1"
     },
     {
       "source": "docs/v0.5-known-issues-task7.md",
@@ -899,7 +899,7 @@
     {
       "source": "website/README.md",
       "english": "website/README.en.md",
-      "source_sha256": "50938d4c61cd060d3dff6409ede6cf3f1e893d994dba74d18fc56bb2013fdb07"
+      "source_sha256": "4009b3be560b2a536586447aa25ae2ceca630b85dc103fc04a17f1b509478529"
     },
     {
       "source": "website/deploy/README-DEPLOY.md",
@@ -1279,7 +1279,7 @@
     {
       "source": "docs/PRODUCT_MODES.md",
       "english": "docs/en/PRODUCT_MODES.md",
-      "source_sha256": "9ffa341778c792b9ed3e034f0a2b7a39ce883ebd62eda535c6e65db70592b0b6"
+      "source_sha256": "7f37697d14653c2d2622256c104181cae6d20578f295087991bcba2741dbf2b3"
     },
     {
       "source": "docs/v4.6.0-design.md",

@@ -2,18 +2,15 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/agentsql-wordmark-dark.svg">
-  <img src="brand/agentsql-wordmark-light.svg" width="360" height="80" alt="AgentSQL">
-</picture>
-
 ![Version v4.26.0](https://img.shields.io/badge/Version-v4.26.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-**AgentSQL = an independent AI data Q&A agent plus an MCP Server database security gateway.** Users can ask natural-language questions in AgentSQL's own UI; other AI agents can use AgentSQL as an independent MCP Server. Both entry points share current identity and grants, controlled SQL execution, result masking, and durable audit. AgentSQL native Q&A does not depend on SQLBot. SQLBot is an optional client through a fixed-version adapter.
+**AgentSQL is a self-hosted AI data Q&A agent and a standalone MCP Server database security gateway.** Teams ask questions in AgentSQL’s own interface. External AI clients can query through MCP. Both entry points apply the current grants, execute SQL under policy, mask protected fields, and record query decisions. SQLBot is an optional integration for verified paths.
 
-[Website](https://agentsql.cn/en/) · [Chinese Q&A screenshots and concept images](https://agentsql.cn/en/#qa-gallery) · [v4.26.0 downloads and release scope](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) · [Three usage modes](docs/en/PRODUCT_MODES.md) · [Import files and preserve result precision](docs/en/v4.26.0-query-guide.md) · [Q&A acceptance matrix](docs/en/v4.26.0-matrix.md) · [Documentation index](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Try the Demo](https://agentsql.cn/en/demo/) · [Download v4.26.0](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) · [Documentation](docs/en/README.md)
+
+![AgentSQL product illustration showing independent AI Q&A and the MCP security gateway](website/public/assets/promo/agentsql-overview-zh.jpg)
 
 ## Choose a usage mode
 
@@ -23,40 +20,33 @@
 | **Independent MCP gateway** | Give an external AI agent an Agent API Key and let MCP tools query within its grants | [MCP Server operation](docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only) |
 | **Both together** | Employees use AgentSQL Q&A and external agents use MCP; grant each path separately and share the security audit | [Combined use](docs/en/PRODUCT_MODES.md#mode-three-native-qa-and-mcp-server-together) |
 
-```text
-AgentSQL native UI → Go Q&A agent ───────┐
-                                       ├→ AgentSQL security gateway → currently authorized database
-External AI agent → AgentSQL MCP Server ┘
-```
+| Independent AI Q&A · illustration | Standalone MCP gateway · illustration |
+| --- | --- |
+| ![Illustration of a question becoming a result and chart](website/public/assets/promo/agentsql-native-qa-zh.jpg) | ![Illustration of a gateway authorizing or stopping a database query](website/public/assets/promo/agentsql-mcp-gateway-zh.jpg) |
 
-## v4.26.0 capabilities and limits
+[See the actual Chinese product screens](https://agentsql.cn/en/#qa-gallery)
 
-| Capability | Current status | Key limit |
-| --- | --- | --- |
-| Native AI data Q&A | **Verified bounded path** | Native Go/Web Q&A with local models, operator-registered PostgreSQL gateway aliases, and current grants; **no SQLBot runtime** |
-| Row access, column access and masking | Verified PostgreSQL path | Each member sees authorized rows and columns. The gateway masks fields and checks current permissions for saved results and downloads. |
-| PostgreSQL and managed CSV/XLSX | **Verified datasource paths** | Also verifies MySQL 8.4.13 InnoDB connections, column enrollment, personal Q&amp;A and credential rotation. |
-| Business context and two-table joins | Verified PostgreSQL path | Configure terms, SQL examples, and remarks, and aggregate two authorized tables using a registered relation. |
-| Single-table analysis and selection | **Verified on PostgreSQL** | Filter by date, region or status. Group, sort and limit results. Select among currently authorized tables using business names and field remarks, with a gateway audit. |
-| Authorized vector prewarm and Q&A | **Prepare currently allowed schema** | Fixed ONNX table vectors support background prewarm and warm-index reuse; grants are checked again after changes. See this release's notes for model/database environments and measured times |
-| Authorized-result charts | **Current authorized results** | Save multi-measure charts from Q&amp;A. Shared single-table PostgreSQL charts run under each workspace member’s current permissions. |
-| History and file exports | **Recheck current grants every time** | Reopened history and CSV/XLSX downloads recheck grants and leave audit records. Permission changes, deleted conversations or service failures reject stale content; the page ignores late responses |
-| Private datasource binding rotation | **Verified bounded path** | Operators preflight a new gateway binding and current grants, then commit against the old binding ID and store revision; the browser cannot change targets or credentials |
-| MCP Server security gateway | **Independently deployable** | Supports stdio and HTTP; this release verifies Streamable HTTP tools, governed queries, credential rotation, and recovery with the original SDK. |
-| Basic assistant and Type 4 page embed | **Verified original client** | Basic assistants, Type 4 page embedding, and enrolled Type 1 private HTTPS catalogs. |
-| SQLBot integration | **Optional fixed baseline** | A verified adapter can route specified SQLBot execution through AgentSQL MCP; no blanket zero-change integration claim |
-| Type 1 advanced assistant | **Inherited bounded scope** | An operator-registered external directory maps users to currently authorized gateway aliases. This release does not expand support for this entry point. |
-| Active data permissions | **Verified bounded shape** | Explicit current workspace users; built-in administrator/member role qualifiers; nonempty whitelist metadata never exempts row or column filters |
-| Broader compatibility | **Some read-only loading; other paths unverified** | Community management-page lists loading does not validate create/edit/import/export. Real cloud inference, arbitrary role expansion, and direct original-policy DB migration remain unverified. |
+## What v4.26.0 verifies
 
-Review generated SQL and business meaning before relying on a natural-language answer. v4.26.0 **has not been validated in the user's real business system**; it does not claim 100% compatibility or zero-change cutover. The [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) identify the exact commit, acceptance cases, performance measurements, and limits. The [fixed 25-scenario contract](docs/en/sqlbot-community-chatbi-score-v1103.md) is rechecked for the exact release commit. [Release acceptance](docs/en/v4.26.0-acceptance.md) lists evidence, the verified score, and untested scope; incomplete scenarios score zero. This does not measure AgentSQL's independent MCP security gateway capabilities. The public Demo's Q&A model is a **simulation**.
+| Capability | Verified scope |
+| --- | --- |
+| **Independent AI Q&A** | AgentSQL’s own Web UI and model orchestration. PostgreSQL filtering, grouping, registered two-table joins, and cold, warm, and restarted selection from 128 authorized tables. |
+| **Files, charts, and downloads** | Managed CSV/XLSX, preserved identifiers and high-precision values, per-measure chart units, and history and exports that recheck current grants. [File and result guide](docs/en/v4.26.0-query-guide.md) |
+| **Standalone MCP gateway** | Current identity and grants, controlled SQL, masking, and durable audit. Streamable HTTP queries, rejection, Key rotation, and recovery verified using the original SDK. [MCP guide](docs/en/INTEGRATIONS.md) |
+| **Models and datasources** | Qwen3-4B and DeepSeek Flash inference and recovery. Verified PostgreSQL paths and MySQL 8.4.13 InnoDB single-table queries, column enrollment, and credential rotation. |
+| **Optional SQLBot integration** | SQLBot Community v1.10.4 original client and SDK paths, Basic and Type 4 embeds, and enrolled Type 1 HTTPS catalogs scoped to their workspaces. [Integration guide](docs/en/SQLBOT.md) |
+| **Deployment** | Signed Linux amd64/arm64 packages and multi-architecture images. Offline systemd installation, upgrade, and rollback verified on amd64 and QEMU ARM64. |
+
+The fixed SQLBot Community v1.10.4 Q&A matrix passed **25/25 core scenarios** and scored **100/100** including model management, retrieval, and data/result checks. Tests used authorized identities and synthetic datasets. The user's production system has yet to be validated. The public Demo uses a simulated model and synthetic data. [Matrix](docs/en/v4.26.0-matrix.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md)
 
 ## Quick start
 
 Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSL https://github.com/cuipengdba/agentsql/releases/download/v4.26.0/install.sh | sudo sh -s -- install --version v4.26.0
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v4.26.0/install.sh
+# Verify install.sh against the signed release manifest before running it.
+sudo sh ./install.sh install --version v4.26.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:

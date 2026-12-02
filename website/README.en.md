@@ -11,7 +11,8 @@ A purely static product official website with no construction steps. The site's 
 - `public/favicon.svg`: SVG site icon for shield and database graphics.
 - `public/assets/app.css`: Theme, layout, components, responsiveness, printing and dynamic effect reduction rules.
 - `public/assets/app.js`: Mobile navigation and vintage enhancements; disabling JavaScript does not affect body text and native collapsed content.
-- `public/assets/screenshots/`: 11 demo screenshots copied and renamed from `docs/images/`.
+- `public/assets/screenshots/`: Captures from running instances and the demo, including the original Chinese v4.26.0 acceptance screenshots.
+- `public/assets/promo/`: Chinese product cover and feature illustrations, labeled separately from actual interface captures.
 - `public/robots.txt`, `public/sitemap.xml`, `public/.well-known/security.txt`: Search and security contact information.
 - `deploy/`: Caddy two-stage configuration, systemd drop-in, deployment scripts, acceptance scripts and operation and maintenance documents.
 
@@ -37,11 +38,11 @@ bash ./deploy/verify-static.sh http://127.0.0.1:8080 stage-a
 
 ## Icons and shared assets
 
-- `public/assets/og-cover.png`: 1200×630 social sharing card, referenced in `og:image` / Twitter Card.
+- `public/assets/promo/agentsql-overview-zh.jpg`: 1280×720 product cover and social preview for the homepage and demo landing page.
 - `public/apple-touch-icon.png` (and its counterpart under `public/assets/`): 180×180 iOS home screen icon.
 - `public/favicon.svg`: site icon; `favicon.ico` is not provided, modern browsers use SVG icons.
 
-After adding or replacing binary assets, the deployment whitelist should be updated simultaneously and the acceptance script should be re-run.
+After adding or replacing images, rerun the static acceptance script and check the desktop and mobile layouts.
 
 ## Phase B (domain name and HTTPS) operation and maintenance inspection
 

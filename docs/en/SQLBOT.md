@@ -4,7 +4,7 @@
 
 AgentSQL provides an independent Q&A agent and an independent MCP Server database security gateway. For native Q&A, start with the model configuration and personal bindings. [Product modes](PRODUCT_MODES.md) · [Native Q&A configuration](CHATBI.md)
 
-Current acceptance uses the fixed 25-case SQLBot Community **v1.10.3** Q&A matrix and evidence for each release. [Scoring contract](sqlbot-community-chatbi-score-v1103.md) · [Formal releases](https://github.com/cuipengdba/agentsql/releases)
+AgentSQL v4.26.0 verified SQLBot Community **v1.10.4** in 25 core Q&A scenarios, including the original Web client, SDK, and supported embeds. [Matrix](v4.26.0-matrix.md) · [Scoring contract](sqlbot-community-chatbi-score-v1104.md) · [Native service setup](CHATBI.md)
 
 The steps below cover the historical managed adapter. It uses configuration version 2 to send selected read-only PostgreSQL and MySQL queries from SQLBot **v1.10.2** to the gateway. The upstream source is fixed at `aa41fc1033bb974a703df9200a98ec8b9eec5f25`. [Managed adapter acceptance](v3.2.0-acceptance.md)
 
