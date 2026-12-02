@@ -3,6 +3,7 @@ package chatbi
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -53,7 +54,14 @@ func encodeCSVExport(data QueryData) ([]byte, error) {
 				if !ok || len(plain) > 65536 {
 					return nil, ErrUnavailable
 				}
-				row[index] = csvCell(plain)
+				if len(data.FieldsInfo) == len(data.Fields) && data.FieldsInfo[index].Name == field &&
+					data.FieldsInfo[index].Numeric && strings.HasPrefix(plain, "-") && json.Valid([]byte(plain)) {
+					// A gateway-typed negative number stays exact in CSV. Text fields
+					// retain spreadsheet formula protection regardless of their value.
+					row[index] = plain
+				} else {
+					row[index] = csvCell(plain)
+				}
 			}
 		}
 		if writer.Write(row) != nil || buffer.Len() > maxCSVExportBytes {
