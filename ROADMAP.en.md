@@ -14,7 +14,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
-| v4.26.0 | In development | Data import, result precision and per-measure chart units. Fixed SQLBot Community v1.10.4 release threshold 99 points. [Design](docs/en/v4.26.0-design.md). |
+| v4.26.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)) | File import, exact query results and per-measure chart units. [Usage guide](docs/en/v4.26.0-query-guide.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md). |
 | v4.25.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)) | Authorized source ranking, follow-up context and index recovery. [Usage guide](docs/en/v4.25.0-query-guide.md) · [Acceptance and limits](docs/en/v4.25.0-acceptance.md). |
 | v4.24.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.24.0)) | Provider model discovery and workspace model settings. [Usage guide](docs/en/v4.24.0-query-guide.md) · [Acceptance and limits](docs/en/v4.24.0-acceptance.md). |
 | v4.23.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.23.0)) | Local model reliability and the Q&A matrix. [Usage guide](docs/en/v4.23.0-query-guide.md) · [Acceptance and limits](docs/en/v4.23.0-acceptance.md). |
