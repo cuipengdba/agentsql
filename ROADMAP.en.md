@@ -14,6 +14,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v5.0.0 | [Release page](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent Access Center](docs/en/v5.0.0-agent-access.md) with a workspace access ceiling, temporary grants, revocation, and audit. |
 | v4.26.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)) | File import, exact query results and per-measure chart units. [Usage guide](docs/en/v4.26.0-query-guide.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md). |
 | v4.25.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)) | Authorized source ranking, follow-up context and index recovery. [Usage guide](docs/en/v4.25.0-query-guide.md) · [Acceptance and limits](docs/en/v4.25.0-acceptance.md). |
 | v4.24.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.24.0)) | Provider model discovery and workspace model settings. [Usage guide](docs/en/v4.24.0-query-guide.md) · [Acceptance and limits](docs/en/v4.24.0-acceptance.md). |

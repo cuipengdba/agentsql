@@ -102,3 +102,42 @@ func TestNewServerFailsClosedBeforeServing(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+func TestSDKSessionRechecksWorkspaceAgentAccessCeiling(t *testing.T) {
+	fixture := newMCPFixture(t, "dml")
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	server, err := NewServer(ctx, Options{
+		APIKey: fixture.handlers.apiKey, Runtime: fixture.runtime, Logger: zerolog.Nop(),
+	})
+	require.NoError(t, err)
+	clientTransport, serverTransport := mcp.NewInMemoryTransports()
+	go func() { _ = server.sdk.Run(ctx, serverTransport) }()
+	client := mcp.NewClient(&mcp.Implementation{Name: "agentsql-access-test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer session.Close()
+
+	call := func(name string, arguments map[string]any) string {
+		t.Helper()
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: arguments})
+		require.NoError(t, err)
+		encoded, err := json.Marshal(result.StructuredContent)
+		require.NoError(t, err)
+		return string(encoded)
+	}
+	require.Contains(t, call("list_datasources", nil), "ds-allowed")
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessReadOnly, 0, "test-admin")
+	require.NoError(t, err)
+	before := fixture.provider.calls()
+	write := map[string]any{"datasource_id": "ds-allowed", "sql": "UPDATE public.customers SET phone = 'sample' WHERE id = 1", "reason": "test"}
+	require.Contains(t, call("execute_write", write), "AGENT_ACCESS_READ_ONLY")
+	require.Equal(t, before, fixture.provider.calls())
+	require.Contains(t, call("list_datasources", nil), "ds-allowed")
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessDisabled, 1, "test-admin")
+	require.NoError(t, err)
+	require.Contains(t, call("list_datasources", nil), "AGENT_ACCESS_DENIED")
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessPolicy, 2, "test-admin")
+	require.NoError(t, err)
+	require.Contains(t, call("list_datasources", nil), "ds-allowed")
+}

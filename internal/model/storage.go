@@ -57,6 +57,8 @@ type Agent struct {
 	ExpiresAt  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// AccessCeiling is the current tenant ceiling, loaded alongside the Agent.
+	AccessCeiling AgentAccessMode
 	// TaskGrantID is set only on an Agent authenticated with a temporary task
 	// key. It is never persisted as an Agent field.
 	TaskGrantID string

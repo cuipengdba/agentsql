@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.0.0]
+
+- The [Agent Access Center](docs/en/v5.0.0-agent-access.md) connects a workspace access ceiling with temporary read grants, revocation, and Agent-scoped audit.
+- Ceiling changes and temporary grant revocations commit with their audit records. Connected MCP clients are checked against current permissions on subsequent tool calls.
+
 ## [v4.4.0]
 
 - Added bilingual AgentSQL account, user, workspace, datasource remark and table relationship administration. Selected unchanged SQLBot v1.10.3 login, remark and relationship pages were compared in isolation.

@@ -93,7 +93,7 @@ func (handler *Handler) taskReadGrantRequestsCreate(writer http.ResponseWriter, 
 		input.MaxUses = &defaultUses
 	}
 	agent, err := handler.deps.Runtime.Store.Agents().Get(request.Context(), input.AgentID)
-	if err != nil || agent.TenantID != principal.TenantID || agent.Status != "active" ||
+	if err != nil || agent.TenantID != principal.TenantID || agent.WithAccessCeiling().Status != "active" ||
 		(agent.ExpiresAt != nil && !now.Before(*agent.ExpiresAt)) {
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid task read grant request")
 		return
@@ -148,8 +148,8 @@ func (handler *Handler) taskReadGrantRequestsList(writer http.ResponseWriter, re
 	if !ok {
 		return
 	}
-	requests, err := handler.deps.Runtime.Store.TaskReadGrantRequests().List(request.Context(), principal.UserID,
-		principal.Has(rbac.PermissionStrategyManage))
+	requests, err := handler.deps.Runtime.Store.TaskReadGrantRequests().ListByAgent(request.Context(), principal.UserID,
+		principal.Has(rbac.PermissionStrategyManage), request.URL.Query().Get("agent_id"))
 	if err != nil {
 		handler.internal(writer, err)
 		return

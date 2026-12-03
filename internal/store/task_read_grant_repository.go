@@ -41,7 +41,7 @@ INSERT INTO task_read_grants
   (id, tenant_id, issuer_user_id, agent_id, datasource_id, sql_sha256, key_hash, expires_at, max_uses)
 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
 WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ? AND status = 'active')
-  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active')
+  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active' AND agent_access_mode IN ('policy', 'read_only'))
   AND EXISTS (SELECT 1 FROM agents WHERE id = ? AND tenant_id = ? AND status = 'active'
               AND (expires_at IS NULL OR expires_at > ?))
   AND EXISTS (SELECT 1 FROM datasources WHERE id = ? AND tenant_id = ?)`),
@@ -100,7 +100,7 @@ JOIN datasources AS d ON d.id = g.datasource_id AND d.tenant_id = g.tenant_id
 JOIN users AS u ON u.id = g.issuer_user_id AND u.tenant_id = g.tenant_id
 JOIN tenants AS t ON t.id = g.tenant_id
 WHERE g.id = ? AND g.tenant_id = ? AND a.status = 'active' AND u.status = 'active'
-  AND t.status = 'active'
+  AND t.status = 'active' AND t.agent_access_mode IN ('policy', 'read_only')
   AND (a.expires_at IS NULL OR a.expires_at > ?)`), id, tenantID, now))
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.TaskReadGrant{}, ErrTaskReadGrantInvalid
@@ -132,7 +132,7 @@ func (repository *TaskReadGrantRepository) Consume(
 UPDATE task_read_grants SET used_count = used_count + 1
 WHERE id = ? AND tenant_id = ? AND agent_id = ? AND datasource_id = ? AND sql_sha256 = ?
   AND revoked_at IS NULL AND expires_at > ? AND max_uses IS NOT NULL AND used_count < max_uses
-  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active')
+  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active' AND agent_access_mode IN ('policy', 'read_only'))
   AND EXISTS (SELECT 1 FROM users WHERE id = issuer_user_id AND tenant_id = ? AND status = 'active')
   AND EXISTS (SELECT 1 FROM agents WHERE id = ? AND tenant_id = ? AND status = 'active'
               AND (expires_at IS NULL OR expires_at > ?))
@@ -153,14 +153,25 @@ WHERE id = ? AND tenant_id = ? AND agent_id = ? AND datasource_id = ? AND sql_sh
 }
 
 func (repository *TaskReadGrantRepository) List(ctx context.Context) ([]model.TaskReadGrant, error) {
+	return repository.ListByAgent(ctx, "")
+}
+
+func (repository *TaskReadGrantRepository) ListByAgent(ctx context.Context, agentID string) ([]model.TaskReadGrant, error) {
 	tenantID, err := repository.requireTenant(ctx, "list task read grants")
 	if err != nil {
 		return nil, err
 	}
-	rows, err := repository.db.QueryContext(ctx, repository.bind(`
+	query := `
 SELECT id, tenant_id, issuer_user_id, agent_id, datasource_id, sql_sha256,
        key_hash, expires_at, revoked_at, created_at, max_uses, used_count
-FROM task_read_grants WHERE tenant_id = ? ORDER BY created_at DESC, id DESC`), tenantID)
+FROM task_read_grants WHERE tenant_id = ?`
+	args := []any{tenantID}
+	if agentID != "" {
+		query += ` AND agent_id = ?`
+		args = append(args, agentID)
+	}
+	query += ` ORDER BY created_at DESC, id DESC`
+	rows, err := repository.db.QueryContext(ctx, repository.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list task read grants: %w", err)
 	}

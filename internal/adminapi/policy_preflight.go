@@ -47,6 +47,7 @@ func (handler *Handler) policiesPreflight(writer http.ResponseWriter, request *h
 		return
 	}
 	agent, err := handler.deps.Runtime.Store.Agents().Get(request.Context(), input.AgentID)
+	agent = agent.WithAccessCeiling()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && agent.Status != "active") {
 		handler.notFound(writer)
 		return

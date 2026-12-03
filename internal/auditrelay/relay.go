@@ -3,6 +3,7 @@ package auditrelay
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -174,8 +175,20 @@ func (relay *Relay) observe(ctx context.Context) {
 
 func managementAuditLog(event model.ManagementAuditOutbox) model.AuditLog {
 	action, actorType, actorID, details, eventUUID := event.Action, event.ActorType, event.ActorID, event.DetailsJSON, event.EventUUID
-	return model.AuditLog{
+	log := model.AuditLog{
 		TenantID: event.TenantID, Decision: "allow", Action: &action, ActorType: &actorType, ActorID: &actorID,
 		DetailsJSON: &details, EventUUID: &eventUUID,
 	}
+	switch action {
+	case "task_read_grant_request", "task_read_grant_approve", "task_read_grant_reject", "task_read_grant_issue", "task_read_grant_revoke":
+		var scope struct {
+			AgentID      *string `json:"agent_id"`
+			DatasourceID *string `json:"datasource_id"`
+		}
+		if json.Unmarshal([]byte(details), &scope) == nil {
+			log.AgentID = scope.AgentID
+			log.DatasourceID = scope.DatasourceID
+		}
+	}
+	return log
 }

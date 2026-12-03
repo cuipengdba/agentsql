@@ -4,6 +4,8 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/cuipengdba/agentsql/internal/auth"
+	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -101,7 +103,7 @@ func portableToolResponseSchema(name string) map[string]any {
 		"required": []string{"decision", "reason", "suggestion"}, "additionalProperties": false}
 }
 
-func addAgentTool[In any](server *mcp.Server, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, ToolResponse]) {
+func addAgentTool[In any](server *mcp.Server, handlers *toolHandlers, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, ToolResponse]) {
 	input, err := jsonschema.ForType(reflect.TypeFor[In](), &jsonschema.ForOptions{})
 	if err != nil {
 		panic(err)
@@ -119,12 +121,31 @@ func addAgentTool[In any](server *mcp.Server, tool *mcp.Tool, handler mcp.ToolHa
 	}
 	tool.InputSchema = input
 	tool.OutputSchema = portableToolResponseSchema(tool.Name)
-	mcp.AddTool(server, tool, handler)
+	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, input In) (*mcp.CallToolResult, ToolResponse, error) {
+		// A bound SDK server can outlive an Agent key, grant or workspace mode.
+		// Recheck before dispatch, including for long-lived stdio transports.
+		current, err := auth.NewAuthenticator(handlers.runtime.Store.Agents()).Authenticate(ctx, handlers.apiKey)
+		if err != nil || current.ID != handlers.agent.ID || current.TenantID != handlers.agent.TenantID || current.TaskGrantID != handlers.agent.TaskGrantID {
+			response := ToolResponse{Decision: "deny", ErrorCode: "AGENT_ACCESS_DENIED",
+				Reason: "Agent access is no longer available", Suggestion: "Check the current Agent and workspace authorization"}
+			return protocolResult(response), response, nil
+		}
+		if current.AccessCeiling == model.AgentAccessReadOnly {
+			switch tool.Name {
+			case "execute_write", "begin_transaction", "execute_transaction_statement", "commit_transaction":
+				response := ToolResponse{Decision: "deny", ErrorCode: "AGENT_ACCESS_READ_ONLY",
+					Reason: "The workspace permits Agent reads only", Suggestion: "Use an authorized read operation"}
+				return protocolResult(response), response, nil
+			}
+		}
+		ctx = context.WithValue(ctx, requestIdentityContextKey{}, requestIdentity{agent: current, plainKey: handlers.apiKey})
+		return handler(ctx, request, input)
+	})
 }
 
 func registerTools(server *mcp.Server, handlers *toolHandlers) {
 	if handlers.agent.TaskGrantID != "" {
-		addAgentTool(server, &mcp.Tool{
+		addAgentTool(server, handlers, &mcp.Tool{
 			Name:        "query",
 			Description: "执行任务授权限定的单条 SELECT；按当前权限裁剪结果并记录审计。",
 		}, func(ctx context.Context, _ *mcp.CallToolRequest, input sqlInput) (*mcp.CallToolResult, ToolResponse, error) {
@@ -133,91 +154,91 @@ func registerTools(server *mcp.Server, handlers *toolHandlers) {
 		})
 		return
 	}
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "list_datasources",
 		Description: "列出当前 Agent 获授权的数据源；仅返回公开标识信息，不返回连接参数或密钥。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.listDatasources(ctx)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "list_schema",
 		Description: "读取授权数据源结构并按列权限裁剪；可指定安全的 table 或 schema.table。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input listSchemaInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.listSchema(ctx, input.DatasourceID, input.Table)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "explain_query",
 		Description: "只评估一条 SQL，不执行查询；已验证计划能力的方言会附带执行计划，可能返回拒绝、告警或需审批结论。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input sqlInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.explainQuery(ctx, input.DatasourceID, input.SQL)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "query",
 		Description: "执行受保护的单条 SELECT；结果自动限行和脱敏，危险查询可能被拦截或转审批。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input sqlInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.query(ctx, input.DatasourceID, input.SQL)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "find_documents",
 		Description: "在授权 MongoDB 集合执行受控只读查询；仅返回指定字段，按规则脱敏并写入持久审计。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mongoFindInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.findDocuments(ctx, input)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "read_key",
 		Description: "读取授权 Redis/Valkey 单个 UTF-8 字符串键；最多 64 KiB，按键权限、脱敏规则和持久审计处理。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input keyReadInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.readKey(ctx, input)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "read_hash_fields",
 		Description: "读取授权 Redis/Valkey 精确 Hash 键的显式字段；最多 16 个字段和 64 KiB，按字段授权、脱敏与持久审计处理。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input hashReadInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.readHashFields(ctx, input)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "query_analytics",
 		Description: "在精确授权的 ClickHouse MergeTree 单表读取显式列；限制等值过滤、资源和返回行数，执行脱敏及持久审计。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input analyticsInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.queryAnalytics(ctx, input)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "search_vectors",
 		Description: "在精确授权的 Milvus 2.6.25 集合中进行单向量相似度检索；只返回显式授权的标量字段，执行脱敏与持久审计。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input vectorSearchInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.searchVectors(ctx, input)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "execute_write",
 		Description: "执行受保护的 INSERT、UPDATE、DELETE 或 DDL；必须说明 reason，可能被拦截或转审批。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input writeInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.executeWrite(ctx, input.DatasourceID, input.SQL, input.Reason)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "request_approval",
 		Description: "将 SQL 单向提升为人工审批，不执行 SQL；必须提供 reason。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input approvalInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.requestApproval(ctx, input.DatasourceID, input.SQL, input.Reason)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "get_approval_result",
 		Description: "查询当前 Agent 自己的审批单状态；其他 Agent 的单号按未找到处理。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input approvalResultInput) (*mcp.CallToolResult, ToolResponse, error) {
 		response := handlers.getApprovalResult(ctx, input.ApprovalID)
 		return protocolResult(response), response, nil
 	})
-	addAgentTool(server, &mcp.Tool{
+	addAgentTool(server, handlers, &mcp.Tool{
 		Name:        "execute_approved",
 		Description: "对已批准且未过期的审批单执行一次封存 SQL；仅接受 approval_id，执行时重新检查身份、策略和规则。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input approvalResultInput) (*mcp.CallToolResult, ToolResponse, error) {

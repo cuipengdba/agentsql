@@ -14,6 +14,7 @@ AgentSQL 是独立 AI 问数 Agent 与独立 MCP Server 数据库安全网关的
 
 | 版本 | 状态 | 已确认或目标范围 |
 | --- | --- | --- |
+| v5.0.0 | [发布页](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent 权限中心](docs/v5.0.0-agent-access.md)，包含工作空间权限上限、临时授权、撤权和审计。 |
 | v4.26.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)） | 文件导入、精确问数结果和多指标图表单位。[使用指南](docs/v4.26.0-query-guide.md) · [验收与边界](docs/v4.26.0-acceptance.md)。 |
 | v4.25.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)） | 授权候选排序、追问补全和向量索引恢复。[使用指南](docs/v4.25.0-query-guide.md) · [验收与边界](docs/v4.25.0-acceptance.md)。 |
 | v4.24.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.24.0)） | 供应商模型发现与工作空间管理。[使用指南](docs/v4.24.0-query-guide.md) · [验收与边界](docs/v4.24.0-acceptance.md)。 |

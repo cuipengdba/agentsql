@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL（智盾）：AI 问数 Agent 与 MCP Server 安全网关">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-native">
+  <link rel="stylesheet" href="/assets/app.css?v=5.0.0">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -67,13 +67,13 @@
     <section id="top" class="hero section">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v4.26.0</div>
+          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v5.0.0</div>
           <h1>独立 AI 问数<br>精细数据权限控制</h1>
           <p class="hero-lead">在 AgentSQL 自有工作台提问、追问、看图表。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。</p>
           <div class="hero-actions">
             <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
             <a class="button button-secondary" href="#product">查看权限控制</a>
-            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">下载 v4.26.0</a>
+            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0" target="_blank" rel="noopener noreferrer">下载 v5.0.0</a>
           </div>
           <p class="badge-line">Apache-2.0 开源 · 可自托管 · Linux amd64 / arm64</p>
         </div>
@@ -106,11 +106,27 @@
           <article class="feature-card"><h3>结果脱敏与撤权</h3><p>按规则脱敏获准返回的字段。重开历史或导出时再次核验授权，撤权后拒绝旧结果。</p></article>
           <article class="feature-card"><h3>查询审计</h3><p>记录查询身份、SQL、规则命中和放行或拒绝决策，按审计编号回查。</p></article>
         </div>
-        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">看权限与脱敏的实测界面</a> <a class="usage-link" href="#security">查看适用边界 →</a></p>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="#agent-access">查看 Agent 权限中心</a> <a class="usage-link" href="#security">查看适用边界 →</a></p>
       </div>
     </section>
 
-    <section id="usage-modes" class="section section-muted" aria-labelledby="usage-modes-title">
+    <section id="agent-access" class="section section-muted" aria-labelledby="agent-access-title">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="agent-access-title">Agent 权限中心</h2>
+          <p>在一个入口管理 Agent 访问上限、临时授权、撤权和审计。AgentSQL 独立 AI 问数和外部 MCP 客户端都经受控网关执行。</p>
+        </div>
+        <div class="feature-grid access-grid">
+          <article class="feature-card"><h3>工作空间权限上限</h3><p>选择按策略执行、仅允许只读或暂停 Agent 访问。查询继续受对象授权、规则和脱敏约束。</p></article>
+          <article class="feature-card"><h3>临时只读授权</h3><p>申请与审批分离。密钥限定数据源和精确 SQL，并设到期时间及可返回结果次数。</p></article>
+          <article class="feature-card"><h3>撤销指定授权</h3><p>撤销后，先前签发的临时密钥在后续请求中被拒绝。也可停用单个 Agent。</p></article>
+          <article class="feature-card"><h3>查看变更与访问审计</h3><p>按 Agent 或授权 ID 查记录。权限上限修改和撤权与相应审计一起提交。</p></article>
+        </div>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.0.0-agent-access.md">阅读权限中心使用指南</a></p>
+      </div>
+    </section>
+
+    <section id="usage-modes" class="section" aria-labelledby="usage-modes-title">
       <div class="container">
         <div class="section-heading"><h2 id="usage-modes-title">自有问数 Agent 与独立 MCP Server</h2><p>员工问数和外部 AI 客户端各用自己的身份与权限，共用 AgentSQL 安全网关。</p></div>
         <div class="risk-grid usage-grid">
@@ -135,9 +151,9 @@
 
     <section id="capabilities" class="section" aria-labelledby="capabilities-title">
       <div class="container">
-        <div class="section-heading"><h2 id="capabilities-title">v4.26.0 已验证的能力</h2><p>以下结果基于正式版本、受控网关和合成业务数据。<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-matrix.md">逐项验收记录</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-acceptance.md">测试条件与边界</a></p></div>
+        <div class="section-heading"><h2 id="capabilities-title">产品能力与验收范围</h2><p>以下问数结果使用受控网关和合成业务数据。<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-matrix.md">v4.26.0 问数验收</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.0.0-agent-access.md">v5.0.0 权限中心指南</a></p></div>
         <div class="table-wrap"><table class="compat-table">
-          <caption>AgentSQL v4.26.0 的二合一产品能力及已验范围</caption>
+          <caption>AgentSQL 产品能力及已验范围</caption>
           <thead><tr><th scope="col">能力</th><th scope="col">状态</th><th scope="col">使用边界</th></tr></thead>
           <tbody>
             <tr><th scope="row">独立 AI 问数</th><td>已验 PostgreSQL 路径</td><td>支持筛选、分组和已登记双表关联。128 张授权表的冷态、热态和重启后选表均实测。</td></tr>
@@ -233,14 +249,14 @@
         <details class="docs-archive"><summary>历史 PDF 手册 · v4.13.0</summary><p><a href="/assets/docs/agentsql-getting-started-v4.13.0.pdf" download>快速上手</a> · <a href="/assets/docs/agentsql-user-guide-v4.13.0.pdf" download>使用手册</a> · <a href="/assets/docs/agentsql-mcp-integrations-v4.13.0.pdf" download>MCP 接入</a></p></details>
         <div class="license-panel callout">
           <div class="docs-callout-copy"><h3>部署与安全文档</h3><p><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/DEPLOY.md">部署与离线安装</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/USER_GUIDE.md">控制台使用手册</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/SQLBOT.md">SQLBot 接入</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/RELEASE_ASSETS.md">签名校验</a></p></div>
-          <div class="license-links"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">GitHub Release（v4.26.0）</a></div>
+          <div class="license-links"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0" target="_blank" rel="noopener noreferrer">GitHub Release（v5.0.0）</a></div>
         </div>
       </div>
     </section>
 
     <section id="compatibility" class="section section-muted">
       <div class="container">
-        <div class="section-heading"><p class="kicker">兼容性</p><h2>数据库兼容矩阵</h2><p>此矩阵汇总历史已核验范围；v4.26.0 同包实测以发布说明为准。注册、协议连接、受控只读与完整防护是不同等级；实际支持受指定版本、拓扑和验收证据限制。</p></div>
+        <div class="section-heading"><p class="kicker">兼容性</p><h2>数据库兼容矩阵</h2><p>此矩阵汇总历史已核验范围；同包实测以对应版本的发布说明为准。注册、协议连接、受控只读与完整防护是不同等级；实际支持受指定版本、拓扑和验收证据限制。</p></div>
         <div class="compat-summary"><strong>8 大类 / 30 款已注册</strong><span>openGauss 与瀚高 HighGo 已计入；另列金仓 KingbaseES V9 的指定实例 PG 协议验证</span></div>
         <div class="table-wrap">
           <table class="compat-table">
@@ -302,11 +318,11 @@
         <div class="section-heading"><p class="kicker">开始使用</p><h2>快速开始</h2><p>在 Docker 与依赖网络已就绪时通常数分钟可完成（受网络环境影响）。GHCR tag 会自动匹配 linux/amd64 或 linux/arm64；源码路径仍以仓库 README 为准。</p></div>
         <div class="quick-grid">
           <article class="terminal-card"><div class="terminal-head"><span>GHCR</span><span>amd64 / arm64</span></div><pre><code><span class="comment"># Docker 自动选择当前平台镜像</span>
-docker pull ghcr.io/cuipengdba/agentsql:v4.26.0
+docker pull ghcr.io/cuipengdba/agentsql:v5.0.0
 
 <span class="comment"># 推荐使用仓库 quickstart 生成凭据并启动</span>
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v4.26.0/scripts/quickstart.sh -o quickstart.sh
-sh quickstart.sh --version v4.26.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.0.0/scripts/quickstart.sh -o quickstart.sh
+sh quickstart.sh --version v5.0.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
           <article class="terminal-card"><div class="terminal-head"><span>Live Demo</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
 cp examples/docker/demo.env.example demo/demo.env
 
@@ -341,7 +357,7 @@ bash ./demo/reset.sh
 
     <section id="roadmap" class="section" aria-labelledby="roadmap-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>；当前支持边界以上方能力矩阵和 v4.26.0 发布说明为准。</p></div>
+        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>；当前支持边界以上方能力矩阵和 v5.0.0 发布说明为准。</p></div>
         <ol class="roadmap">
           <li><span>后续验收</span><strong>社区版页面/API、连接与模型组合继续逐入口验证</strong></li>
         </ol>

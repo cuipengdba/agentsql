@@ -138,6 +138,7 @@ var sqliteToPostgresTables = []migrationTable{
 	{name: "tenants", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "id", kind: migrationText}, {name: "name", kind: migrationText}, {name: "status", kind: migrationText},
 		{name: "created_at", kind: migrationTime}, {name: "updated_at", kind: migrationTime},
+		{name: "agent_access_mode", kind: migrationText}, {name: "agent_access_revision", kind: migrationInt64},
 	}},
 	{name: "agents", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "id", kind: migrationText}, {name: "name", kind: migrationText},
@@ -1296,7 +1297,7 @@ func migrationInsertSQL(table migrationTable, rowCount int) string {
 		// Fresh PostgreSQL schemas contain the canonical tenant_default row from
 		// the metadata migration. Replace every mutable value with the SQLite
 		// source value so the post-copy digest is exact (timestamps included).
-		conflict = " ON CONFLICT (\"id\") DO UPDATE SET \"name\"=EXCLUDED.\"name\",\"status\"=EXCLUDED.\"status\",\"created_at\"=EXCLUDED.\"created_at\",\"updated_at\"=EXCLUDED.\"updated_at\""
+		conflict = ` ON CONFLICT ("id") DO UPDATE SET "name"=EXCLUDED."name","status"=EXCLUDED."status","created_at"=EXCLUDED."created_at","updated_at"=EXCLUDED."updated_at","agent_access_mode"=EXCLUDED."agent_access_mode","agent_access_revision"=EXCLUDED."agent_access_revision"`
 	}
 	return "INSERT INTO \"public\"." + quoteMigrationIdentifier(table.name) + " (" + strings.Join(columns, ",") + ")" + override + " VALUES " + strings.Join(values, ",") + conflict
 }

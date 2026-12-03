@@ -3,7 +3,6 @@ package adminapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -282,23 +281,18 @@ func TestTaskReadGrantAuditRecordsActorsWithoutSecrets(t *testing.T) {
 	require.NotContains(t, fixture.logs.String(), sqlText)
 }
 
-type failingTaskGrantRecorder struct{}
-
-func (failingTaskGrantRecorder) Record(context.Context, model.AuditLog) (model.AuditLog, error) {
-	return model.AuditLog{}, errors.New("injected audit failure")
-}
-
-func TestTaskReadGrantRevokeAuditFailureKeepsGrantRevoked(t *testing.T) {
+func TestTaskReadGrantRevocationRejectsOldKeyAndCanBeRetried(t *testing.T) {
 	fixture := newAdminFixture(t)
 	reviewer := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "failure-reviewer",
 		[]string{rbac.PermissionStrategyManage, rbac.PermissionQueryExecute})
 	_, grantID, key := approveAndIssueTaskGrant(t, fixture, fixture.adminToken, reviewer,
 		"SELECT id FROM public.customers LIMIT 1")
-	fixture.runtime.ManagementAudit = failingTaskGrantRecorder{}
-	status, raw := fixture.request(http.MethodPost,
-		fmt.Sprintf("/api/v1/task-read-grants/%s/revoke", grantID), fixture.adminToken, "")
-	require.Equal(t, http.StatusInternalServerError, status)
-	require.NotContains(t, raw, key)
+	for range 2 {
+		status, raw := fixture.request(http.MethodPost,
+			fmt.Sprintf("/api/v1/task-read-grants/%s/revoke", grantID), fixture.adminToken, "")
+		require.Equal(t, http.StatusOK, status, raw)
+		require.NotContains(t, raw, key)
+	}
 	grant, err := fixture.store.TaskReadGrants().Get(context.Background(), grantID)
 	require.NoError(t, err)
 	require.NotNil(t, grant.RevokedAt)

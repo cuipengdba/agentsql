@@ -238,6 +238,9 @@ func (pipeline *Pipeline) process(
 		if ast == nil {
 			return fmt.Errorf("parser returned nil AST")
 		}
+		if run.agent.AccessCeiling == model.AgentAccessReadOnly && ast.StmtType != model.StmtType("SELECT") {
+			return &executor.AuthError{Reason: executor.ReasonStatementClassDenied}
+		}
 		if run.agent.TaskGrantID != "" && !model.TaskReadOnlySelect(request.SQL, ast) {
 			return &executor.AuthError{Reason: executor.ReasonStatementClassDenied}
 		}

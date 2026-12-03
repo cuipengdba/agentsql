@@ -106,7 +106,7 @@ func (v *SQLBotDelegationVerifier) VerifySQLBot(ctx context.Context, token, agen
 		return deny()
 	}
 	agent, err := v.store.Agents().Get(tenantCtx, agentID)
-	if err != nil || agent.Status != "active" || agent.Level != "readonly" || agent.TaskGrantID != "" || agent.TenantID != p.TenantID ||
+	if err != nil || agent.WithAccessCeiling().Status != "active" || agent.Level != "readonly" || agent.TaskGrantID != "" || agent.TenantID != p.TenantID ||
 		agent.ExpiresAt != nil && !agent.ExpiresAt.After(time.Now()) {
 		return deny()
 	}
