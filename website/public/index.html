@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentSQL（智盾）｜独立 AI 问数 Agent + MCP Server 安全网关</title>
-  <meta name="description" content="AgentSQL 是独立 AI 问数 Agent 与 MCP Server 数据库安全网关二合一产品：自有问数无需 SQLBot，也可经适配器保护 SQLBot 的数据库执行。支持范围见 v4.26.0 发布说明。">
+  <title>AgentSQL（智盾）｜独立 AI 问数、精细权限控制与 MCP 安全网关</title>
+  <meta name="description" content="AgentSQL 提供自有 AI 问数工作台和独立 MCP 安全网关。支持按身份与工作空间授权、表行列权限、越权阻断、结果脱敏、撤权复核和查询审计。">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://agentsql.cn/">
   <link rel="alternate" hreflang="zh-CN" href="https://agentsql.cn/">
@@ -13,20 +13,20 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AgentSQL">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="AgentSQL · AI 问数 Agent + MCP Server 安全网关">
-  <meta property="og:description" content="AgentSQL 自有 AI 问数 Agent 与 MCP Server 安全网关共用授权、脱敏和审计；SQLBot 可选经适配器接入。范围以 v4.26.0 发布说明为准。">
+  <meta property="og:title" content="AgentSQL · 独立 AI 问数与精细数据权限控制">
+  <meta property="og:description" content="在自有工作台提问、追问和查看图表。AgentSQL 按当前身份控制数据访问并脱敏、审计，也可作为独立 MCP 安全网关部署。">
   <meta property="og:url" content="https://agentsql.cn/">
   <meta property="og:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta property="og:image:alt" content="AgentSQL（智盾）：AI 问数 Agent 与 MCP Server 安全网关">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="AgentSQL · AI 问数 Agent + MCP Server 安全网关">
-  <meta name="twitter:description" content="AgentSQL 自有 AI 问数 Agent 与 MCP Server 安全网关共用授权、脱敏和审计；SQLBot 可选经适配器接入。范围以 v4.26.0 发布说明为准。">
+  <meta name="twitter:title" content="AgentSQL · 独立 AI 问数与精细数据权限控制">
+  <meta name="twitter:description" content="在自有工作台提问、追问和查看图表。AgentSQL 按当前身份控制数据访问并脱敏、审计，也可作为独立 MCP 安全网关部署。">
   <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL（智盾）：AI 问数 Agent 与 MCP Server 安全网关">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-promo">
+  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-native">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -43,14 +43,14 @@
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <nav id="primary-nav" class="primary-nav" aria-label="主导航">
-        <a href="#product">产品</a>
+        <a href="#native-qa">独立问数</a>
         <a href="/demo/">演示</a>
         <a href="#capabilities">能力矩阵</a>
         <a href="#docs">文档 / 下载</a>
         <a href="#compatibility">兼容性</a>
         <a href="#ecosystem">生态</a>
         <a href="#quickstart">快速开始</a>
-        <a href="#security">安全边界</a>
+        <a href="#product">权限控制</a>
         <a href="#licensing">授权</a>
         <a href="#community">社区</a>
         <a href="#faq">FAQ</a>
@@ -68,11 +68,11 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v4.26.0</div>
-          <h1>独立 AI 问数<br>MCP Server 安全网关</h1>
-          <p class="hero-lead">在 AgentSQL 自有页面直接问数，也可让外部 AI 客户端通过 MCP 查询。两条入口都按当前授权受控执行 SQL、脱敏结果，并记录查询决策。</p>
+          <h1>独立 AI 问数<br>精细数据权限控制</h1>
+          <p class="hero-lead">在 AgentSQL 自有工作台提问、追问、看图表。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="/demo/">体验 Demo</a>
-            <a class="button button-secondary" href="#quickstart">快速开始</a>
+            <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
+            <a class="button button-secondary" href="#product">查看权限控制</a>
             <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">下载 v4.26.0</a>
           </div>
           <p class="badge-line">Apache-2.0 开源 · 可自托管 · Linux amd64 / arm64</p>
@@ -81,9 +81,38 @@
       </div>
     </section>
 
-    <section id="usage-modes" class="section" aria-labelledby="usage-modes-title">
+    <section id="native-qa" class="section section-muted" aria-labelledby="native-qa-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">二合一产品</p><h2 id="usage-modes-title">自有问数 Agent 与独立 MCP Server</h2><p>两个入口共用 AgentSQL 的安全执行内核。SQLBot 是可选接入方，不是自有问数的运行依赖。</p></div>
+        <div class="section-heading"><h2 id="native-qa-title">在 AgentSQL 工作台直接问数</h2><p>在同一会话追问，把结果切换成图表或加入看板。AgentSQL 自有问数服务负责选表、模型编排和候选 SQL 生成，网关核验权限后执行查询。</p></div>
+        <div class="feature-grid qa-steps">
+          <article class="feature-card"><h3>选择受权表</h3><p>按用户、工作空间和数据源绑定，从当前有权访问的表列与业务术语中选择相关结构。</p></article>
+          <article class="feature-card"><h3>提问和追问</h3><p>用自然语言筛选、汇总和分析数据。模型可以利用当前会话上下文与已登记的表关系。</p></article>
+          <article class="feature-card"><h3>核对 SQL 与结果</h3><p>查看执行详情、数据和审计编号，按业务口径核对回答。</p></article>
+          <article class="feature-card"><h3>图表、看板和导出</h3><p>把查询结果转为柱图或折线图、保存到看板，或按当前权限导出 CSV 和 Excel。</p></article>
+        </div>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">查看独立问数界面与功能图示</a></p>
+      </div>
+    </section>
+
+    <section id="product" class="section" aria-labelledby="access-title">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="access-title">谁能查哪些数据，由当前权限决定</h2>
+          <p>同一个订单数据源，可以让地区员工只看本地区订单，并对返给用户的邮箱脱敏。AgentSQL 在已验的 PostgreSQL 问数链路中验证了这一类控制。</p>
+        </div>
+        <div class="feature-grid access-grid">
+          <article class="feature-card"><h3>按身份授权</h3><p>按人员、工作空间及数据源绑定配置问数权限。外部 MCP 客户端使用各自的 Agent Key。</p></article>
+          <article class="feature-card"><h3>表、行、列级控制</h3><p>限制允许访问的表、可读字段和可返回的数据行，网关执行前拒绝越权查询。</p></article>
+          <article class="feature-card"><h3>结果脱敏与撤权</h3><p>按规则脱敏获准返回的字段。重开历史或导出时再次核验授权，撤权后拒绝旧结果。</p></article>
+          <article class="feature-card"><h3>查询审计</h3><p>记录查询身份、SQL、规则命中和放行或拒绝决策，按审计编号回查。</p></article>
+        </div>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">看权限与脱敏的实测界面</a> <a class="usage-link" href="#security">查看适用边界 →</a></p>
+      </div>
+    </section>
+
+    <section id="usage-modes" class="section section-muted" aria-labelledby="usage-modes-title">
+      <div class="container">
+        <div class="section-heading"><h2 id="usage-modes-title">自有问数 Agent 与独立 MCP Server</h2><p>员工问数和外部 AI 客户端各用自己的身份与权限，共用 AgentSQL 安全网关。</p></div>
         <div class="risk-grid usage-grid">
           <article class="risk-card"><h3>独立 AI 问数 Agent</h3><p>登录 AgentSQL 自有页面，选择已绑定数据源，用自然语言提问并核对 SQL、结果与审计。</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/PRODUCT_MODES.md#方式一只用-agentsql-独立问数">查看问数步骤 →</a></article>
           <article class="risk-card"><h3>独立 MCP Server 安全网关</h3><p>外部 AI Agent 用专用 Agent Key 调用 MCP 工具。网关核验身份、权限与 SQL，对结果脱敏并记录审计。</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/PRODUCT_MODES.md#方式二只用-agentsql-mcp-server-安全网关">查看 MCP 步骤 →</a></article>
@@ -92,25 +121,12 @@
       </div>
     </section>
 
-    <section id="native-qa" class="section section-muted" aria-labelledby="native-qa-title">
-      <div class="container">
-        <div class="section-heading"><p class="kicker">AgentSQL 自有问数</p><h2 id="native-qa-title">从自然语言到受控结果，问数链路由 AgentSQL 自己完成</h2><p>问数 Agent 负责理解问题和生成候选 SQL；安全网关负责最终执行许可。v4.26.0 的真模型、真 PostgreSQL 验收仅覆盖发布说明列明的路径。</p></div>
-        <div class="feature-grid qa-steps">
-          <article class="feature-card"><span class="risk-index">01</span><h3>识别当前身份</h3><p>根据用户、工作空间与数据源绑定，选取当前允许的表、列和业务术语；旧会话不自动继承旧权限。</p></article>
-          <article class="feature-card"><span class="risk-index">02</span><h3>模型生成候选 SQL</h3><p>由配置的模型在受权结构内理解问题、生成 SQL；本地固定 ONNX 模型帮助筛选表结构。模型回答仍需核对业务含义。</p></article>
-          <article class="feature-card"><span class="risk-index">03</span><h3>网关受控执行</h3><p>SQL 经解析、表列与受限行规则、只读边界及资源预算检查；结果按规则脱敏并写入持久审计，不能证明安全时拒绝。</p></article>
-          <article class="feature-card"><span class="risk-index">04</span><h3>按当前权限交付</h3><p>回答、历史重开与导出再次核对当前授权；撤权或模型、数据库、存储、审计故障不交付旧 SQL 或数据。</p></article>
-        </div>
-        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">查看独立问数界面与功能图示</a></p>
-      </div>
-    </section>
-
     <section id="qa-gallery" class="section" aria-labelledby="qa-gallery-title">
       <div class="container">
-        <div class="section-heading"><h2 id="qa-gallery-title">真实界面与功能示意</h2><p>中文实测截图展示 v4.26.0 的多指标图表和 Type 1 受控问数。功能示意图说明问数流程与网关授权。</p></div>
+        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL 自有界面与功能示意</h2><p>查看原生问数的多指标图表，以及行级权限和脱敏在真实界面中的效果。</p></div>
         <div class="qa-gallery">
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/chart-per-measure-units-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/chart-per-measure-units-v426-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="同一张图表展示数量与百分比，保留各指标的单位。"></a><figcaption><strong>真实界面 · 多指标图表单位</strong><span>同一张图表展示数量与百分比，保留各指标的单位。</span></figcaption></figure>
-          <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/type1-reference-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/type1-reference-v426-zh.png" width="1010" height="845" loading="lazy" decoding="async" alt="另一工作空间的成员只访问自己的参考目录和合成数据。"></a><figcaption><strong>真实界面 · Type 1 独立目录</strong><span>另一工作空间的成员只访问自己的参考目录和合成数据。</span></figcaption></figure>
+          <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/native-q5-masked-result-v416-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/native-q5-masked-result-v416-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="AgentSQL 自有问数界面只返回华东合成订单并脱敏邮箱。"></a><figcaption><strong>真实界面 · 行级访问与邮箱脱敏</strong><span>v4.16.0 原生验收截图。成员只看到华东合成订单，邮箱按策略脱敏。</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-native-qa-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-native-qa-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="员工用自然语言提问，可回看图表、SQL 和审计。"></a><figcaption><strong>功能示意 · 从问题到结果</strong><span>员工用自然语言提问，可回看图表、SQL 和审计。</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-mcp-gateway-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-mcp-gateway-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="外部 MCP 客户端使用独立身份，网关按当前权限决策并记录审计。"></a><figcaption><strong>功能示意 · 查询先经过授权</strong><span>外部 MCP 客户端使用独立身份，网关按当前权限决策并记录审计。</span></figcaption></figure>
         </div>
@@ -119,7 +135,7 @@
 
     <section id="capabilities" class="section" aria-labelledby="capabilities-title">
       <div class="container">
-        <div class="section-heading"><h2 id="capabilities-title">v4.26.0 已验证的能力</h2><p>固定 SQLBot Community v1.10.4 问数矩阵通过 25/25 个核心场景，计入模型管理、检索和数据结果专项后得分 100/100。<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-matrix.md">查看矩阵</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-acceptance.md">测试条件与边界</a></p></div>
+        <div class="section-heading"><h2 id="capabilities-title">v4.26.0 已验证的能力</h2><p>以下结果基于正式版本、受控网关和合成业务数据。<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-matrix.md">逐项验收记录</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-acceptance.md">测试条件与边界</a></p></div>
         <div class="table-wrap"><table class="compat-table">
           <caption>AgentSQL v4.26.0 的二合一产品能力及已验范围</caption>
           <thead><tr><th scope="col">能力</th><th scope="col">状态</th><th scope="col">使用边界</th></tr></thead>
@@ -128,27 +144,10 @@
             <tr><th scope="row">文件、图表与导出</th><td>已验 CSV/XLSX 和 PostgreSQL 路径</td><td>保留标识符与高精度数值，按指标显示单位，重开历史或导出时复核当前授权。</td></tr>
             <tr><th scope="row">模型与数据源</th><td>真模型与真库实测</td><td>Qwen3-4B 与 DeepSeek Flash 推理和恢复。MySQL 8.4.13 InnoDB 单表问数、列授权登记及凭据轮换。</td></tr>
             <tr><th scope="row">独立 MCP Server</th><td>已验 Streamable HTTP</td><td>独立 Agent Key、当前授权、SQL 受控执行、脱敏、审计及密钥轮换。支持 HTTP 和 stdio。</td></tr>
-            <tr><th scope="row">SQLBot 和嵌入</th><td>已验固定 Community v1.10.4 路径</td><td>原版页面和 SDK、基本助手、Type 4 页面嵌入，以及两个工作空间已登记的 Type 1 私有 HTTPS 目录。</td></tr>
+            <tr><th scope="row">精细数据权限</th><td>已验 PostgreSQL 路径</td><td>不同权限成员的行列限制、敏感列脱敏、并发问数与历史隔离，撤权后拒绝旧结果与导出。</td></tr>
             <tr><th scope="row">部署与升级</th><td>Linux amd64 和 arm64 签名包</td><td>AMD64 和 QEMU ARM64 通过断网 systemd 新装、升级和回滚。</td></tr>
           </tbody>
         </table></div>
-      </div>
-    </section>
-
-    <section id="product" class="section section-muted">
-      <div class="container">
-        <div class="section-heading">
-          <p class="kicker">为什么需要安全闸门</p>
-          <h2>让模型的数据库访问可约束、可解释、可追溯</h2>
-          <p>模型生成的 SQL 具有不确定性。AgentSQL 把身份、权限、语法、风险与执行控制放在一次请求链路里，降低以下常见风险。</p>
-        </div>
-        <div class="risk-grid">
-          <article class="risk-card"><span class="risk-index">01</span><h3>危险语句</h3><p>幻觉可能产生缺少 WHERE 的 UPDATE / DELETE 等危险写法；是否拦截取决于启用的规则、策略与 Agent 能力配置。</p></article>
-          <article class="risk-card"><span class="risk-index">02</span><h3>越权访问</h3><p>模型可能查询未授权表或列，需要在执行前按 Agent、数据源、对象与列权限做判断。</p></article>
-          <article class="risk-card"><span class="risk-index">03</span><h3>敏感数据返回</h3><p>手机号、邮箱等字段可能以明文进入模型上下文，需要在结果返回前按配置做基础打码。</p></article>
-          <article class="risk-card"><span class="risk-index">04</span><h3>事后难以定责</h3><p>缺少请求身份、SQL、规则命中与决策记录时，难以还原一次访问为何被放行或拒绝。</p></article>
-        </div>
-        <div class="boundary-note"><strong>共同防线：</strong>安全网关不能替代数据库侧的最小权限、只读账号、安全视图与网络隔离。</div>
       </div>
     </section>
 
@@ -362,7 +361,7 @@ bash ./demo/reset.sh
         <div class="faq-list">
           <details><summary>它和 MCP 是什么关系？</summary><p>它本身是一个 MCP Server；MCP 是模型与外部工具 / 数据通信的标准协议。</p></details>
           <details><summary>不用 MCP，模型就不能连数据库吗？</summary><p>可以，应用也可用自研 API、数据库代理或服务端托管凭据连接；AgentSQL 提供的是面向 MCP 的统一身份、策略、受控执行与审计入口，而非唯一连接方式。</p></details>
-          <details><summary>AgentSQL 问数与 SQLBot 是什么关系？</summary><p>AgentSQL 自有 Go 问数 Agent、Web 页面与模型编排，不需要 SQLBot 运行。SQLBot 是可选接入方，可经已验适配器把数据库执行交给 AgentSQL MCP 安全网关；这不意味着所有 SQLBot 功能自动兼容。详细边界见 v4.26.0 发布说明。</p></details>
+          <details><summary>员工问数和外部 AI 能分别授权吗？</summary><p>可以。员工按自己的用户、工作空间和数据源绑定问数。外部 AI 客户端使用独立 Agent Key。两条入口共用安全执行与查询审计。</p></details>
           <details><summary>问数需要多久？</summary><p>问数耗时取决于模型生成、授权表数量、数据库执行和审计写入。v4.26.0 的<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v4.26.0-matrix.md">验收矩阵</a>记录了指定环境下的 128 张表选表与冷态、热态、重启后的测试结果。</p></details>
           <details><summary>个人 / 公司能使用吗？</summary><p>当前版本按 Apache-2.0 发布。请阅读仓库中的 LICENSE 和 NOTICE，确认使用、修改与分发条件。</p></details>
           <details><summary>支持哪些数据库 / 客户端？</summary><p>请查看上方<a href="#compatibility">兼容矩阵</a>，其中列出业务库、控制面、MCP 传输、宿主与部署范围。</p></details>
@@ -394,7 +393,7 @@ bash ./demo/reset.sh
   <footer class="site-footer">
     <div class="container footer-grid">
       <div><a class="brand" href="#top"><img src="/assets/brand/agentsql-mark.svg" width="34" height="34" loading="lazy" decoding="async" alt="" aria-hidden="true"><span>AgentSQL</span></a><p>可自托管的独立 AI 问数与 MCP 数据库安全网关。</p></div>
-      <nav aria-label="页脚导航"><a href="#product">产品</a><a href="/demo/">演示</a><a href="#capabilities">能力矩阵</a><a href="#docs">文档 / 下载</a><a href="#compatibility">兼容性</a><a href="#ecosystem">生态</a><a href="#security">安全边界</a><a href="#community">社区</a><a href="#faq">FAQ</a></nav>
+      <nav aria-label="页脚导航"><a href="#product">权限控制</a><a href="/demo/">演示</a><a href="#capabilities">能力矩阵</a><a href="#docs">文档 / 下载</a><a href="#compatibility">兼容性</a><a href="#ecosystem">生态</a><a href="#security">安全边界</a><a href="#community">社区</a><a href="#faq">FAQ</a></nav>
       <div class="footer-contact"><a href="https://github.com/cuipengdba/agentsql" target="_blank" rel="noopener noreferrer">GitHub</a><a href="mailto:87326549@qq.com">87326549@qq.com</a></div>
     </div>
     <div id="privacy" class="container privacy"><p>本站不使用 Cookie 与第三方统计；服务器仅为安全与排障记录访问 IP、时间、路径、状态码与 User-Agent，日志最长保留 30 天，并受单文件 10 MiB、最多 10 个轮转文件上限约束（高流量时可能提前淘汰），联系 <a href="mailto:87326549@qq.com">87326549@qq.com</a>。</p></div>

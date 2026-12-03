@@ -2,7 +2,7 @@
 
 [Simplified Chinese](../CHATBI.md) | [English](CHATBI.md)
 
-AgentSQL's Go Q&A service and native Web UI reuse gateway identity bindings, grants, masking, and audit; SQLBot and Python are not runtime dependencies. This guide preserves v4.1.0–v4.4.0 configuration and migration details. For v4.5.0 product use, start with [three usage modes](PRODUCT_MODES.md); the exact verified paths and limits are in the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v4.5.0). A feature described here does not establish broad acceptance for arbitrary connections, complex grants, or SQLBot pages in this release.
+AgentSQL provides its own Q&A workspace, Go service, and model orchestration. The Q&A service selects schema under current grants and generates candidate SQL. The gateway checks permissions, executes the query, masks results, and records the decision. Install AgentSQL and configure a model and data source using this guide to run native Q&A. [Three usage modes](PRODUCT_MODES.md) · [v4.26.0 acceptance scope](v4.26.0-acceptance.md)
 
 ## Installation and startup
 
@@ -12,7 +12,7 @@ Verify release signatures through a trusted channel, extract the Linux package f
 sudo sh install.sh install --with-chatbi
 ```
 
-Offline installation uses the verified local package and does not require Python, Go or Docker. The operating system must still meet the native installer's Linux, glibc, systemd and base-command requirements. `--no-start` only preinstalls files; it does not mean the service is running. This package does not include model weights or a model server, and installation does not automatically grant database access; a complete offline model bundle is planned for subsequent releases.
+Native offline installation uses a verified local package and requires Linux, glibc, systemd, and the installer's base commands. `--no-start` only preinstalls files. Configure the text model used to generate SQL and grant data access as described below.
 
 | Component | Default location |
 | --- | --- |
@@ -31,7 +31,7 @@ A dedicated demonstration instance can initialize a standard account with `agent
 
 ## Configure a model and personal datasources
 
-First follow the [SQLBot personal binding instructions](SQLBOT.md) to configure a datasource, readonly Agent, person, table/column grants and personal binding in the gateway. Native Q&A reuses these server-side bindings and revalidates them on every operation. Workspace IDs, user IDs and datasource names must match the Q&A configuration. Datasource `10` below is a Q&A-side ID, not a gateway datasource ID.
+In the gateway console, configure a business data source, a read-only Agent in the same tenant, a person with `query.execute`, and the required table and column grants. Open **Q&A and Gateway → Add mapping**. Set the AgentSQL Q&A workspace, user, data-source name, and corresponding gateway person, Agent, and data source. Configure the personal binding below with the returned mapping ID, connector credential, and separate Agent Key. Workspace ID, user ID, and data-source name must match the Q&A configuration. The example uses `10` as the Q&A data-source ID. [Gateway grants](USER_GUIDE.md)
 
 Save the following private JSON with mode `0600`, replacing placeholder credentials with actual values. The model must expose an OpenAI-compatible `/chat/completions` endpoint; `api_domain` ends at `/v1`, without `/chat/completions`. Remote HTTP model endpoints require explicit `allow_http`; use HTTPS for remote production connections.
 
@@ -68,7 +68,7 @@ Inject `AGENTSQL_CHATBI_SECRET` into the command environment using your controll
 agentsql chatbi configure --config /etc/agentsql/chatbi.yaml --from connections.private.json
 ```
 
-Configuration and its local management audit commit together. Credentials are encrypted, and the next question reads the updated configuration. Successful configuration does not prove live queries work; validate allowed, denied, masked, audited and failure cases. The current service uses one default model per workspace and manages personal bindings through the CLI.
+Configuration and local management audit are committed together. Credentials are encrypted at rest. The next question reads the new configuration. Test allowed and denied requests, masking, audit, and failures after configuring it. Maintain personal bindings through the command line. See the [model configuration guide](v4.25.0-query-guide.md) for model discovery, workspace assignment, and impact checks.
 
 `configure` can add personal bindings and update models and other configuration. For an existing binding, only an identical replay is accepted without changing its revision. Any changed field is rejected: use the live gateway preflight in `rotate-binding` for a database target or private credential change, and the scoped authorized APIs for display metadata or table selection. This prevents an old configuration file from overwriting saved selection and permission state. Omitting a binding from the JSON file does not revoke it. Confirm the current Q&A workspace, user and datasource IDs and the gateway binding ID, then run:
 
@@ -144,6 +144,6 @@ A managed installation with the Q&A component automatically includes it in subse
 
 Retain the backed-up database, encryption key and matching binary version as one recovery set. Stop the service before restoration; a copy of an active SQLite main file alone is not a complete backup. Instances with custom store paths, secret-variable names or listener addresses do not use default-path automatic upgrades and need a separately reviewed backup and recovery procedure. Uninstall preserves configuration and data by default; only `--purge` deletes default configuration and data directories.
 
-Historical data requests reexecute readonly SQL under current authorization to prevent cached results from bypassing revoked access, so historical values may change with business data. This differs from SQLBot's cached-result semantics and must converge in later compatibility releases. A conversation holds at most 200 questions; expensive data requests share concurrency slots and a four-minute timeout. The `max_concurrent_data_requests` setting defaults to 16 and accepts 1–16; use 1 on small servers. Oversized listings are rejected. Gateway denial or audit failure releases no results and does not trigger automatic SQL rewriting or retries.
+Historical data requests reexecute read-only SQL under current authorization so cached results cannot bypass revoked access. Values may change when the underlying data changes. A conversation holds at most 200 questions. Expensive data requests share concurrency slots and a four-minute timeout. The `max_concurrent_data_requests` setting defaults to 16 and accepts 1–16. Use 1 on small servers. Oversized listings are rejected. Gateway denial or audit failure ends the current query.
 
-Pending areas include complete charts, analysis and prediction, dashboards, embedding and assistant SDKs, SQLBot MCP, full management and database matrices, and complete data migration. Existing AgentSQL gateway MCP remains available but is not SQLBot MCP interface compatibility. Verify model-generated SQL and results against business meaning; controlled execution does not guarantee correct model understanding.
+The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, analysis, dashboard, data-permission, and client integration paths. Check the generated SQL and result against the intended business definition before using an answer.
