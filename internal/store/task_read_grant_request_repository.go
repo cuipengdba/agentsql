@@ -75,7 +75,7 @@ INSERT INTO task_read_grant_requests
    sql_ciphertext, request_digest, idempotency_key, expires_at, max_uses)
 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ? AND status = 'active')
-  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active')
+  AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active' AND agent_access_mode IN ('policy', 'read_only'))
   AND EXISTS (SELECT 1 FROM agents WHERE id = ? AND tenant_id = ? AND status = 'active'
               AND (expires_at IS NULL OR expires_at > ?))
   AND EXISTS (SELECT 1 FROM datasources WHERE id = ? AND tenant_id = ?)
@@ -142,6 +142,10 @@ FROM task_read_grant_requests WHERE id = ? AND tenant_id = ?`), id, tenantID))
 }
 
 func (repository *TaskReadGrantRequestRepository) List(ctx context.Context, requesterID string, reviewer bool) ([]model.TaskReadGrantRequest, error) {
+	return repository.ListByAgent(ctx, requesterID, reviewer, "")
+}
+
+func (repository *TaskReadGrantRequestRepository) ListByAgent(ctx context.Context, requesterID string, reviewer bool, agentID string) ([]model.TaskReadGrantRequest, error) {
 	tenantID, err := repository.requireTenant(ctx, "list task read grant requests")
 	if err != nil {
 		return nil, err
@@ -151,6 +155,10 @@ func (repository *TaskReadGrantRequestRepository) List(ctx context.Context, requ
 	if !reviewer {
 		query += ` AND requester_user_id = ?`
 		args = append(args, requesterID)
+	}
+	if agentID != "" {
+		query += ` AND agent_id = ?`
+		args = append(args, agentID)
 	}
 	query += ` ORDER BY created_at DESC, id DESC`
 	rows, err := repository.db.QueryContext(ctx, repository.bind(query), args...)
@@ -256,6 +264,8 @@ INSERT INTO task_read_grants
 SELECT ?, r.tenant_id, r.requester_user_id, r.agent_id, r.datasource_id, r.sql_sha256, ?, r.expires_at, r.max_uses
 FROM task_read_grant_requests AS r
 WHERE r.id = ? AND r.tenant_id = ? AND r.status = 'issued'
+  AND EXISTS (SELECT 1 FROM tenants WHERE id = r.tenant_id AND status = 'active'
+              AND agent_access_mode IN ('policy', 'read_only'))
   AND EXISTS (SELECT 1 FROM agents WHERE id = r.agent_id AND tenant_id = r.tenant_id
               AND status = 'active' AND (expires_at IS NULL OR expires_at > ?))
   AND EXISTS (SELECT 1 FROM datasources WHERE id = r.datasource_id AND tenant_id = r.tenant_id)`),
@@ -286,12 +296,14 @@ FROM task_read_grant_requests WHERE id = ? AND tenant_id = ?`), id, tenantID))
 
 func (repository *TaskReadGrantRequestRepository) writeAudit(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest, action, actorID string) error {
 	details, err := json.Marshal(struct {
-		RequestID string  `json:"request_id"`
-		GrantID   *string `json:"grant_id,omitempty"`
-		SQLSHA256 string  `json:"sql_sha256"`
-		MaxUses   *int64  `json:"max_uses,omitempty"`
-		Status    string  `json:"status"`
-	}{request.ID, request.GrantID, request.SQLSHA256, request.MaxUses, request.Status})
+		RequestID    string  `json:"request_id"`
+		AgentID      string  `json:"agent_id"`
+		DatasourceID string  `json:"datasource_id"`
+		GrantID      *string `json:"grant_id,omitempty"`
+		SQLSHA256    string  `json:"sql_sha256"`
+		MaxUses      *int64  `json:"max_uses,omitempty"`
+		Status       string  `json:"status"`
+	}{request.ID, request.AgentID, request.DatasourceID, request.GrantID, request.SQLSHA256, request.MaxUses, request.Status})
 	if err != nil {
 		return err
 	}

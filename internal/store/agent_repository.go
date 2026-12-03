@@ -12,6 +12,9 @@ import (
 // ErrAgentNotFound indicates that an Agent lookup returned no record.
 var ErrAgentNotFound = errors.New("agent not found")
 
+const agentColumns = `id, tenant_id, name, owner, status, api_key_hash, level, expires_at, created_at, updated_at,
+       COALESCE((SELECT t.agent_access_mode FROM tenants t WHERE t.id = agents.tenant_id), 'disabled')`
+
 // AgentRepository provides CRUD operations for agents.
 type AgentRepository struct {
 	repositoryBase
@@ -55,7 +58,7 @@ func (repository *AgentRepository) Get(ctx context.Context, id string) (model.Ag
 		return model.Agent{}, tenantErr
 	}
 	agent, err := scanAgent(repository.db.QueryRowContext(ctx, repository.bind(`
-SELECT id, tenant_id, name, owner, status, api_key_hash, level, expires_at, created_at, updated_at
+SELECT `+agentColumns+`
 FROM agents
 WHERE id = ? AND tenant_id = ?`), id, tenantID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -77,8 +80,7 @@ func (repository *AgentRepository) List(ctx context.Context) ([]model.Agent, err
 		return nil, err
 	}
 	rows, err := repository.db.QueryContext(ctx, repository.bind(`
-SELECT id, tenant_id, name, owner, status, api_key_hash, level, expires_at,
-       created_at, updated_at
+SELECT `+agentColumns+`
 FROM agents
 WHERE tenant_id = ?
 ORDER BY created_at ASC, id ASC`), tenantID)
@@ -110,7 +112,7 @@ func (repository *AgentRepository) GetByAPIKeyHash(
 		return model.Agent{}, fmt.Errorf("get agent by API key hash: %w", err)
 	}
 	query := `
-SELECT id, tenant_id, name, owner, status, api_key_hash, level, expires_at, created_at, updated_at
+SELECT ` + agentColumns + `
 FROM agents` + indexHint(repository.dialect, " INDEXED BY idx_agents_keyhash") + `
 WHERE api_key_hash = ?`
 	agent, err := scanAgent(repository.db.QueryRowContext(ctx, repository.bind(query), hash))
@@ -228,6 +230,7 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 		&expiresAt,
 		&createdAt,
 		&updatedAt,
+		&agent.AccessCeiling,
 	); err != nil {
 		return model.Agent{}, fmt.Errorf("scan agent: %w", err)
 	}

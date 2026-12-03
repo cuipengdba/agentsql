@@ -1,7 +1,6 @@
 package adminapi
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -55,7 +54,7 @@ func (handler *Handler) taskReadGrantsList(writer http.ResponseWriter, request *
 	if _, ok := handler.taskReadGrantPrincipal(writer, request); !ok {
 		return
 	}
-	grants, err := handler.deps.Runtime.Store.TaskReadGrants().List(request.Context())
+	grants, err := handler.deps.Runtime.Store.TaskReadGrants().ListByAgent(request.Context(), request.URL.Query().Get("agent_id"))
 	if err != nil {
 		handler.internal(writer, err)
 		return
@@ -102,7 +101,12 @@ func (handler *Handler) taskReadGrantsRevoke(writer http.ResponseWriter, request
 		handler.notFound(writer)
 		return
 	}
-	grant, err := handler.deps.Runtime.Store.TaskReadGrants().Revoke(request.Context(), request.PathValue("id"))
+	grant, err := handler.deps.Runtime.Store.RevokeTaskReadGrant(request.Context(), request.PathValue("id"), principal.UserID)
+	if err != nil && grant.RevokedAt != nil {
+		handler.logger.Error().Str("grant_id", grant.ID).Msg("task read grant audit unavailable after revocation")
+		handler.fail(writer, http.StatusInternalServerError, "grant revoked; audit could not be written")
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		handler.notFound(writer)
 		return
@@ -111,32 +115,5 @@ func (handler *Handler) taskReadGrantsRevoke(writer http.ResponseWriter, request
 		handler.internal(writer, err)
 		return
 	}
-	if err := handler.recordTaskReadGrantAudit(request, principal, grant, "task_read_grant_revoke"); err != nil {
-		handler.internal(writer, err)
-		return
-	}
 	handler.ok(writer, taskReadGrantToView(grant, ""))
-}
-
-func (handler *Handler) recordTaskReadGrantAudit(request *http.Request, principal rbac.Principal, grant model.TaskReadGrant, action string) error {
-	if handler.deps.Runtime.ManagementAudit == nil {
-		return errors.New("management audit unavailable")
-	}
-	details, err := json.Marshal(struct {
-		GrantID      string `json:"grant_id"`
-		SQLSHA256    string `json:"sql_sha256"`
-		IssuerUserID string `json:"issuer_user_id"`
-	}{GrantID: grant.ID, SQLSHA256: grant.SQLSHA256, IssuerUserID: grant.IssuerUserID})
-	if err != nil {
-		return err
-	}
-	actorType, decision, encoded := "user", string(model.DecisionAllow), string(details)
-	log := model.AuditLog{AgentID: &grant.AgentID, DatasourceID: &grant.DatasourceID,
-		Decision: decision, Action: &action, ActorType: &actorType,
-		ActorID: &principal.UserID, DetailsJSON: &encoded}
-	recorded, err := handler.deps.Runtime.ManagementAudit.Record(request.Context(), log)
-	if err == nil {
-		handler.deps.Runtime.PublishManagementAudit(recorded)
-	}
-	return err
 }

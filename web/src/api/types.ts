@@ -335,6 +335,7 @@ export interface AuditQuery extends PageQuery {
   session_id?: string;
   mcp_tool?: string;
   task_grant_id?: string;
+  action?: string;
   decisions?: string;
   stmt_types?: string;
   risk_min?: number;

@@ -81,6 +81,7 @@ func (authenticator *Authenticator) Authenticate(
 	if strings.TrimSpace(agent.ID) == "" {
 		return model.Agent{}, invalidCredentialsError()
 	}
+	agent = agent.WithAccessCeiling()
 	if agent.Status != "active" {
 		return model.Agent{}, fmt.Errorf("authenticate Agent %q: %w", agent.ID, ErrAgentDisabled)
 	}

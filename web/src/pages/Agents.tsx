@@ -3,12 +3,15 @@ import { Alert, Button, DatePicker, Drawer, Form, Input, Modal, Pagination, Popc
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { createAgent, deleteAgent, listAgents, rotateAgentKey, updateAgent } from "@/api/agents";
-import type { AgentCreateInput, AgentUpdateInput, AgentView } from "@/api/types";
+import { me } from "@/api/auth";
+import type { AdminView, AgentCreateInput, AgentUpdateInput, AgentView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { agentLevelMeta, agentStatusMeta, configLabel } from "@/constants/labels";
 
+import { AgentAccessCeiling } from "./agents/AgentAccessCeiling";
 import { apiErrorMessage, copyText, formatDateTime, httpStatus, isCanceled } from "./config/utils";
 
 interface AgentFormValues {
@@ -38,6 +41,7 @@ function CredentialCard({ apiKey }: { apiKey: string }) {
 }
 
 export function Agents() {
+  const [principal, setPrincipal] = useState<AdminView | null>(null);
   const [createForm] = Form.useForm<AgentFormValues>();
   const [editForm] = Form.useForm<AgentFormValues>();
   const [list, setList] = useState<AgentView[]>([]);
@@ -86,6 +90,14 @@ export function Agents() {
       requestRef.current += 1;
     };
   }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    void me().then((current) => {
+      if (active) setPrincipal(current);
+    }).catch(() => { if (active) setPrincipal(null); });
+    return () => { active = false; };
+  }, []);
 
   const openCreate = () => {
     createForm.resetFields();
@@ -210,8 +222,10 @@ export function Agents() {
     { title: "过期时间", dataIndex: "expires_at", width: 180, render: (value: string | null) => formatDateTime(value, "永不过期") },
     { title: "创建时间", dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
     {
-      title: "操作", key: "action", fixed: "right", width: 230,
-      render: (_: unknown, agent: AgentView) => <Space size={4}>
+      title: "操作", key: "action", fixed: "right", width: 300,
+      render: (_: unknown, agent: AgentView) => <Space size={6} wrap>
+        {principal?.permissions.includes("query.execute") && <Link to={`/task-read-grants?agent_id=${encodeURIComponent(agent.id)}`}>临时授权</Link>}
+        {principal?.permissions.includes("audit.view") && <Link to={`/audit?agent_id=${encodeURIComponent(agent.id)}`}>访问审计</Link>}
         <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(agent)}>编辑</Button>
         <Popconfirm title="轮换后旧密钥立即失效，确认？" onConfirm={() => void rotate(agent)}>
           <Button type="link" size="small" icon={<KeyOutlined />} loading={rotatingID === agent.id}>轮换</Button>
@@ -224,7 +238,8 @@ export function Agents() {
   ];
 
   return (
-    <PageContainer title="Agent" subtitle="管理 AI 身份、能力档位与访问凭证" extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建 Agent</Button>}>
+    <PageContainer title="Agent 权限中心" subtitle="设置权限上限，管理 Agent 凭证、临时授权及访问审计" extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建 Agent</Button>}>
+      <AgentAccessCeiling canManage={Boolean(principal?.permissions.includes("tenant.manage"))} canAudit={Boolean(principal?.permissions.includes("audit.view"))} />
       {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="Agent 列表加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
       <div className="cfg-table"><Table<AgentView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_260 }} /></div>
       <div className="cfg-pagination"><Pagination current={page} pageSize={pageSize} total={total} pageSizeOptions={[20, 50, 100]} showSizeChanger onChange={(next, size) => { setPageSize(size); setPage(size !== pageSize ? 1 : next); }} /></div>

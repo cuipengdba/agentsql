@@ -98,7 +98,7 @@ export const menuRoutes: MenuRoute[] = [
     icon: <ExperimentOutlined />,
     element: lazyElement(Playground),
   },
-  { key: "agents", path: "/agents", label: "Agent", labelEn: "Agents", icon: <RobotOutlined />, element: lazyElement(Agents) },
+  { key: "agents", path: "/agents", label: "Agent 权限中心", labelEn: "Agent Access Center", icon: <RobotOutlined />, element: lazyElement(Agents) },
   {
     key: "datasources",
     path: "/datasources",

@@ -29,6 +29,8 @@ export type AppliedAuditQuery = Omit<AuditQuery, "page" | "page_size">;
 
 interface AuditFiltersProps {
   onApply: (query: AppliedAuditQuery) => void;
+  agentID?: string;
+  taskGrantID?: string;
 }
 
 interface SelectOption {
@@ -65,7 +67,7 @@ function toQuery(values: FilterFormValues): AppliedAuditQuery {
   return query;
 }
 
-export function AuditFilters({ onApply }: AuditFiltersProps) {
+export function AuditFilters({ onApply, agentID, taskGrantID }: AuditFiltersProps) {
   const [form] = Form.useForm<FilterFormValues>();
   const [expanded, setExpanded] = useState(false);
   const [optionsLoading, setOptionsLoading] = useState(true);
@@ -101,7 +103,7 @@ export function AuditFilters({ onApply }: AuditFiltersProps) {
 
   const reset = () => {
     form.resetFields();
-    onApply({});
+    onApply({ agent_id: agentID, task_grant_id: taskGrantID });
   };
 
   const decisionOptions = ["allow", "deny", "approve", "warn", "error"].map((value) => ({
@@ -113,7 +115,7 @@ export function AuditFilters({ onApply }: AuditFiltersProps) {
 
   return (
     <section className="audit-filters">
-      <Form<FilterFormValues> form={form} layout="vertical" onFinish={submit}>
+      <Form<FilterFormValues> form={form} initialValues={{ agent_id: agentID, task_grant_id: taskGrantID }} layout="vertical" onFinish={submit}>
         <Row gutter={[12, 0]}>
           <Col xs={24} md={12} xl={8}>
             <Form.Item name="timeRange" label="时间范围">
@@ -122,7 +124,7 @@ export function AuditFilters({ onApply }: AuditFiltersProps) {
           </Col>
           <Col xs={24} sm={12} md={6} xl={4}>
             <Form.Item name="agent_id" label="Agent">
-              <Select allowClear showSearch optionFilterProp="label" loading={optionsLoading} options={agentOptions} placeholder="全部 Agent" />
+              <Select disabled={Boolean(agentID)} allowClear showSearch optionFilterProp="label" loading={optionsLoading} options={agentOptions} placeholder="全部 Agent" />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12} md={6} xl={4}>

@@ -169,7 +169,7 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 		return
 	}
 	agent, err := handler.deps.Runtime.Store.Agents().Get(request.Context(), input.AgentID)
-	if err != nil || agent.Status != "active" || agent.TenantID != principal.TenantID {
+	if err != nil || agent.WithAccessCeiling().Status != "active" || agent.TenantID != principal.TenantID {
 		handler.fail(writer, http.StatusNotFound, "agent not found")
 		return
 	}

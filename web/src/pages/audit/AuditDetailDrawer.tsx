@@ -8,7 +8,7 @@ import { StageFlow } from "@/components/stageflow/StageFlow";
 import { StageVerdict } from "@/components/stageflow/StageVerdict";
 import type { StageVerdictData } from "@/components/stageflow/types";
 import { getErrorCodeMeta } from "@/constants/errorCodes";
-import { auditActivityLabel, decisionMeta, getDecisionMeta, statementLabel } from "@/constants/labels";
+import { agentAccessModeLabels, auditActivityLabel, decisionMeta, getDecisionMeta, statementLabel } from "@/constants/labels";
 import { getRuleMeta } from "@/constants/ruleMeta";
 import { palette } from "@/theme/tokens";
 import { useThemeStore } from "@/theme/useThemeStore";
@@ -73,6 +73,30 @@ interface TaskGrantInfo {
   issuerID?: string;
 }
 
+function parseCeilingChange(encoded: string | null | undefined) {
+  if (!encoded) return undefined;
+  function settings(value: unknown) {
+    if (typeof value !== "object" || value === null) return undefined;
+    const { mode, revision } = value as Record<string, unknown>;
+    if ((mode === "policy" || mode === "read_only" || mode === "disabled") &&
+      typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0) {
+      return { label: agentAccessModeLabels[mode], revision };
+    }
+    return undefined;
+  }
+  try {
+    const value: unknown = JSON.parse(encoded);
+    if (typeof value !== "object" || value === null) return undefined;
+    const change = value as Record<string, unknown>;
+    const before = settings(change.before);
+    const after = settings(change.after);
+    if (before && after) return { before, after };
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function parseTaskGrantInfo(encoded: string | null | undefined): TaskGrantInfo | undefined {
   if (!encoded?.trim()) return undefined;
   try {
@@ -129,6 +153,7 @@ export function AuditDetailDrawer({ record, open, onClose }: AuditDetailDrawerPr
   const errorMessage = safeBackendMessage(record.error_msg);
   const auditPhase = parseAuditPhase(record.details_json);
   const taskGrant = parseTaskGrantInfo(record.details_json);
+  const ceiling = record.action === "agent_access_ceiling_update" ? parseCeilingChange(record.details_json) : undefined;
   const colors = palette[mode];
   const conclusionStyle: ConclusionStyle = {
     "--audit-decision-color": knownDecision(rawDecision) ? decisionInfo.color : palette.semantic.deny,
@@ -173,6 +198,14 @@ export function AuditDetailDrawer({ record, open, onClose }: AuditDetailDrawerPr
           </>}
         </Descriptions>
       </section>
+
+      {ceiling ? <section className="audit-detail-section">
+        <h3>工作空间权限上限变更</h3>
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+          <Descriptions.Item label="变更前">{ceiling.before.label} <code>#{ceiling.before.revision}</code></Descriptions.Item>
+          <Descriptions.Item label="变更后">{ceiling.after.label} <code>#{ceiling.after.revision}</code></Descriptions.Item>
+        </Descriptions>
+      </section> : null}
 
       {taskGrant ? <section className="audit-detail-section">
         <h3>任务授权关联</h3>

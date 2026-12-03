@@ -1,12 +1,12 @@
 import { request } from "./client";
 import type { TaskReadGrantRequestInput, TaskReadGrantRequestView, TaskReadGrantView } from "./types";
 
-export function listTaskReadGrants(): Promise<TaskReadGrantView[]> {
-  return request<TaskReadGrantView[]>({ method: "GET", url: "/task-read-grants" });
+export function listTaskReadGrants(agentID?: string): Promise<TaskReadGrantView[]> {
+  return request<TaskReadGrantView[]>({ method: "GET", url: "/task-read-grants", params: { agent_id: agentID } });
 }
 
-export function listTaskReadGrantRequests(): Promise<TaskReadGrantRequestView[]> {
-  return request<TaskReadGrantRequestView[]>({ method: "GET", url: "/task-read-grant-requests" });
+export function listTaskReadGrantRequests(agentID?: string): Promise<TaskReadGrantRequestView[]> {
+  return request<TaskReadGrantRequestView[]>({ method: "GET", url: "/task-read-grant-requests", params: { agent_id: agentID } });
 }
 
 export function getTaskReadGrantRequest(id: string): Promise<TaskReadGrantRequestView> {

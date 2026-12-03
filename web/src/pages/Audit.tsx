@@ -55,10 +55,17 @@ function downloadBlob(blob: Blob, filename: string): void {
 
 export function Audit() {
   const [searchParams] = useSearchParams();
+  const agentID = searchParams.get("agent_id") || undefined;
+  const taskGrantID = searchParams.get("task_grant_id") || undefined;
+  const action = searchParams.get("action") || undefined;
+  return <AuditList key={JSON.stringify([agentID, taskGrantID, action])} agentID={agentID} taskGrantID={taskGrantID} action={action} />;
+}
+
+function AuditList({ agentID, taskGrantID, action }: { agentID?: string; taskGrantID?: string; action?: string }) {
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const focusParam = searchParams.get("focus");
-  const taskGrantParam = searchParams.get("task_grant_id");
-  const [appliedFilters, setAppliedFilters] = useState<AppliedAuditQuery>(() => taskGrantParam ? { task_grant_id: taskGrantParam } : {});
+  const [appliedFilters, setAppliedFilters] = useState<AppliedAuditQuery>({ agent_id: agentID, task_grant_id: taskGrantID, action });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [list, setList] = useState<AuditView[]>([]);
@@ -274,7 +281,10 @@ export function Audit() {
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/playground")}>返回演示台</Button>
       ) : undefined}
     >
-      <AuditFilters onApply={applyFilters} />
+      <AuditFilters onApply={(filters) => applyFilters({ ...filters, action })} agentID={agentID} taskGrantID={taskGrantID} />
+      {(agentID || action) && <Alert className="audit-focus-alert" type="info" showIcon
+        message={agentID ? <Space><span>当前 Agent</span><code>{agentID}</code></Space> : action === "agent_access_ceiling_update" ? "工作空间权限上限变更" : action}
+        action={<Button size="small" onClick={() => navigate("/audit")}>查看全部审计</Button>} />}
       {appliedFilters.task_grant_id ? <Alert className="audit-focus-alert" type="info" showIcon
         message={`正在查看任务授权 ${appliedFilters.task_grant_id} 的关联审计`}
         action={<Button size="small" onClick={() => { setAppliedFilters({}); setPage(1); navigate("/audit"); }}>清除授权筛选</Button>} /> : null}

@@ -222,6 +222,8 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v1/tenants/{id}", handler.tenantsUpdate)
 	mux.HandleFunc("DELETE /api/v1/tenants/{id}", handler.tenantsDelete)
 	mux.HandleFunc("GET /api/v1/agents", handler.agentsList)
+	mux.HandleFunc("GET /api/v1/agent-access", handler.agentAccessGet)
+	mux.HandleFunc("PUT /api/v1/agent-access", handler.agentAccessUpdate)
 	mux.HandleFunc("POST /api/v1/agents", handler.agentsCreate)
 	mux.HandleFunc("GET /api/v1/agents/{id}", handler.agentsGet)
 	mux.HandleFunc("PUT /api/v1/agents/{id}", handler.agentsUpdate)
@@ -426,6 +428,10 @@ func requiredPermission(method, path string) (string, bool) {
 		return rbac.PermissionRoleManage, true
 	case strings.HasPrefix(path, "/api/v1/tenants"):
 		return rbac.PermissionTenantManage, true
+	case path == "/api/v1/agent-access" && method == http.MethodPut:
+		return rbac.PermissionTenantManage, true
+	case path == "/api/v1/agent-access" && method == http.MethodGet:
+		return rbac.PermissionDatasourceManage, true
 	case strings.HasPrefix(path, "/api/v1/agents"), strings.HasPrefix(path, "/api/v1/datasources"), path == "/api/v1/datasource-types":
 		return rbac.PermissionDatasourceManage, true
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/task-read-grants/") && strings.HasSuffix(path, "/revoke"):
@@ -2059,6 +2065,12 @@ func auditFilterFromRequest(request *http.Request) (model.AuditFilter, error) {
 	}
 	if value := q.Get("mcp_tool"); value != "" {
 		f.MCPTool = &value
+	}
+	if value := q.Get("action"); value != "" {
+		if len(value) > 128 || strings.ContainsAny(value, "\r\n") {
+			return model.AuditFilter{}, fmt.Errorf("invalid action")
+		}
+		f.Action = &value
 	}
 	if value := q.Get("task_grant_id"); value != "" {
 		if len(value) > 128 || strings.ContainsAny(value, "\r\n") {

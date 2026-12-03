@@ -44,7 +44,14 @@ const taskGrantActionLabels: Record<string, string> = {
   task_read_grant_issue: "密钥签发",
   task_read_grant_create: "授权签发",
   task_read_grant_revoke: "授权撤销",
+  agent_access_ceiling_update: "工作空间权限上限变更",
 };
+
+export const agentAccessModeLabels = {
+  policy: "按策略执行",
+  read_only: "仅允许只读",
+  disabled: "暂停 Agent 访问",
+} as const;
 
 export function auditActivityLabel(stmtType: string | null | undefined, action: string | null | undefined): string {
   if (stmtType?.trim()) return statementLabel(stmtType);

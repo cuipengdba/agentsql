@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "b3d5b4d1f0464824218695411797126bbf6a7bf7809fef5b4e4f8f3b91f8a5ee"
+      "source_sha256": "1e9d67b300830d41a001e152ce7b85a8f6892f61b6a054a51ecfa5f3c44b5c17"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "30c73d249ebe5bc7f69850048c994a1beb977376aa61c916fb930d10c8ac8efc"
+      "source_sha256": "7ee259bfd2a71c827848c3afc03b00657ec3cc12e9b8685a8bd90f833a73b570"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "28df6b2aafcd9b7a2685093cce7e0332b6e0eb1a6ec3e1bd475ac724e084216f"
+      "source_sha256": "1a969c9a93eab979d5f0b5224c3719754ffdd7edab57117535335dcaf1b203c9"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1555,6 +1555,11 @@
       "source": "docs/sqlbot-community-chatbi-score-v1104.md",
       "english": "docs/en/sqlbot-community-chatbi-score-v1104.md",
       "source_sha256": "7ed9b8afac5803e3e23c58af995947ad029ea39387fd4850c5e6cdd06df498de"
+    },
+    {
+      "source": "docs/v5.0.0-agent-access.md",
+      "english": "docs/en/v5.0.0-agent-access.md",
+      "source_sha256": "7e581b94605e12c4f34851f9105c79238d059af671ab0bc633f225ad43e28bd9"
     }
   ]
 }

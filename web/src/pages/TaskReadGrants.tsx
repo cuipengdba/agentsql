@@ -3,7 +3,7 @@ import { Alert, AutoComplete, Button, DatePicker, Form, Input, InputNumber, Moda
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { listAgents } from "@/api/agents";
 import { authConfig, issueMCPDelegationToken, me, revokeMCPDelegationToken } from "@/api/auth";
@@ -43,6 +43,12 @@ function grantStatus(grant: TaskReadGrantView): { label: string; color: string }
 }
 
 export function TaskReadGrants() {
+  const [params] = useSearchParams();
+  const agentID = params.get("agent_id")?.trim() || undefined;
+  return <TaskReadGrantList key={agentID} agentID={agentID} />;
+}
+
+function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const [form] = Form.useForm<RequestFormValues>();
   const [requests, setRequests] = useState<TaskReadGrantRequestView[]>([]);
   const [grants, setGrants] = useState<TaskReadGrantView[]>([]);
@@ -58,7 +64,7 @@ export function TaskReadGrants() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [oneTimeKey, setOneTimeKey] = useState("");
   const [delegationEnabled, setDelegationEnabled] = useState(false);
-  const [delegationAgentID, setDelegationAgentID] = useState("");
+  const [delegationAgentID, setDelegationAgentID] = useState(agentID || "");
   const [delegationToken, setDelegationToken] = useState("");
   const [delegationExpiry, setDelegationExpiry] = useState("");
   const [issuingDelegation, setIssuingDelegation] = useState(false);
@@ -77,10 +83,10 @@ export function TaskReadGrants() {
       const reviewer = current.permissions.includes("strategy.manage");
       const canListResources = current.permissions.includes("datasource.manage");
       const [requestList, agentPage, datasourcePage, grantList] = await Promise.all([
-        listTaskReadGrantRequests(),
+        listTaskReadGrantRequests(agentID),
         canListResources ? listAgents({ page: 1, page_size: 100 }) : Promise.resolve({ list: [] as AgentView[] }),
         canListResources ? listDatasources({ page: 1, page_size: 100 }) : Promise.resolve({ list: [] as DatasourceView[] }),
-        reviewer ? listTaskReadGrants() : Promise.resolve([]),
+        reviewer ? listTaskReadGrants(agentID) : Promise.resolve([]),
       ]);
       if (!mounted.current) return;
       setPrincipal(current);
@@ -93,7 +99,7 @@ export function TaskReadGrants() {
     } finally {
       if (mounted.current) setLoading(false);
     }
-  }, []);
+  }, [agentID]);
 
   useEffect(() => {
     mounted.current = true;
@@ -139,7 +145,7 @@ export function TaskReadGrants() {
 
   const openCreate = () => {
     form.resetFields();
-    form.setFieldsValue({ expires_at: dayjs().add(1, "hour"), max_uses: 1 });
+    form.setFieldsValue({ agent_id: agentID, expires_at: dayjs().add(1, "hour"), max_uses: 1 });
     idempotencyKey.current = crypto.randomUUID();
     setCreateOpen(true);
   };
@@ -228,6 +234,7 @@ export function TaskReadGrants() {
       void load();
     } catch (error: unknown) {
       void message.error(apiErrorMessage(error, "撤销失败，请刷新状态"));
+      if (mounted.current) void load();
     } finally {
       if (mounted.current) setBusyID("");
     }
@@ -275,6 +282,7 @@ export function TaskReadGrants() {
     <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
     <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建申请</Button>
   </Space>}>
+    {agentID && <Alert type="info" showIcon message={<Space><span>当前 Agent</span><code>{agentID}</code></Space>} action={<Link to="/task-read-grants">查看全部授权</Link>} style={{ marginBottom: 16 }} />}
     {delegationEnabled && <section style={{ marginBottom: 24 }}>
       <Typography.Title level={4}>MCP 用户身份委托</Typography.Title>
       <Alert type="info" showIcon message="Agent 密钥与用户令牌同时校验" description="为指定 Agent 签发 30 分钟内有效的用户令牌。它只用于 MCP 请求，不能登录控制台；退出登录、停用账号或撤销查询权限后立即失效。客户端需分别配置 Authorization: Bearer <Agent Key> 与 X-AgentSQL-User-Authorization: Bearer <用户令牌>。" style={{ marginBottom: 12 }} />
@@ -317,7 +325,7 @@ export function TaskReadGrants() {
     ]}>
       <Form<RequestFormValues> form={form} layout="vertical">
         <Form.Item name="agent_id" label="Agent ID" rules={[{ required: true, whitespace: true }]}>
-          <AutoComplete placeholder="选择或输入 Agent ID" options={agents.map((agent) => ({ value: agent.id, label: `${agent.name} (${agent.id})` }))} filterOption={(input, option) => String(option?.label || "").toLowerCase().includes(input.toLowerCase())} />
+          <AutoComplete disabled={Boolean(agentID)} placeholder="选择或输入 Agent ID" options={agents.map((agent) => ({ value: agent.id, label: `${agent.name} (${agent.id})` }))} filterOption={(input, option) => String(option?.label || "").toLowerCase().includes(input.toLowerCase())} />
         </Form.Item>
         <Form.Item name="datasource_id" label="数据源 ID" rules={[{ required: true, whitespace: true }]}>
           <AutoComplete placeholder="选择或输入数据源 ID" options={datasources.map((source) => ({ value: source.id, label: `${source.name} (${source.id})` }))} filterOption={(input, option) => String(option?.label || "").toLowerCase().includes(input.toLowerCase())} />
