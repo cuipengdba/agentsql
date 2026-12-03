@@ -6,11 +6,22 @@
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-**AgentSQL（智盾）是可自托管的独立 AI 问数 Agent 与 MCP Server 数据库安全网关。** 团队可在 AgentSQL 自有页面直接提问，外部 AI 客户端可通过 MCP 访问数据库。两条入口共用当前授权、受控 SQL 执行、结果脱敏和持久审计。SQLBot 可经已验路径接入。
+**AgentSQL（智盾）是自带精细权限控制的独立 AI 问数产品。** 在 AgentSQL 自有工作台，团队可以直接提问、多轮追问、生成图表和看板。AgentSQL 自有问数服务负责理解问题、选择受权表、编排模型和生成候选 SQL，安全网关按当前权限执行查询。
+
+AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
 [官网](https://agentsql.cn/) · [体验 Demo](https://agentsql.cn/demo/) · [下载 v4.26.0](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) · [文档索引](docs/README.md)
 
 ![AgentSQL 产品示意图，展示独立 AI 问数与 MCP 安全网关](website/public/assets/promo/agentsql-overview-zh.jpg)
+
+## 每次查询都按当前权限执行
+
+| 控制点 | 实际作用 |
+| --- | --- |
+| **身份与数据源** | 按当前人员、工作空间、数据源绑定或专用 Agent Key 确定查询范围。 |
+| **表、行、列权限** | 在已验 PostgreSQL 路径按授权选表，按规则限制可读列与数据行。例如让地区员工只看到本地区订单。 |
+| **越权阻断与脱敏** | 执行前检查 SQL 和对象权限，拒绝越权查询，按策略脱敏获准返回的字段。 |
+| **撤权、历史与审计** | 历史重开、导出重新核验当前授权。通过持久审计追踪放行、拒绝和规则命中。 |
 
 ## 选一种使用方式
 
@@ -20,9 +31,9 @@
 | **独立 MCP 安全网关** | 给外部 AI Agent 配置 Agent API Key，让 MCP 工具在授权范围内查询 | [MCP Server 操作](docs/PRODUCT_MODES.md#方式二只用-agentsql-mcp-server-安全网关) |
 | **两者一起** | 员工用 AgentSQL 页面问数，外部 Agent 通过 MCP 查询；分别授权，共用安全审计 | [联合使用](docs/PRODUCT_MODES.md#方式三独立问数与-mcp-server-一起使用) |
 
-| 独立 AI 问数示意 | MCP 安全网关示意 |
+| AgentSQL 原生图表 | AgentSQL 原生问数的行权限与脱敏 |
 | --- | --- |
-| ![问数从自然语言问题到图表和结果](website/public/assets/promo/agentsql-native-qa-zh.jpg) | ![查询请求经网关授权或拦截](website/public/assets/promo/agentsql-mcp-gateway-zh.jpg) |
+| ![v4.26.0 原生问数的多指标图表](website/public/assets/screenshots/chart-per-measure-units-v426-zh.png) | ![v4.16.0 原生界面实测，成员仅见华东合成订单，邮箱脱敏](website/public/assets/screenshots/native-q5-masked-result-v416-zh.png) |
 
 [查看真实中文产品界面](https://agentsql.cn/#qa-gallery)
 
@@ -34,10 +45,10 @@
 | **文件、图表与导出** | 托管 CSV/XLSX、标识符和高精度数值保真、图表按指标显示单位，历史和导出复核当前权限。[文件与结果指南](docs/v4.26.0-query-guide.md) |
 | **独立 MCP 安全网关** | 当前身份和授权、SQL 受控执行、脱敏与持久审计。原版 SDK 实测 Streamable HTTP 查询、越权拒绝、密钥轮换和恢复。[MCP 指南](docs/INTEGRATIONS.md) |
 | **模型与数据源** | 实测 Qwen3-4B 与 DeepSeek Flash 推理与恢复、PostgreSQL 路径及 MySQL 8.4.13 InnoDB 单表问数、列授权登记与凭据轮换。 |
-| **可选 SQLBot 接入** | 实测 SQLBot Community v1.10.4 原版页面和 SDK 路径、基本助手、Type 4 页面嵌入和按工作空间授权的 Type 1 私有 HTTPS 目录。[接入指南](docs/SQLBOT.md) |
+| **工作空间与业务语义** | 实测不同权限成员的问数及历史隔离，业务术语、SQL 示例、表列备注和已登记关系影响选表与生成。 |
 | **部署与升级** | 签名 Linux amd64/arm64 安装包与多架构镜像。AMD64 和 QEMU ARM64 通过断网 systemd 新装、升级与回滚。 |
 
-固定 SQLBot Community v1.10.4 问数矩阵通过 **25/25 个核心场景**，计入模型管理、检索和数据结果专项后得分 **100/100**。实测使用授权身份和合成数据，尚未在用户真实业务系统验证。公网 Demo 使用模拟模型与合成数据。[矩阵](docs/v4.26.0-matrix.md) · [验收和适用边界](docs/v4.26.0-acceptance.md)
+发布验收使用授权身份和合成数据。公网 Demo 使用模拟模型与合成数据。[逐项验收记录](docs/v4.26.0-matrix.md) · [测试环境和适用边界](docs/v4.26.0-acceptance.md)
 
 ## 快速开始
 
@@ -65,7 +76,7 @@ curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v4.26.0/scripts
 | 自有问数模型与个人绑定 | [原生问数配置](docs/CHATBI.md) |
 | MCP 客户端、协议与工具 | [MCP 接入指南](docs/INTEGRATIONS.md) |
 | 控制台权限、规则、脱敏与审计 | [使用手册](docs/USER_GUIDE.md) · [安全边界](SECURITY.md) |
-| SQLBot 固定版本适配 | [SQLBot 接入](docs/SQLBOT.md) · [Type 1 高级助手部署](docs/v4.6.0-design.md#生产部署边界) |
+| 已有 SQLBot 部署可选接入 | [SQLBot 接入](docs/SQLBOT.md) · [Type 1 高级助手部署](docs/v4.6.0-design.md#生产部署边界) |
 | 数据库适配分级与证据 | [官网兼容矩阵](https://agentsql.cn/#compatibility) · [数据库研究与验收](docs/ecosystem-db-compat-research.md) |
 | 离线安装、升级、备份与恢复 | [部署指南](docs/DEPLOY.md) · [运维手册](docs/OPERATIONS.md) |
 

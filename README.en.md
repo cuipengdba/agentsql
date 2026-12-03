@@ -6,11 +6,22 @@
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-**AgentSQL is a self-hosted AI data Q&A agent and a standalone MCP Server database security gateway.** Teams ask questions in AgentSQL’s own interface. External AI clients can query through MCP. Both entry points apply the current grants, execute SQL under policy, mask protected fields, and record query decisions. SQLBot is an optional integration for verified paths.
+**AgentSQL is a self-hosted AI data Q&A product with fine-grained access control.** Ask questions, follow up, and build charts and dashboards in AgentSQL’s own workspace. Its native Q&A service interprets questions, selects authorized tables, orchestrates the model, and generates candidate SQL. The gateway executes queries under current permissions.
+
+AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
 [Website](https://agentsql.cn/en/) · [Try the Demo](https://agentsql.cn/en/demo/) · [Download v4.26.0](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0) · [Documentation](docs/en/README.md)
 
 ![AgentSQL product illustration showing independent AI Q&A and the MCP security gateway](website/public/assets/promo/agentsql-overview-zh.jpg)
+
+## Current permissions apply to every query
+
+| Control | What it does |
+| --- | --- |
+| **Identity and data source** | Scope access to the current person, workspace, data-source binding, or dedicated Agent Key. |
+| **Table, row, and column permissions** | On verified PostgreSQL paths, select authorized tables and restrict readable rows and columns by policy. For example, show regional staff only their region’s orders. |
+| **Denial and masking** | Check SQL and object grants before execution, deny unauthorized queries, and mask approved result fields according to policy. |
+| **Revocation, history, and audit** | Recheck current grants when reopening history or exporting. Track allowed and denied requests and rule matches in durable audit records. |
 
 ## Choose a usage mode
 
@@ -20,9 +31,9 @@
 | **Independent MCP gateway** | Give an external AI agent an Agent API Key and let MCP tools query within its grants | [MCP Server operation](docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only) |
 | **Both together** | Employees use AgentSQL Q&A and external agents use MCP; grant each path separately and share the security audit | [Combined use](docs/en/PRODUCT_MODES.md#mode-three-native-qa-and-mcp-server-together) |
 
-| Independent AI Q&A · illustration | Standalone MCP gateway · illustration |
+| AgentSQL native charts | Row permissions and masking in native Q&A |
 | --- | --- |
-| ![Illustration of a question becoming a result and chart](website/public/assets/promo/agentsql-native-qa-zh.jpg) | ![Illustration of a gateway authorizing or stopping a database query](website/public/assets/promo/agentsql-mcp-gateway-zh.jpg) |
+| ![Native multi-measure chart in v4.26.0](website/public/assets/screenshots/chart-per-measure-units-v426-zh.png) | ![v4.16.0 native Q&A test showing synthetic East China orders with masked email addresses](website/public/assets/screenshots/native-q5-masked-result-v416-zh.png) |
 
 [See the actual Chinese product screens](https://agentsql.cn/en/#qa-gallery)
 
@@ -34,10 +45,10 @@
 | **Files, charts, and downloads** | Managed CSV/XLSX, preserved identifiers and high-precision values, per-measure chart units, and history and exports that recheck current grants. [File and result guide](docs/en/v4.26.0-query-guide.md) |
 | **Standalone MCP gateway** | Current identity and grants, controlled SQL, masking, and durable audit. Streamable HTTP queries, rejection, Key rotation, and recovery verified using the original SDK. [MCP guide](docs/en/INTEGRATIONS.md) |
 | **Models and datasources** | Qwen3-4B and DeepSeek Flash inference and recovery. Verified PostgreSQL paths and MySQL 8.4.13 InnoDB single-table queries, column enrollment, and credential rotation. |
-| **Optional SQLBot integration** | SQLBot Community v1.10.4 original client and SDK paths, Basic and Type 4 embeds, and enrolled Type 1 HTTPS catalogs scoped to their workspaces. [Integration guide](docs/en/SQLBOT.md) |
+| **Workspaces and business context** | Verified query and history isolation for members with different grants. Business terms, SQL examples, field descriptions, and registered relationships inform table selection and SQL generation. |
 | **Deployment** | Signed Linux amd64/arm64 packages and multi-architecture images. Offline systemd installation, upgrade, and rollback verified on amd64 and QEMU ARM64. |
 
-The fixed SQLBot Community v1.10.4 Q&A matrix passed **25/25 core scenarios** and scored **100/100** including model management, retrieval, and data/result checks. Tests used authorized identities and synthetic datasets. The user's production system has yet to be validated. The public Demo uses a simulated model and synthetic data. [Matrix](docs/en/v4.26.0-matrix.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md)
+Release acceptance used authorized identities and synthetic datasets. The public demo uses a simulated model and synthetic data. [Scenario-by-scenario results](docs/en/v4.26.0-matrix.md) · [Test environment and limits](docs/en/v4.26.0-acceptance.md)
 
 ## Quick start
 
@@ -65,7 +76,7 @@ The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component
 | Native Q&A model and personal binding | [Native Q&A configuration](docs/en/CHATBI.md) |
 | MCP clients, protocols, and tools | [MCP integration guide](docs/en/INTEGRATIONS.md) |
 | Console grants, rules, masking, and audit | [User guide](docs/en/USER_GUIDE.md) · [Security boundaries](SECURITY.en.md) |
-| Fixed-version SQLBot adapter | [SQLBot integration](docs/en/SQLBOT.md) · [Type 1 advanced assistant deployment](docs/en/v4.6.0-design.md#production-deployment-boundary) |
+| Optional integration for existing SQLBot deployments | [SQLBot integration](docs/en/SQLBOT.md) · [Type 1 advanced assistant deployment](docs/en/v4.6.0-design.md#production-deployment-boundary) |
 | Database capability tiers and evidence | [Website compatibility matrix](https://agentsql.cn/en/#compatibility) · [Database research and acceptance](docs/en/ecosystem-db-compat-research.md) |
 | Offline install, upgrade, backup, and recovery | [Deployment guide](docs/en/DEPLOY.md) · [Operations guide](docs/en/OPERATIONS.md) |
 

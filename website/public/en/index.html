@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentSQL | AI data Q&amp;A agent + MCP Server security gateway</title>
-  <meta name="description" content="AgentSQL combines an independent AI data Q&amp;A agent with an MCP Server database security gateway. Native Q&amp;A runs without SQLBot; a verified adapter can secure selected SQLBot paths. See v4.26.0 release limits.">
+  <title>AgentSQL | Independent AI data Q&amp;A, fine-grained permissions, and an MCP gateway</title>
+  <meta name="description" content="AgentSQL provides a native AI data Q&amp;A workspace and a standalone MCP security gateway with identity-based grants, row and column controls, masking, revocation checks, and query audit.">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://agentsql.cn/en/">
   <link rel="alternate" hreflang="zh-CN" href="https://agentsql.cn/">
@@ -13,20 +13,20 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AgentSQL">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="AgentSQL · AI data Q&amp;A agent + MCP Server security gateway">
-  <meta property="og:description" content="AgentSQL combines native AI data Q&amp;A with an independent MCP Server security gateway. SQLBot integration is optional and bounded by the v4.26.0 release notes.">
+  <meta property="og:title" content="AgentSQL · Independent AI data Q&amp;A with fine-grained access control">
+  <meta property="og:description" content="Ask, follow up, and chart results in AgentSQL's own workspace. Current grants, masking, and audit apply to queries. Connect external AI through the standalone MCP gateway.">
   <meta property="og:url" content="https://agentsql.cn/en/">
   <meta property="og:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta property="og:image:alt" content="AgentSQL: AI data Q&amp;A agent and MCP Server security gateway">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="AgentSQL · AI data Q&amp;A agent + MCP Server security gateway">
-  <meta name="twitter:description" content="AgentSQL combines native AI data Q&amp;A with an independent MCP Server security gateway. SQLBot integration is optional and bounded by the v4.26.0 release notes.">
+  <meta name="twitter:title" content="AgentSQL · Independent AI data Q&amp;A with fine-grained access control">
+  <meta name="twitter:description" content="Ask, follow up, and chart results in AgentSQL's own workspace. Current grants, masking, and audit apply to queries. Connect external AI through the standalone MCP gateway.">
   <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL: AI data Q&amp;A agent and MCP Server security gateway">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-promo">
+  <link rel="stylesheet" href="/assets/app.css?v=4.26.0-native">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -43,14 +43,14 @@
         <svg viewbox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>
       <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
-        <a href="#product">Product</a>
+        <a href="#native-qa">Native Q&amp;A</a>
         <a href="/en/demo/">Demo</a>
         <a href="#capabilities">Capabilities</a>
         <a href="#docs">Docs / Downloads</a>
         <a href="#compatibility">Compatibility</a>
         <a href="#ecosystem">Ecosystem</a>
         <a href="#quickstart">Quick Start</a>
-        <a href="#security">Security</a>
+        <a href="#product">Permissions</a>
         <a href="#licensing">Licensing</a>
         <a href="#community">Community</a>
         <a href="#faq">FAQ</a>
@@ -68,11 +68,11 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v4.26.0</div>
-          <h1>Independent AI data Q&amp;A<br>MCP security gateway</h1>
-          <p class="hero-lead">Ask questions in AgentSQL, or connect an AI client through MCP. Both paths check current grants, run SQL under policy, mask protected fields, and record query decisions.</p>
+          <h1>Independent AI data Q&amp;A<br>Fine-grained access control</h1>
+          <p class="hero-lead">Ask, follow up, and chart results in AgentSQL’s own workspace. Each query applies current table, row, and column permissions, masking, and audit. External AI clients connect through the standalone MCP security gateway.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="/en/demo/">Try the Demo</a>
-            <a class="button button-secondary" href="#quickstart">Get started</a>
+            <a class="button button-primary" href="/en/demo/qa/">Try Q&amp;A demo</a>
+            <a class="button button-secondary" href="#product">See access controls</a>
             <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0" target="_blank" rel="noopener noreferrer">Download v4.26.0</a>
           </div>
           <p class="badge-line">Open source under Apache-2.0 · Self-hosted · Linux amd64 / arm64</p>
@@ -81,9 +81,38 @@
       </div>
     </section>
 
-    <section id="usage-modes" class="section" aria-labelledby="usage-modes-title">
+    <section id="native-qa" class="section section-muted" aria-labelledby="native-qa-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Two-in-one product</p><h2 id="usage-modes-title">Native Q&amp;A agent and independent MCP Server</h2><p>Both entry points share AgentSQL's security execution core. SQLBot is an optional integration, not a runtime dependency of native Q&amp;A.</p></div>
+        <div class="section-heading"><h2 id="native-qa-title">From question to chart in the AgentSQL workspace</h2><p>Ask follow-up questions, turn results into charts, and add them to dashboards. AgentSQL’s own Q&amp;A service selects tables, orchestrates the model, and generates candidate SQL. The gateway enforces grants before executing.</p></div>
+        <div class="feature-grid qa-steps">
+          <article class="feature-card"><h3>Select authorized tables</h3><p>Use current user, workspace, and data-source bindings to choose relevant tables, columns, and business terms within the user’s grants.</p></article>
+          <article class="feature-card"><h3>Ask and follow up</h3><p>Filter, summarize, and analyze in natural language. The model can use current conversation context and registered table relationships.</p></article>
+          <article class="feature-card"><h3>Review SQL and results</h3><p>Check execution details, data, and the audit ID against the intended business definition.</p></article>
+          <article class="feature-card"><h3>Chart, share, and export</h3><p>Turn results into bar or line charts, save them to dashboards, or export CSV and Excel under current permissions.</p></article>
+        </div>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">See native Q&amp;A UI and concept images</a></p>
+      </div>
+    </section>
+
+    <section id="product" class="section" aria-labelledby="access-title">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="access-title">Current permissions determine who sees which data</h2>
+          <p>On one shared order data source, give regional staff access to their region’s orders and mask emails in their results. AgentSQL verified this kind of control on its PostgreSQL Q&amp;A path.</p>
+        </div>
+        <div class="feature-grid access-grid">
+          <article class="feature-card"><h3>Identity-based grants</h3><p>Scope Q&amp;A access by user, workspace, and data-source binding. External MCP clients use separate Agent Keys.</p></article>
+          <article class="feature-card"><h3>Table, row, and column controls</h3><p>Limit readable tables, fields, and rows. The gateway denies unauthorized queries before execution.</p></article>
+          <article class="feature-card"><h3>Masking and revocation</h3><p>Mask permitted result fields by policy. Recheck access when users reopen history or export, and block old results after revocation.</p></article>
+          <article class="feature-card"><h3>Query audit</h3><p>Record the query identity, SQL, matched rules, and allow or deny decision. Look up details by audit ID.</p></article>
+        </div>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">See row controls and masking in action</a> <a class="usage-link" href="#security">Read the security boundaries →</a></p>
+      </div>
+    </section>
+
+    <section id="usage-modes" class="section section-muted" aria-labelledby="usage-modes-title">
+      <div class="container">
+        <div class="section-heading"><h2 id="usage-modes-title">Native Q&amp;A agent and independent MCP Server</h2><p>Employees and external AI clients each use their own identities and grants through the AgentSQL security gateway.</p></div>
         <div class="risk-grid usage-grid">
           <article class="risk-card"><h3>Independent AI data Q&amp;A agent</h3><p>Sign in to AgentSQL, select a bound data source, and ask a natural-language question. Review the SQL, result, and audit.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-one-agentsql-native-qa-only">Native Q&amp;A steps →</a></article>
           <article class="risk-card"><h3>Independent MCP Server security gateway</h3><p>External AI agents call MCP tools with a dedicated Agent Key. The gateway checks identity, authorization, and SQL, then masks and audits the result.</p><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only">MCP steps →</a></article>
@@ -92,25 +121,12 @@
       </div>
     </section>
 
-    <section id="native-qa" class="section section-muted" aria-labelledby="native-qa-title">
-      <div class="container">
-        <div class="section-heading"><p class="kicker">AgentSQL native Q&amp;A</p><h2 id="native-qa-title">AgentSQL owns the path from question to controlled result</h2><p>The Q&amp;A agent interprets questions and proposes SQL; the security gateway makes the final execution decision. v4.26.0 real-model and real-PostgreSQL acceptance covers only paths listed in the release notes.</p></div>
-        <div class="feature-grid qa-steps">
-          <article class="feature-card"><span class="risk-index">01</span><h3>Resolve current identity</h3><p>Use current user, workspace, and datasource bindings to select permitted tables, columns, and business terms. Old sessions never inherit revoked grants.</p></article>
-          <article class="feature-card"><span class="risk-index">02</span><h3>Generate candidate SQL</h3><p>The configured model interprets the question against authorized schema and generates SQL; a fixed local ONNX model helps select relevant tables. Users must still check business meaning.</p></article>
-          <article class="feature-card"><span class="risk-index">03</span><h3>Execute under policy</h3><p>SQL is checked against parsing, table/column and bounded row rules, read-only limits, and resource budgets. Results are masked and durably audited; unsafe requests are rejected.</p></article>
-          <article class="feature-card"><span class="risk-index">04</span><h3>Deliver with current grants</h3><p>Answers, reopened history, and exports recheck authorization. Revocation or model, database, storage, and audit failures do not release stale SQL or data.</p></article>
-        </div>
-        <p class="qa-gallery-jump"><a class="button button-secondary" href="#qa-gallery">See native Q&amp;A UI and concept images</a></p>
-      </div>
-    </section>
-
     <section id="qa-gallery" class="section" aria-labelledby="qa-gallery-title">
       <div class="container">
-        <div class="section-heading"><h2 id="qa-gallery-title">Product screens and illustrations</h2><p>The Chinese screenshots show AgentSQL v4.26.0 chart units and an authorized Type 1 assistant query. The illustrations explain native Q&amp;A and gateway authorization.</p></div>
+        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL product screens and illustrations</h2><p>See native multi-measure charts and how row-level permissions and masking appear in the actual workspace.</p></div>
         <div class="qa-gallery">
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/chart-per-measure-units-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/chart-per-measure-units-v426-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="The chart displays counts and percentages with a unit for each measure."></a><figcaption><strong>Real UI · Chart units per measure</strong><span>The chart displays counts and percentages with a unit for each measure.</span></figcaption></figure>
-          <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/type1-reference-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/type1-reference-v426-zh.png" width="1010" height="845" loading="lazy" decoding="async" alt="A member in the second workspace can only access their own mapped catalog and synthetic data."></a><figcaption><strong>Real UI · Type 1 independent catalog</strong><span>A member in the second workspace can only access their own mapped catalog and synthetic data.</span></figcaption></figure>
+          <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/native-q5-masked-result-v416-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/native-q5-masked-result-v416-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="AgentSQL native Q&amp;A shows synthetic East China orders with masked emails."></a><figcaption><strong>Real UI · Row permissions and email masking</strong><span>v4.16.0 native acceptance capture. The member sees synthetic orders for East China, with emails masked by policy.</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-native-qa-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-native-qa-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="An employee asks in natural language and reviews the chart, SQL, and audit."></a><figcaption><strong>Illustration · From question to result</strong><span>An employee asks in natural language and reviews the chart, SQL, and audit.</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-mcp-gateway-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-mcp-gateway-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="An external MCP client uses its own identity. The gateway applies current grants and records the decision."></a><figcaption><strong>Illustration · Authorize queries before execution</strong><span>An external MCP client uses its own identity. The gateway applies current grants and records the decision.</span></figcaption></figure>
         </div>
@@ -119,7 +135,7 @@
 
     <section id="capabilities" class="section" aria-labelledby="capabilities-title">
       <div class="container">
-        <div class="section-heading"><h2 id="capabilities-title">Verified capabilities in v4.26.0</h2><p>The fixed SQLBot Community v1.10.4 Q&amp;A matrix passed 25/25 core scenarios and scored 100/100 including model management, retrieval, and data/result checks. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">Review the matrix</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-acceptance.md">Test conditions and limits</a></p></div>
+        <div class="section-heading"><h2 id="capabilities-title">Verified capabilities in v4.26.0</h2><p>These results use the official release, a controlled gateway, and synthetic business data. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">Scenario-by-scenario results</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-acceptance.md">Test conditions and limits</a></p></div>
         <div class="table-wrap"><table class="compat-table">
           <caption>AgentSQL v4.26.0 two-in-one product capabilities and verified scope</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">Boundary</th></tr></thead>
@@ -128,27 +144,10 @@
             <tr><th scope="row">Files, charts and exports</th><td>Verified CSV/XLSX and PostgreSQL paths</td><td>Preserve identifiers and precise numbers, show units per measure, and recheck authorization when opening history or exporting.</td></tr>
             <tr><th scope="row">Models and datasources</th><td>Real inference and queries verified</td><td>Qwen3-4B and DeepSeek Flash recovery. MySQL 8.4.13 InnoDB single-table Q&amp;A, column enrollment, and credential rotation.</td></tr>
             <tr><th scope="row">Independent MCP Server</th><td>Streamable HTTP verified</td><td>Separate Agent Keys and current grants, controlled SQL, masking, audit, credential rotation, and recovery. Supports HTTP and stdio.</td></tr>
-            <tr><th scope="row">SQLBot and embeds</th><td>Verified fixed Community v1.10.4 paths</td><td>Original Web and SDK paths, Basic assistant, Type 4 pages, and enrolled Type 1 private HTTPS catalogs in two workspaces.</td></tr>
+            <tr><th scope="row">Fine-grained permissions</th><td>Verified PostgreSQL paths</td><td>Row and column limits, sensitive field masking, concurrent users with different grants, history isolation, and denial of old results and export requests after revocation.</td></tr>
             <tr><th scope="row">Deployment and upgrade</th><td>Signed Linux amd64 and arm64</td><td>Offline systemd installation, upgrade and rollback verified on amd64 and QEMU ARM64.</td></tr>
           </tbody>
         </table></div>
-      </div>
-    </section>
-
-    <section id="product" class="section section-muted">
-      <div class="container">
-        <div class="section-heading">
-          <p class="kicker">Why you need a safety gate</p>
-          <h2>Make the model’s database access constrained, explainable, and traceable</h2>
-          <p>The SQL generated by the model is non-deterministic. AgentSQL puts identity, permissions, syntax, risk and execution control in one request link to reduce the following common risks.</p>
-        </div>
-        <div class="risk-grid">
-          <article class="risk-card"><span class="risk-index">01</span><h3>Dangerous statement</h3><p>Illusions may result in dangerous writing methods such as UPDATE / DELETE that lack WHERE; whether to intercept depends on the enabled rules, policies and Agent capability configuration.</p></article>
-          <article class="risk-card"><span class="risk-index">02</span><h3>Unauthorized access</h3><p>The model may query unauthorized tables or columns and needs to be judged based on Agent, data source, object and column permissions before execution.</p></article>
-          <article class="risk-card"><span class="risk-index">03</span><h3>Sensitive data returned</h3><p>Fields such as mobile phone number and email address may enter the model context in plain text and need to be coded according to the configuration before the results are returned.</p></article>
-          <article class="risk-card"><span class="risk-index">04</span><h3>It is difficult to assign blame afterwards</h3><p>In the absence of request identity, SQL, rule hits, and decision records, it is difficult to restore why an access was allowed or denied.</p></article>
-        </div>
-        <div class="boundary-note"><strong>Common Line of Defense:</strong>The security gateway cannot replace the minimum permissions, read-only accounts, security views and network isolation on the database side.</div>
       </div>
     </section>
 
@@ -362,7 +361,7 @@ bash ./demo/reset.sh
         <div class="faq-list">
           <details><summary>How does it relate to MCP?</summary><p>It is itself an MCP Server; MCP is the standard protocol for model communication with external tools/data.</p></details>
           <details><summary>Can't the model be connected to the database without MCP?</summary><p>Yes, applications can also use self-developed APIs, database agents or server-side managed credentials to connect; AgentSQL provides a unified identity, policy, controlled execution and audit entrance for MCP, not the only connection method.</p></details>
-          <details><summary>How does AgentSQL Q&amp;A relate to SQLBot?</summary><p>AgentSQL has its own Go Q&amp;A agent, Web UI, and model orchestration; it does not require SQLBot. SQLBot is an optional integration that can route database execution through the verified AgentSQL MCP security gateway adapter. This does not imply full SQLBot feature parity; see the v4.26.0 release notes.</p></details>
+          <details><summary>Can employees and external AI clients have separate grants?</summary><p>Yes. Employees ask under their own user, workspace, and data-source binding. External AI clients use dedicated Agent Keys. Both share controlled execution and query audit.</p></details>
           <details><summary>How long does a question take?</summary><p>Latency depends on model generation, the number of authorized tables, database execution, and audit writes. The <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v4.26.0-matrix.md">v4.26.0 acceptance matrix</a> records table selection on 128 tables with cold, warm, and restarted services in the test environment.</p></details>
           <details><summary>Can individuals and companies use it?</summary><p>The current release is licensed under Apache-2.0. Read the repository's LICENSE and NOTICE for the conditions of use, modification and distribution.</p></details>
           <details><summary>What databases/clients are supported?</summary><p>Please see above<a href="#compatibility">Compatibility matrix</a>, which lists the business database, control plane, MCP transport, host and deployment scope.</p></details>
@@ -394,7 +393,7 @@ bash ./demo/reset.sh
   <footer class="site-footer">
     <div class="container footer-grid">
       <div><a class="brand" href="#top"><img src="/assets/brand/agentsql-mark.svg" width="34" height="34" loading="lazy" decoding="async" alt="" aria-hidden="true"><span>AgentSQL</span></a><p>Default-deny security gate between model and database.</p></div>
-      <nav aria-label="Footer navigation"><a href="#product">Product</a><a href="/en/demo/">Demo</a><a href="#capabilities">Capabilities</a><a href="#docs">Docs / Downloads</a><a href="#compatibility">Compatibility</a><a href="#ecosystem">Ecosystem</a><a href="#security">Security</a><a href="#community">Community</a><a href="#faq">FAQ</a></nav>
+      <nav aria-label="Footer navigation"><a href="#product">Permissions</a><a href="/en/demo/">Demo</a><a href="#capabilities">Capabilities</a><a href="#docs">Docs / Downloads</a><a href="#compatibility">Compatibility</a><a href="#ecosystem">Ecosystem</a><a href="#security">Security</a><a href="#community">Community</a><a href="#faq">FAQ</a></nav>
       <div class="footer-contact"><a href="https://github.com/cuipengdba/agentsql" target="_blank" rel="noopener noreferrer">GitHub</a><a href="mailto:87326549@qq.com">87326549@qq.com</a></div>
     </div>
     <div id="privacy" class="container privacy"><p>This site does not use cookies and third-party statistics; the server only records access IP, time, path, status code and User-Agent for security and troubleshooting. The logs are retained for up to 30 days and are subject to the upper limit of 10 MiB for a single file and a maximum of 10 rotating files (may be eliminated early during high traffic). Contact us <a href="mailto:87326549@qq.com">87326549@qq.com</a>.</p></div>
