@@ -139,11 +139,11 @@ fi
 origin_fail=0
 while IFS= read -r hit; do
   case "$hit" in
-    https://agentsql.cn/*|https://demo.agentsql.cn/*|https://github.com/*|https://raw.githubusercontent.com/*|https://beian.miit.gov.cn*|https://beian.mps.gov.cn*|http://127.0.0.1:*|mailto:*) ;;
+    https://agentsql.cn/*|https://demo.agentsql.cn/*|https://github.com/*|https://raw.githubusercontent.com/*|https://gitee.com/dbaer/agentsql|https://beian.miit.gov.cn*|https://beian.mps.gov.cn*|http://127.0.0.1:*|mailto:*) ;;
     *) printf '      非白名单引用: %s\n' "$hit"; origin_fail=1 ;;
   esac
 done < <(grep -RhoE --include='*.html' --include='security.txt' 'https?://[^"<>()[:space:]]+|mailto:[^"<>()[:space:]]+' "$SITE_ROOT" 2>/dev/null | sort -u)
-[[ $origin_fail -eq 0 ]] && pass "HTML 外部引用仅含同源、GitHub、备案站、回环地址与邮箱" || fail "发现非白名单外部引用"
+[[ $origin_fail -eq 0 ]] && pass "HTML 外部引用仅含同源、GitHub、Gitee 项目镜像、备案站、回环地址与邮箱" || fail "发现非白名单外部引用"
 
 if grep -RniE --include='*.html' --include='*.css' '@import|url\(|preconnect|<iframe' "$SITE_ROOT" >/dev/null; then
   fail "发现 @import、url()、preconnect 或 iframe"
