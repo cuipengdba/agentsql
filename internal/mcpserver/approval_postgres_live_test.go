@@ -13,6 +13,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/audit"
 	"github.com/cuipengdba/agentsql/internal/auth"
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
+	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/pipeline"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -163,4 +164,27 @@ func TestPostgresApprovedWriteRealE2E(t *testing.T) {
 	}
 	require.True(t, delegatedAuditFound, "executed write must have a durable human-bound audit row")
 	require.Equal(t, "deny", fixture.handlers.executeApproved(owner, delegatedApproval.ID).Decision)
+
+	require.Contains(t, call("request_approval", map[string]any{
+		"datasource_id": "ds-allowed", "sql": "UPDATE public.customers SET phone='ceiling-test' WHERE id=1",
+		"reason": "workspace ceiling integration test",
+	}), `"decision":"approve"`)
+	pending, err = fixture.runtime.Store.Approvals().ListPage(ctx, "pending", 1, 10)
+	require.NoError(t, err)
+	require.Len(t, pending.List, 1)
+	_, err = fixture.runtime.Store.Approvals().DecidePending(ctx, pending.List[0].ID, "approved", "test-dba", nil, time.Now().UTC())
+	require.NoError(t, err)
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessReadOnly, 0, "test-dba")
+	require.NoError(t, err)
+	require.Contains(t, call("execute_approved", map[string]any{"approval_id": pending.List[0].ID}), `"decision":"deny"`)
+	require.Equal(t, "delegated-after", readPhone())
+
+	queryArgs := map[string]any{"datasource_id": "ds-allowed", "sql": "SELECT id FROM public.customers WHERE id=1"}
+	require.Contains(t, call("query", queryArgs), `"decision":"allow"`)
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessDisabled, 1, "test-dba")
+	require.NoError(t, err)
+	require.Contains(t, call("query", queryArgs), "AGENT_ACCESS_DENIED")
+	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessPolicy, 2, "test-dba")
+	require.NoError(t, err)
+	require.Contains(t, call("query", queryArgs), `"decision":"allow"`)
 }

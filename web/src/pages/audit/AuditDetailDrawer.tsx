@@ -82,6 +82,7 @@ function parseCeilingChange(encoded: string | null | undefined) {
       typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0) {
       return { label: agentAccessModeLabels[mode], revision };
     }
+    return undefined;
   }
   try {
     const value: unknown = JSON.parse(encoded);
@@ -90,6 +91,7 @@ function parseCeilingChange(encoded: string | null | undefined) {
     const before = settings(change.before);
     const after = settings(change.after);
     if (before && after) return { before, after };
+    return undefined;
   } catch {
     return undefined;
   }
