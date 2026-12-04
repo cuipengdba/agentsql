@@ -1590,6 +1590,11 @@
       "source": "docs/v5.6.0-design.md",
       "english": "docs/en/v5.6.0-design.md",
       "source_sha256": "9f6ef79653ba7fed3a14ef5506f2e4e83b0f7b493fedab6cc6c73db1d5593f16"
+    },
+    {
+      "source": "docs/v5.9.0-offline-recovery.md",
+      "english": "docs/en/v5.9.0-offline-recovery.md",
+      "source_sha256": "82926c33d8b95605f861b4be8d3bf1e1b2246b1120c69145e19d752aa7f2786f"
     }
   ]
 }

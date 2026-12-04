@@ -282,16 +282,72 @@ def stage_release_app_for_model(archive, version, arch, scratch):
     return app, library_dir
 
 
+def verify_postgres_binder(root, scratch, role):
+    preflight = scratch / "check-postgres-binder.sh"
+    private_copy(root / "check-postgres-binder.sh", preflight, MAX_DOCUMENT)
+    if file_digest(preflight, MAX_DOCUMENT) != POSTGRES_PREFLIGHT_SHA256:
+        raise ValueError("PostgreSQL binder preflight differs from the pinned script")
+    command = ["sh", str(preflight)]
+    if role is not None:
+        command.extend(("--runtime-role", role))
+    subprocess.run(command, check=True, timeout=60)
+
+
+def offline_preflight(args, root, source, version, arch, expected, trusted, openssl):
+    """Check acceptance prerequisites without installing or running release binaries."""
+    tools = ["awk", "sed", "grep", "cut", "tr", "head", "sort", "wc", "id", "mktemp",
+             "chmod", "chown", "cp", "mv", "rm", "mkdir", "date", "stat", "basename",
+             "dirname", "find", "cmp", "tar", "gzip", "install", "getent", "groupadd", "useradd", "sleep"]
+    if not args.no_start:
+        tools.append("systemctl")
+    missing = [command for command in tools if not shutil.which(command)]
+    if not shutil.which("sha256sum") and not shutil.which("shasum"):
+        missing.append("sha256sum or shasum")
+    if missing:
+        raise ValueError("missing installer tools: " + ", ".join(missing))
+    if not args.no_start and not Path("/run/systemd/system").is_dir():
+        raise ValueError("systemd is required for a started installation")
+    if args.action == "upgrade" and not Path("/etc/agentsql/install-state").is_file():
+        raise ValueError("upgrade preflight requires a managed AgentSQL installation")
+
+    with tempfile.TemporaryDirectory(prefix="agentsql-preflight-", dir="/var/tmp") as temporary:
+        scratch = Path(temporary)
+        verify_assets(source, version, trusted, openssl, scratch)
+        if args.require_postgres_binder:
+            verify_postgres_binder(root, scratch, args.runtime_role)
+        # The private installer stages *all* signed assets on /var/tmp. This
+        # check proves space for that copy only. Binary/model extraction and
+        # any database backup need additional space on their respective mounts.
+        minimum_staging = sum((source / name).lstat().st_size for name in expected)
+        available_staging = shutil.disk_usage("/var/tmp").free
+        if available_staging < minimum_staging:
+            raise ValueError("/var/tmp cannot hold the authenticated asset copy")
+        report = {
+            "status": "preflight_pass",
+            "action": args.action,
+            "version": version,
+            "architecture": arch,
+            "signed_asset_count": len(expected),
+            "systemd_check": "skipped_no_start" if args.no_start else "passed",
+            "shared_postgres_binder": "passed" if args.require_postgres_binder else "not_requested",
+            "minimum_asset_staging_bytes": minimum_staging,
+            "staging_bytes_available": available_staging,
+            "separate_extraction_and_backup_capacity_required": True,
+            "installation_performed": False,
+        }
+        print(json.dumps(report, sort_keys=True))
+
+
 def run(args):
     if args.external_backup_done and args.action != "upgrade":
         raise ValueError("--external-backup-done requires upgrade")
-    if args.external_backup_done and args.verify_only:
+    if args.external_backup_done and (args.verify_only or args.preflight):
         raise ValueError("--external-backup-done is only meaningful for installation")
     root = Path(__file__).resolve().parent
     version = (root / "VERSION").read_text(encoding="ascii").strip()
     if not VERSION_RE.fullmatch(version) or not (root / "assets").is_dir():
         raise ValueError("invalid offline bundle layout or version")
-    if os.geteuid() != 0 and not args.verify_only:
+    if os.geteuid() != 0 and not (args.verify_only or args.preflight):
         raise ValueError("installation requires root; run with sudo")
     if args.runtime_role is not None and not args.require_postgres_binder:
         raise ValueError("--runtime-role requires --require-postgres-binder")
@@ -313,6 +369,9 @@ def run(args):
         trusted = source / "ed25519-release-public-key.json"
         if digest(regular_bytes(trusted, 16384)) != PINNED_KEY_SHA256:
             raise ValueError("bundled release key differs from the pinned AgentSQL key")
+    if args.preflight:
+        offline_preflight(args, root, source, version, arch, expected, trusted, openssl)
+        return
     with tempfile.TemporaryDirectory(prefix="agentsql-offline-", dir="/var/tmp") as temporary:
         scratch = Path(temporary)
         assets = scratch / "assets"
@@ -350,14 +409,7 @@ def run(args):
             if result.returncode != 0 or result.stdout.strip() != "CHATBI_MODEL=VERIFIED":
                 raise ValueError("release binary rejected the pinned offline model")
         if args.require_postgres_binder:
-            preflight = scratch / "check-postgres-binder.sh"
-            private_copy(root / "check-postgres-binder.sh", preflight, MAX_DOCUMENT)
-            if file_digest(preflight, MAX_DOCUMENT) != POSTGRES_PREFLIGHT_SHA256:
-                raise ValueError("PostgreSQL binder preflight differs from the pinned script")
-            command = ["sh", str(preflight)]
-            if args.runtime_role is not None:
-                command.extend(("--runtime-role", args.runtime_role))
-            subprocess.run(command, check=True, timeout=60)
+            verify_postgres_binder(root, scratch, args.runtime_role)
         if args.verify_only:
             print("OFFLINE_RELEASE=VERIFIED version=" + version + " architecture=" + arch)
             return
@@ -377,7 +429,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("install", "upgrade"), nargs="?", default="install")
     parser.add_argument("--trusted-public-key", help="independently obtained release key outside this bundle")
-    parser.add_argument("--verify-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-only", action="store_true")
+    mode.add_argument("--preflight", action="store_true",
+                      help="authenticate the asset inventory and check host prerequisites without installing")
     parser.add_argument("--no-start", action="store_true")
     parser.add_argument("--external-backup-done", action="store_true",
                         help="confirm an external database backup was completed before upgrade")
