@@ -134,11 +134,21 @@ def sql_admin(container, sql):
                   "-Atq", "-v", "ON_ERROR_STOP=1", stdin=sql).stdout.strip()
 
 
-def wait_ready(base):
+def wait_ready(base, process=None):
+    last_probe = {}
+
     def ready():
+        if process is not None and process.poll() is not None:
+            raise AssertionError(f"Gateway exited before readiness: {process.returncode}")
         status, _, body = call(base, "/readyz")
-        return status == 200 and json.loads(body).get("gateway_query_budget") == "postgres_shared"
-    wait("shared-budget HTTP readiness", ready)
+        state = json.loads(body)
+        last_probe.update(http=status, budget=state.get("gateway_query_budget"), b2=state.get("b2", {}).get("state"))
+        return status == 200 and last_probe["budget"] == "postgres_shared"
+
+    try:
+        wait("shared-budget HTTP readiness", ready)
+    except AssertionError as exc:
+        raise AssertionError(f"{exc}. Last probe: {last_probe}") from exc
 
 
 def run():
@@ -185,17 +195,29 @@ store:
   shared_query_budget: true
 column_authorization:
   enabled: false
+mcp:
+  http:
+    stateful: true
 defaults:
   statement_timeout_ms: 25000
   row_limit: 50
   max_conns_per_datasource: 16
   qps_per_agent: 20
 """, encoding="utf-8")
-            proc = subprocess.Popen([binary, "serve", "--config", str(config)], env=env,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log = directory / f"gateway-{index}.log"
+            with log.open("wb") as stream:
+                proc = subprocess.Popen([binary, "serve", "--config", str(config)], env=env,
+                                        stdout=stream, stderr=subprocess.STDOUT)
             stack.callback(stop_process, proc)
             base = f"http://127.0.0.1:{port}"
-            wait_ready(base)
+            try:
+                wait_ready(base, proc)
+            except AssertionError:
+                detail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-7:])
+                for fixture_secret in [*passwords, secret]:
+                    detail = detail.replace(fixture_secret, "[fixture value]")
+                print(f"GATEWAY_STARTUP_DIAGNOSTIC index={index}\n{detail[-1800:]}", flush=True)
+                raise
             assert proc.poll() is None
             assert document(base, "/healthz")["version"] == "v5.8.0-dev"
             return base
