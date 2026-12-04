@@ -112,7 +112,12 @@ func TestMySQLColumnMCPRealServer(t *testing.T) {
 		require.Contains(t, response, "order_id")
 		require.Contains(t, response, "138****5678")
 		require.NotContains(t, response, "13800005678")
-		require.NoError(t, runtime.Store.Policies().Delete(ctx, ordersPolicy.ID))
+		require.ErrorContains(t, runtime.Store.Policies().Delete(ctx, ordersPolicy.ID), "would widen table access")
+		currentOrderPolicy, err := runtime.Store.Policies().Get(ctx, ordersPolicy.ID)
+		require.NoError(t, err)
+		_, err = runtime.BindMySQLColumnPolicy(ctx, ordersPolicy.ID, currentOrderPolicy.Revision, "app", "orders",
+			[]bootstrap.MySQLColumnGrant{{Column: "id", Usage: "output"}})
+		require.NoError(t, err)
 		status, response, err = doMCPRequest(server.Client(), server.URL+"/mcp", key, http.MethodPost, join)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, status, response)
