@@ -177,6 +177,13 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Verify embedded console matches web source
+        run: |
+          if [[ -n "$(git status --porcelain --untracked-files=all -- ../internal/webui/dist)" ]]; then
+            git status --short -- ../internal/webui/dist
+            echo 'Regenerate the embedded console with npm ci and npm run build from web.'
+            exit 1
+          fi
 
   govulncheck:
     runs-on: ubuntu-latest
