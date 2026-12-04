@@ -1595,6 +1595,11 @@
       "source": "docs/v5.9.0-offline-recovery.md",
       "english": "docs/en/v5.9.0-offline-recovery.md",
       "source_sha256": "82926c33d8b95605f861b4be8d3bf1e1b2246b1120c69145e19d752aa7f2786f"
+    },
+    {
+      "source": "docs/v5.10.0-production-verification.md",
+      "english": "docs/en/v5.10.0-production-verification.md",
+      "source_sha256": "f67dd04028026aaa041f30307eecba7178cdc0e8bfef7395b861a443d0b81564"
     }
   ]
 }

@@ -39,7 +39,7 @@ func (failure doctorFailure) Error() string {
 func (failure doctorFailure) ExitCode() int { return failure.code }
 
 func newDoctorCommand() *cobra.Command {
-	var configPath, format string
+	var configPath, format, gatewayURL, chatbiURL, expectedRelease string
 	var timeout time.Duration
 	command := &cobra.Command{
 		Use:   "doctor",
@@ -52,9 +52,14 @@ func newDoctorCommand() *cobra.Command {
 			if format != "json" && format != "text" {
 				return errors.New("doctor format must be json or text")
 			}
+			targets, err := doctorLiveTargets(gatewayURL, chatbiURL, expectedRelease)
+			if err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(command.Context(), timeout)
 			defer cancel()
 			report := inspectDeployment(ctx, configPath)
+			inspectLiveDeployment(ctx, &report, targets)
 			if err := writeDoctorReport(command.OutOrStdout(), report, format); err != nil {
 				return err
 			}
@@ -70,6 +75,9 @@ func newDoctorCommand() *cobra.Command {
 	}
 	command.Flags().StringVarP(&configPath, "config", "c", defaultConfigPath, "path to the YAML configuration file")
 	command.Flags().StringVar(&format, "format", "json", "report format: json or text")
+	command.Flags().StringVar(&gatewayURL, "gateway-url", "", "Gateway HTTP origin for health and readiness checks")
+	command.Flags().StringVar(&chatbiURL, "chatbi-url", "", "Q&A service HTTP origin for the health check")
+	command.Flags().StringVar(&expectedRelease, "expected-version", "", "expected formal service version when checking live endpoints")
 	command.Flags().DurationVar(&timeout, "timeout", 10*time.Second, "read-only preflight timeout")
 	return command
 }
