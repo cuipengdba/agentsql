@@ -246,6 +246,9 @@ func assembleWithExecutorProvider(
 			}))
 		}
 	}
+	if cfg.Store.SharedQueryBudget {
+		pipelineOptions = append(pipelineOptions, pipeline.WithSharedQueryBudget(metadataStore.SharedGatewayRateBudget()))
+	}
 	flow, err := pipeline.New(pipeline.Ports{
 		Authenticator:  auth.NewAuthenticator(metadataStore.Agents()),
 		Datasources:    metadataStore.Datasources(),

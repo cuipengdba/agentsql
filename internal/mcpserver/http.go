@@ -529,6 +529,7 @@ type probeResponse struct {
 	RedactionUnsatisfied []int               `json:"redaction_unsatisfied,omitempty"`
 	B2                   bootstrap.B2Status  `json:"b2"`
 	B5                   *bootstrap.B5Status `json:"b5,omitempty"`
+	GatewayQueryBudget   string              `json:"gateway_query_budget,omitempty"`
 }
 
 type demoProbeResponse struct {
@@ -586,25 +587,32 @@ func readinessHandler(runtime *bootstrap.Runtime) http.HandlerFunc {
 			}
 			b5 = &status
 		}
+		budget, budgetErr := runtime.Pipeline.SharedQueryBudgetStatus(ctx)
+		if budgetErr != nil {
+			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{
+				Status: "not ready", B2: b2, B5: b5, GatewayQueryBudget: "unavailable",
+			})
+			return
+		}
 		if err := runtime.Store.Ping(ctx); err != nil {
-			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5})
+			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5, GatewayQueryBudget: budget})
 			return
 		}
 		if !runtime.B2Ready() {
-			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5})
+			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5, GatewayQueryBudget: budget})
 			return
 		}
 		if b5 != nil && !b5.Ready {
-			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5})
+			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{Status: "not ready", B2: b2, B5: b5, GatewayQueryBudget: budget})
 			return
 		}
 		if ready, unsatisfied := runtime.RedactionReady(); !ready {
 			writeProbeResponse(writer, http.StatusServiceUnavailable, probeResponse{
-				Status: "not ready", RedactionUnsatisfied: unsatisfied, B2: b2, B5: b5,
+				Status: "not ready", RedactionUnsatisfied: unsatisfied, B2: b2, B5: b5, GatewayQueryBudget: budget,
 			})
 			return
 		}
-		writeProbeResponse(writer, http.StatusOK, probeResponse{Status: "ready", B2: b2, B5: b5})
+		writeProbeResponse(writer, http.StatusOK, probeResponse{Status: "ready", B2: b2, B5: b5, GatewayQueryBudget: budget})
 	}
 }
 

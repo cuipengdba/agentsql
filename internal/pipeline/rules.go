@@ -37,6 +37,7 @@ type requestLimiter struct {
 	delegate rules.RateLimiter
 	key      string
 	reserved bool
+	shared   *sharedReservation
 }
 
 func (limiter *requestLimiter) Allow(
@@ -49,6 +50,11 @@ func (limiter *requestLimiter) Allow(
 	}
 	if limiter.reserved {
 		return rules.RateLimitResult{}, fmt.Errorf("pipeline rate limiter reserved more than once")
+	}
+	if limiter.shared != nil {
+		result, err := limiter.shared.allow(key, qps, maxConcurrent)
+		limiter.reserved = err == nil && result.Allowed
+		return result, err
 	}
 	result, err := limiter.delegate.Allow(key, qps, maxConcurrent)
 	if err != nil {
@@ -70,6 +76,9 @@ func (limiter *requestLimiter) release() error {
 		return nil
 	}
 	limiter.reserved = false
+	if limiter.shared != nil {
+		return limiter.shared.release()
+	}
 	return limiter.delegate.Release(limiter.key)
 }
 

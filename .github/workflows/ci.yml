@@ -9,6 +9,10 @@ on:
     branches: [main, feature/v0.4]
   workflow_dispatch:
     inputs:
+      postgres_shared_query_budget:
+        description: 'Verify shared query admission on real PostgreSQL'
+        type: boolean
+        default: false
       mysql_column_join:
         description: 'Run the live MySQL 8.4.13 column authorization fixture'
         type: boolean
@@ -125,6 +129,12 @@ jobs:
       - name: Verify live MySQL 8.4.13 column authorization
         if: ${{ inputs.mysql_column_join == true }}
         run: bash scripts/test-mysql-column-join.sh
+      - name: Verify PostgreSQL shared query budgets across connections
+        if: ${{ inputs.postgres_shared_query_budget == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/store -run '^TestPostgresGatewayQueryBudgetAcrossInstances$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/shared-query-budget.log"
+          grep -q '^--- PASS: TestPostgresGatewayQueryBudgetAcrossInstances' "$RUNNER_TEMP/shared-query-budget.log"
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
