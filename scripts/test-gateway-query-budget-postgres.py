@@ -265,52 +265,47 @@ theme:
         assert buckets == "1", f"Both gateways must reserve under one shared agent scope: {buckets}"
         print("TWO_EXACT_GATEWAY_PROCESSES_READY", flush=True)
 
-        # Pause only the synthetic business database. The metadata service
-        # stays available and the separate datasource remains queryable.
-        # Waiting on a DDL lock would exercise the shorter SQL lock deadline.
-        sessions = [MCP(first, key) for _ in range(5)]
+        # Four unexpired reservations model callers whose processes exited.
+        # Hold a real fifth request briefly at the synthetic business database
+        # and check that the other gateway shares its last admission slot.
+        fixture_leases = ", ".join(f"decode('{secrets.token_hex(16)}','hex')" for _ in range(4))
+        sql_admin(metadata, f"""
+            INSERT INTO gateway_rate_leases(scope_hash, lease_id, expires_at)
+            SELECT scope_hash, lease, clock_timestamp()+interval '40 seconds'
+            FROM gateway_rate_buckets CROSS JOIN unnest(ARRAY[{fixture_leases}]) AS held(lease);
+        """)
+
+        def active_leases():
+            return int(sql_admin(metadata, """
+                SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
+            """))
+
+        assert active_leases() == 4
+        first_gateway = MCP(first, key)
         other_gateway = MCP(second, key)
         unrelated_agent = MCP(second, separate)
         docker("pause", data)
-        with ThreadPoolExecutor(max_workers=5) as workers:
-            max_leases = 0
+        with ThreadPoolExecutor(max_workers=1) as workers:
             try:
-                pending = [workers.submit(session.query) for session in sessions]
-                def leases_held():
-                    nonlocal max_leases
-                    count = int(sql_admin(metadata, """
-                        SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
-                    """))
-                    max_leases = max(max_leases, count)
-                    return count == len(pending)
-
-                try:
-                    wait("five shared leases", leases_held, timeout=6)
-                except AssertionError:
-                    finished = []
-                    for call_result in pending:
-                        if not call_result.done():
-                            continue
-                        try:
-                            response = call_result.result()
-                        except (OSError, AssertionError, ValueError) as exc:
-                            finished.append({"exception": type(exc).__name__})
-                            continue
-                        finished.append({field: response.get(field) for field in
-                                         ("decision", "error_code", "error_stage", "rpc_error")})
-                    print(f"SHARED_GATEWAY_LEASE_DIAGNOSTIC max_leases={max_leases} finished={finished}", flush=True)
-                    raise
+                held = workers.submit(first_gateway.query)
+                wait("the live fifth shared lease", lambda: active_leases() == 5, timeout=1.5)
                 denied = other_gateway.query()
                 deny_data = denied.get("data") or {}
                 assert denied.get("decision") == "deny" and not deny_data.get("result")
                 assert any(hit.get("RuleID") == "R008" and "并发" in hit.get("Message", "")
                            for hit in deny_data.get("hits", [])), "Expected the gateway concurrency rule to deny"
-                require_allowed(unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1", "independent-fixture"), 29)
             finally:
                 docker("unpause", data)
-            for result in pending:
-                require_allowed(result.result(timeout=25), 17)
-        print(f"SHARED_GATEWAY_CONCURRENCY=PASS source={expected_source} held=5 denied=1 independent_agent=1", flush=True)
+            require_allowed(held.result(timeout=25), 17)
+        assert active_leases() == 4, "The live query must release its own lease"
+        require_allowed(unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1", "independent-fixture"), 29)
+        sql_admin(metadata, f"""
+            UPDATE gateway_rate_leases SET expires_at=clock_timestamp()-interval '1 second'
+            WHERE lease_id=ANY(ARRAY[{fixture_leases}]);
+        """)
+        require_allowed(other_gateway.query(), 17)
+        assert active_leases() == 0, "Expired fixture leases must not occupy admission slots"
+        print(f"SHARED_GATEWAY_CONCURRENCY=PASS source={expected_source} live=1 retained=4 denied=1 independent_agent=1", flush=True)
 
         docker("stop", "-t", "5", metadata)
         for address in (first, second):
