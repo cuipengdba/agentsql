@@ -38,29 +38,30 @@ type Chat struct {
 }
 
 type Record struct {
-	ID          ID         `json:"id"`
-	Chat        ID         `json:"chat_id"`
-	Datasource  ID         `json:"datasource"`
-	Question    string     `json:"question"`
-	Created     time.Time  `json:"create_time"`
-	FinishedAt  *time.Time `json:"finish_time"`
-	SQL         string     `json:"sql"`
-	SQLAnswer   string     `json:"sql_answer"`
-	Chart       string     `json:"chart,omitempty"`
-	Analysis    string     `json:"analysis,omitempty"`
-	PredictText string     `json:"predict_content,omitempty"`
-	AnalysisOf  ID         `json:"analysis_record_id,omitempty"`
-	PredictOf   ID         `json:"predict_record_id,omitempty"`
-	Action      string     `json:"action,omitempty"`
-	DataDigest  string     `json:"data_digest,omitempty"`
-	Data        *QueryData `json:"data,omitempty"`
-	Finish      bool       `json:"finish"`
-	FirstChat   bool       `json:"first_chat,omitempty"`
-	Error       string     `json:"error"`
-	ErrorStage  string     `json:"error_stage,omitempty"`
-	ErrorCode   string     `json:"error_code,omitempty"`
-	TotalTokens int        `json:"total_tokens"`
-	Duration    float64    `json:"duration"`
+	ID          ID            `json:"id"`
+	Chat        ID            `json:"chat_id"`
+	Datasource  ID            `json:"datasource"`
+	Question    string        `json:"question"`
+	Created     time.Time     `json:"create_time"`
+	FinishedAt  *time.Time    `json:"finish_time"`
+	SQL         string        `json:"sql"`
+	SQLAnswer   string        `json:"sql_answer"`
+	Chart       string        `json:"chart,omitempty"`
+	Analysis    string        `json:"analysis,omitempty"`
+	PredictText string        `json:"predict_content,omitempty"`
+	AnalysisOf  ID            `json:"analysis_record_id,omitempty"`
+	PredictOf   ID            `json:"predict_record_id,omitempty"`
+	Action      string        `json:"action,omitempty"`
+	DataDigest  string        `json:"data_digest,omitempty"`
+	Data        *QueryData    `json:"data,omitempty"`
+	Finish      bool          `json:"finish"`
+	FirstChat   bool          `json:"first_chat,omitempty"`
+	Error       string        `json:"error"`
+	ErrorStage  string        `json:"error_stage,omitempty"`
+	ErrorCode   string        `json:"error_code,omitempty"`
+	TotalTokens int           `json:"total_tokens"`
+	Duration    float64       `json:"duration"`
+	Metric      *metricRecord `json:"metric,omitempty"`
 }
 
 type Service struct {
@@ -866,6 +867,10 @@ func (service *Service) Ask(ctx context.Context, p Principal, id ID, question st
 }
 
 func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, question string, selected *ID, check func(context.Context) error, onStart func(ID) error) (Record, error) {
+	return service.ask(ctx, p, id, question, selected, nil, check, onStart)
+}
+
+func (service *Service) ask(ctx context.Context, p Principal, id ID, question string, selected *ID, metric *metricSelection, check func(context.Context) error, onStart func(ID) error) (Record, error) {
 	ctx, cancelRequest := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancelRequest()
 	if check == nil {
@@ -880,6 +885,30 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 	chat, revision, err := service.chat(ctx, p, id)
 	if err != nil {
 		return Record{}, err
+	}
+	var definition MetricVersion
+	var metricRevision int64
+	if metric != nil {
+		if p.EmbeddedApp != "" || chat.Origin != 0 {
+			return Record{}, ErrUnauthenticated
+		}
+		definition, metricRevision, err = service.activeMetric(ctx, p, chat.Datasource, *metric)
+		if err != nil {
+			return Record{}, err
+		}
+	}
+	metricUnchanged := func(ctx context.Context) error {
+		if metric == nil {
+			return nil
+		}
+		_, current, err := service.activeMetric(ctx, p, chat.Datasource, *metric)
+		if err != nil {
+			return err
+		}
+		if current != metricRevision {
+			return ErrConflict
+		}
+		return nil
 	}
 	if chat.LeaseUntil.After(time.Now()) {
 		return Record{}, ErrBusy
@@ -988,131 +1017,139 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 		if err != nil {
 			return err
 		}
-		remarks, err := managedFileRemarkHints(binding, columns)
-		if databaseBinding(binding) {
-			remarks, err = databaseRemarkHints(binding, columns)
-		}
-		if err != nil {
-			return err
-		}
-		authorizedColumns := columns
-		authorizedRemarks := remarks
-		vocabularyQuery := question
-		if settings.Embedding.TableEnabled && service.Embedding != nil {
-			keywords := question
-			if settings.Embedding.KeywordEnabled {
-				// Skip keyword inference if no ranking is needed or a first
-				// question already identifies the tables. All SQL and
-				// authorization checks still run against the live scope.
-				if extractor, ok := service.Model.(TableKeywordExtractor); ok &&
-					needsTableKeywords(question, columns, remarks, settings.Embedding.TableCount, len(history) != 0) {
-					extracted, extractErr := extractor.ExtractTableKeywords(ctx, model, question, history)
-					if extractErr != nil {
-						return extractErr
-					}
-					if err := check(ctx); err != nil {
-						return err
-					}
-					if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
-						return err
-					}
-					if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
-						return err
-					}
-					if err := service.modelUnchanged(ctx, p.Workspace, model, modelLease); err != nil {
-						return err
-					}
-					if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
-						return err
-					}
-					if extracted != "" {
-						vocabularyQuery += "\n" + extracted
-						keywords, err = service.expandTableKeywords(ctx, p, chat.Datasource, extracted)
-						if err != nil {
+		var generated SQLGeneration
+		if metric != nil {
+			stage = "metric"
+			generated.SQL, err = definition.Definition.authorizedSQL(binding, columns)
+			if err != nil {
+				return err
+			}
+		} else {
+			remarks, err := managedFileRemarkHints(binding, columns)
+			if databaseBinding(binding) {
+				remarks, err = databaseRemarkHints(binding, columns)
+			}
+			if err != nil {
+				return err
+			}
+			authorizedColumns := columns
+			authorizedRemarks := remarks
+			vocabularyQuery := question
+			if settings.Embedding.TableEnabled && service.Embedding != nil {
+				keywords := question
+				if settings.Embedding.KeywordEnabled {
+					// Skip keyword inference if no ranking is needed or a first
+					// question already identifies the tables. All SQL and
+					// authorization checks still run against the live scope.
+					if extractor, ok := service.Model.(TableKeywordExtractor); ok &&
+						needsTableKeywords(question, columns, remarks, settings.Embedding.TableCount, len(history) != 0) {
+						extracted, extractErr := extractor.ExtractTableKeywords(ctx, model, question, history)
+						if extractErr != nil {
+							return extractErr
+						}
+						if err := check(ctx); err != nil {
 							return err
+						}
+						if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
+							return err
+						}
+						if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
+							return err
+						}
+						if err := service.modelUnchanged(ctx, p.Workspace, model, modelLease); err != nil {
+							return err
+						}
+						if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
+							return err
+						}
+						if extracted != "" {
+							vocabularyQuery += "\n" + extracted
+							keywords, err = service.expandTableKeywords(ctx, p, chat.Datasource, extracted)
+							if err != nil {
+								return err
+							}
 						}
 					}
 				}
+				// Local inference may take minutes on a large authorized schema. A
+				// revocation during a batch must discard its vectors before they are
+				// written to the user-scoped index, not merely before SQL execution.
+				validateTableIndexSnapshot := service.tableIndexValidator(p, binding, bindingRevision, bindingDigest,
+					permissionSnapshot, authorizedColumns, authorizedRemarks, model, modelLease, fingerprint, check)
+				columns, remarks, err = selectModelTablesForAsk(ctx, service.Store, p, chat.Datasource, service.Embedding, question, keywords, columns, remarks,
+					settings.Embedding.TableCount, settings.Embedding.TableAlpha, settings.Embedding.KeywordEnabled,
+					foregroundTableIndexBudget, validateTableIndexSnapshot)
+				if err != nil {
+					return err
+				}
+				// This also closes the path where inference falls back to the full
+				// schema before it reaches the indexed-vector callback.
+				if err := validateTableIndexSnapshot(ctx); err != nil {
+					return err
+				}
 			}
-			// Local inference may take minutes on a large authorized schema. A
-			// revocation during a batch must discard its vectors before they are
-			// written to the user-scoped index, not merely before SQL execution.
-			validateTableIndexSnapshot := service.tableIndexValidator(p, binding, bindingRevision, bindingDigest,
-				permissionSnapshot, authorizedColumns, authorizedRemarks, model, modelLease, fingerprint, check)
-			columns, remarks, err = selectModelTablesForAsk(ctx, service.Store, p, chat.Datasource, service.Embedding, question, keywords, columns, remarks,
-				settings.Embedding.TableCount, settings.Embedding.TableAlpha, settings.Embedding.KeywordEnabled,
-				foregroundTableIndexBudget, validateTableIndexSnapshot)
+			columns, remarks = includeVisibleHistoryTables(binding.Dialect, authorizedColumns, authorizedRemarks, columns, remarks, history)
+			columns, remarks = focusReferentialFollowup(binding.Dialect, question, authorizedColumns, columns, remarks, history)
+			history = visibleHistoryForModel(binding.Dialect, columns, history)
+			if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
+				return err
+			}
+			if err := check(ctx); err != nil {
+				return err
+			}
+			hints, err := service.Vocabulary(ctx, p, chat.Datasource, vocabularyQuery)
 			if err != nil {
 				return err
 			}
-			// This also closes the path where inference falls back to the full
-			// schema before it reaches the indexed-vector callback.
-			if err := validateTableIndexSnapshot(ctx); err != nil {
-				return err
-			}
-		}
-		columns, remarks = includeVisibleHistoryTables(binding.Dialect, authorizedColumns, authorizedRemarks, columns, remarks, history)
-		columns, remarks = focusReferentialFollowup(binding.Dialect, question, authorizedColumns, columns, remarks, history)
-		history = visibleHistoryForModel(binding.Dialect, columns, history)
-		if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
-			return err
-		}
-		if err := check(ctx); err != nil {
-			return err
-		}
-		hints, err := service.Vocabulary(ctx, p, chat.Datasource, vocabularyQuery)
-		if err != nil {
-			return err
-		}
-		hints, err = relationHintsForModel(binding, authorizedColumns, columns, hints)
-		if err != nil {
-			return err
-		}
-		var examples []ExampleHint
-		if _, ok := service.Model.(GroundedGenerator); ok {
-			examples, err = service.SafeExamples(ctx, p, chat.Datasource, binding.Dialect, columns, question)
+			hints, err = relationHintsForModel(binding, authorizedColumns, columns, hints)
 			if err != nil {
 				return err
 			}
-		}
-		stage = "model"
-		// Knowledge retrieval can run local inference after schema discovery.
-		// Recheck the binding and rules before sending the captured schema.
-		if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
-			return err
-		}
-		if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
-			return err
-		}
-		if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
-			return err
-		}
-		if err := service.modelUnchanged(ctx, p.Workspace, model, modelLease); err != nil {
-			return err
-		}
-		var generated SQLGeneration
-		if described, ok := service.Model.(DescribedGenerator); ok {
-			generated, err = described.GenerateWithDescriptions(ctx, model, binding.Dialect, question, columns, history, hints, examples, remarks)
-		} else if grounded, ok := service.Model.(GroundedGenerator); ok {
-			generated, err = grounded.GenerateWithGrounding(ctx, model, binding.Dialect, question, columns, history, hints, examples)
-		} else if semantic, ok := service.Model.(SemanticGenerator); ok {
-			generated, err = semantic.GenerateWithSemantics(ctx, model, binding.Dialect, question, columns, history, hints)
-		} else if contextual, ok := service.Model.(ContextualGenerator); ok {
-			generated, err = contextual.GenerateWithHistory(ctx, model, binding.Dialect, question, columns, history)
-		} else {
-			generated, err = service.Model.Generate(ctx, model, binding.Dialect, question, columns)
-		}
-		if err != nil {
-			return err
-		}
-		generated.SQL, err = preserveReferentialWhere(binding.Dialect, question, history, generated.SQL)
-		if err != nil {
-			return err
-		}
-		// A model can miss one character in a newly imported table name. Reject
-		// that SQL before it reaches the gateway; never guess or repair a target.
-		if err := validateGeneratedManagedFileSQL(binding, columns, generated.SQL); err != nil {
-			return err
+			var examples []ExampleHint
+			if _, ok := service.Model.(GroundedGenerator); ok {
+				examples, err = service.SafeExamples(ctx, p, chat.Datasource, binding.Dialect, columns, question)
+				if err != nil {
+					return err
+				}
+			}
+			stage = "model"
+			// Knowledge retrieval can run local inference after schema discovery.
+			// Recheck the binding and rules before sending the captured schema.
+			if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
+				return err
+			}
+			if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
+				return err
+			}
+			if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
+				return err
+			}
+			if err := service.modelUnchanged(ctx, p.Workspace, model, modelLease); err != nil {
+				return err
+			}
+			if described, ok := service.Model.(DescribedGenerator); ok {
+				generated, err = described.GenerateWithDescriptions(ctx, model, binding.Dialect, question, columns, history, hints, examples, remarks)
+			} else if grounded, ok := service.Model.(GroundedGenerator); ok {
+				generated, err = grounded.GenerateWithGrounding(ctx, model, binding.Dialect, question, columns, history, hints, examples)
+			} else if semantic, ok := service.Model.(SemanticGenerator); ok {
+				generated, err = semantic.GenerateWithSemantics(ctx, model, binding.Dialect, question, columns, history, hints)
+			} else if contextual, ok := service.Model.(ContextualGenerator); ok {
+				generated, err = contextual.GenerateWithHistory(ctx, model, binding.Dialect, question, columns, history)
+			} else {
+				generated, err = service.Model.Generate(ctx, model, binding.Dialect, question, columns)
+			}
+			if err != nil {
+				return err
+			}
+			generated.SQL, err = preserveReferentialWhere(binding.Dialect, question, history, generated.SQL)
+			if err != nil {
+				return err
+			}
+			// A model can miss one character in a newly imported table name. Reject
+			// that SQL before it reaches the gateway; never guess or repair a target.
+			if err := validateGeneratedManagedFileSQL(binding, columns, generated.SQL); err != nil {
+				return err
+			}
 		}
 		record.SQL, record.SQLAnswer, record.TotalTokens = generated.SQL, generated.SQL, generated.TotalTokens
 		if err := check(ctx); err != nil {
@@ -1128,6 +1165,9 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 			return err
 		}
 		if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
+			return err
+		}
+		if err := metricUnchanged(ctx); err != nil {
 			return err
 		}
 		stage = "controlled_query"
@@ -1153,11 +1193,17 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 		if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
 			return err
 		}
+		if err := metricUnchanged(ctx); err != nil {
+			return err
+		}
 		if err := service.Store.put(ctx, recordPolicyKey(p, recordID), fingerprint, 0); err != nil {
 			return err
 		}
 		record.Data = &data
 		record.Chart = chartConfigForQuestion(question, &data)
+		if metric != nil {
+			record.Metric = &metricRecord{metricSelection: *metric, Name: definition.Definition.Name}
+		}
 		return nil
 	}
 	runErr := run()
@@ -1211,6 +1257,9 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 		return Record{}, err
 	}
 	if err := service.modelContextUnchanged(ctx, p, bindingDigest, permissionSnapshot, fingerprint); err != nil {
+		return Record{}, err
+	}
+	if err := metricUnchanged(ctx); err != nil {
 		return Record{}, err
 	}
 	return record, nil

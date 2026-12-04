@@ -86,6 +86,7 @@ func (service *Service) recordMatchesCurrentPolicy(ctx context.Context, p Princi
 func redactStaleRecord(record *Record) {
 	record.SQL = ""
 	record.SQLAnswer = ""
+	record.Metric = nil
 	record.Chart = ""
 	record.Analysis = ""
 	record.PredictText = ""

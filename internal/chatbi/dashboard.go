@@ -84,7 +84,8 @@ type Dashboard struct {
 
 type DashboardView struct {
 	Dashboard
-	Results map[string]QueryData `json:"results"`
+	Results map[string]QueryData    `json:"results"`
+	Metrics map[string]metricRecord `json:"metrics,omitempty"`
 }
 
 func dashboardKey(p Principal, id string) objectKey {
@@ -266,6 +267,12 @@ func (service *Service) Dashboard(ctx context.Context, p Principal, id string, w
 		record, err := service.Record(ctx, p, card.RecordID, withData)
 		if err != nil {
 			return DashboardView{}, err
+		}
+		if record.Metric != nil {
+			if view.Metrics == nil {
+				view.Metrics = make(map[string]metricRecord)
+			}
+			view.Metrics[card.ID] = *record.Metric
 		}
 		if withData {
 			if record.Data == nil || record.Data.AuditID <= 0 {

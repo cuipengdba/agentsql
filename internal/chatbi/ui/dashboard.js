@@ -2,6 +2,7 @@ import { chartSeries, renderChart, pieAllowed } from './chart.js';
 
 export function setupDashboard({ api, t, node, get }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
+  let metricVersions = {};
   const $ = get;
   const key = () => crypto.randomUUID().replaceAll('-', '');
   const listSearch = node('input'); listSearch.type = 'search'; listSearch.maxLength = 120;
@@ -195,6 +196,8 @@ export function setupDashboard({ api, t, node, get }) {
         const data = results[card.id];
         if (!data) shell.append(node('p', t('dashboardPending'), 'dashboard-note'));
         else {
+          const metric = metricVersions[card.id];
+          if (metric) shell.append(node('p', `${t('metricVersion')} · ${metric.name} · v${metric.version}`, 'dashboard-note'));
           const series = chartSeries(data, card.chart_selection);
           if (card.kind === 'table') shell.append(renderTable(data));
           else if (series && (card.kind !== 'pie' || pieAllowed(series))) shell.append(renderChart(series, card.kind));
@@ -223,7 +226,7 @@ export function setupDashboard({ api, t, node, get }) {
   async function load(id) {
     closeSharing();
     status(t('reading'));
-    selected = null; results = {}; preview = false; $('dashboard-editor').hidden = true;
+    selected = null; results = {}; metricVersions = {}; preview = false; $('dashboard-editor').hidden = true;
     try {
       const view = await api('/agentsql/dashboards/' + encodeURIComponent(id));
       if (!active) return;
@@ -231,6 +234,7 @@ export function setupDashboard({ api, t, node, get }) {
       if (activeTab && !selected.tabs.some(tab => tab.id === activeTab)) activeTab = '';
       if (!activeTab && !selected.cards.some(card => !card.tab_id) && selected.tabs.length) activeTab = selected.tabs[0].id;
       results = view.results || {};
+      metricVersions = view.metrics || {};
       $('dashboard-name').value = selected.name;
       $('dashboard-editor').hidden = false;
       renderList(); renderTabs(); renderCards(); status('');

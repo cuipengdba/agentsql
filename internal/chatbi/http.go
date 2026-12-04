@@ -202,6 +202,12 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("PUT /api/v1/agentsql/examples", h.auth(h.nativeSaveExample))
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/examples/{id}", h.auth(h.nativeDeleteExample))
 	h.mux.HandleFunc("POST /api/v1/agentsql/examples/{id}/enabled", h.auth(h.nativeEnableExample))
+	h.mux.HandleFunc("GET /api/v1/agentsql/metrics", h.auth(h.nativeMetricList))
+	h.mux.HandleFunc("GET /api/v1/agentsql/metrics/{id}", h.auth(h.nativeMetricRead))
+	h.mux.HandleFunc("GET /api/v1/agentsql/metrics/available/{datasource}", h.boundedHistory(h.nativeAvailableMetrics))
+	h.mux.HandleFunc("PUT /api/v1/agentsql/metrics", h.bounded(h.auth(h.nativeMetricSave)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/activate", h.bounded(h.auth(h.nativeMetricActivate)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/ask", h.bounded(h.auth(h.nativeMetricAsk)))
 	h.mux.HandleFunc("GET /api/v1/system/data-training/template", h.auth(h.exampleTemplate))
 	h.mux.HandleFunc("GET /api/v1/system/data-training/export", h.auth(h.exampleExport))
 	h.mux.HandleFunc("POST /api/v1/system/data-training/uploadExcel", h.bounded(h.auth(h.exampleUpload)))
@@ -422,6 +428,8 @@ func failure(w http.ResponseWriter, err error) {
 		status, message = 401, "Not authenticated"
 	case errors.Is(err, ErrInvalidSemantic):
 		status, message = 422, "Invalid semantic metadata"
+	case errors.Is(err, ErrInvalidMetric):
+		status, message = 422, "Invalid managed metric"
 	case errors.Is(err, ErrInvalidDataPermission):
 		status, message = 422, "Invalid or unsupported data permission rule"
 	case errors.Is(err, ErrInvalidDashboard):
