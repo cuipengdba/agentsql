@@ -127,10 +127,16 @@ def stop_process(proc):
         proc.wait(timeout=8)
 
 
-def fixture_database(stack, name, password):
+def fixture_database(stack, name, password, *, survive_restart=False):
     env = {**os.environ, "POSTGRES_PASSWORD": password}
+    storage = ["--tmpfs", "/var/lib/postgresql:rw,size=256m"]
+    if survive_restart:
+        volume = name + "-data"
+        docker("volume", "create", volume)
+        stack.callback(docker, "volume", "rm", volume, check=False)
+        storage = ["--mount", f"type=volume,src={volume},dst=/var/lib/postgresql"]
     docker("run", "-d", "--name", name, "-p", "127.0.0.1::5432",
-           "--tmpfs", "/var/lib/postgresql:rw,size=256m", "-e", "POSTGRES_PASSWORD", POSTGRES, env=env)
+           *storage, "-e", "POSTGRES_PASSWORD", POSTGRES, env=env)
     stack.callback(docker, "rm", "-f", name, check=False)
     wait(name, lambda: docker("exec", name, "pg_isready", "-h127.0.0.1",
                              "-Upostgres", check=False).returncode == 0)
@@ -172,7 +178,7 @@ def run():
     with ExitStack() as stack:
         tmp_root = os.environ.get("RUNNER_TEMP") or os.environ["AGENTSQL_TEST_TMP"]
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="agentsql-budget-", dir=tmp_root)))
-        metadata_port = fixture_database(stack, metadata, meta_password)
+        metadata_port = fixture_database(stack, metadata, meta_password, survive_restart=True)
         data_port = fixture_database(stack, data, data_password)
         independent_port = fixture_database(stack, independent_data, data_password)
         for container, table, row in ((data, "orders", 17), (independent_data, "secondary", 29)):
