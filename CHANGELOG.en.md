@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.3.0]
+
+- [Enterprise identity and offboarding](docs/en/v5.3.0-design.md) adds an offboarding action for external users. It disables the local identity, revokes AgentSQL sessions and temporary grants, cancels unissued requests, and preserves the directory binding and audit history.
+- AgentSQL rechecks active identity before issuing a session or temporary query credential, serializing issuance with offboarding.
+
 ## [v5.2.0]
 
 - [Access change preview](docs/en/v5.2.0-design.md) shows the Agents, datasources, and objects before and after the proposed changes, with the current revision.

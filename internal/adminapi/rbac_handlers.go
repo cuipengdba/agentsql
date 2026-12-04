@@ -1,12 +1,14 @@
 package adminapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/rbac"
+	"github.com/cuipengdba/agentsql/internal/store"
 )
 
 type userView struct {
@@ -230,6 +232,36 @@ func (handler *Handler) usersUpdate(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	handler.ok(writer, view)
+}
+
+func (handler *Handler) usersOffboardExternal(writer http.ResponseWriter, request *http.Request) {
+	principal, ok := requestPrincipal(request)
+	if !ok {
+		handler.fail(writer, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	tenantID, ok := handler.targetTenant(writer, principal, request.URL.Query().Get("tenant_id"))
+	if !ok {
+		return
+	}
+	userID := request.PathValue("id")
+	if userID == principal.UserID {
+		handler.fail(writer, http.StatusConflict, "cannot offboard current user")
+		return
+	}
+	if err := handler.rbac.CanManageUser(request.Context(), principal, tenantID, userID); err != nil {
+		handler.fail(writer, http.StatusForbidden, "target user exceeds current permissions")
+		return
+	}
+	result, err := handler.deps.Runtime.Store.OffboardExternalUser(request.Context(), tenantID, userID, principal.UserID)
+	switch {
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrExternalOffboardingScope):
+		handler.notFound(writer)
+	case err != nil:
+		handler.internal(writer, err)
+	default:
+		handler.ok(writer, result)
+	}
 }
 
 func (handler *Handler) usersSetRoles(writer http.ResponseWriter, request *http.Request) {

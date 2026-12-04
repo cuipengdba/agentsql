@@ -69,6 +69,12 @@ func (repository *TaskReadGrantRequestRepository) Create(ctx context.Context, re
 		return model.TaskReadGrantRequest{}, fmt.Errorf("create task read grant request: %w", err)
 	}
 	defer tx.Rollback()
+	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, request.RequesterUserID, ""); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
+		}
+		return model.TaskReadGrantRequest{}, err
+	}
 	result, err := tx.ExecContext(ctx, repository.bind(`
 INSERT INTO task_read_grant_requests
   (id, tenant_id, requester_user_id, agent_id, datasource_id, sql_sha256,
@@ -241,6 +247,12 @@ func (repository *TaskReadGrantRequestRepository) Issue(ctx context.Context, id,
 	}
 	defer tx.Rollback()
 	now := time.Now().UTC()
+	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, requesterID, ""); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+		}
+		return model.TaskReadGrantRequest{}, err
+	}
 	result, err := tx.ExecContext(ctx, repository.bind(`
 UPDATE task_read_grant_requests SET status = 'issued', issued_at = ?, grant_id = ?
 WHERE id = ? AND tenant_id = ? AND requester_user_id = ? AND status = 'approved'
