@@ -129,18 +129,20 @@ def stop_process(proc):
 
 def fixture_database(stack, name, password, *, survive_restart=False):
     env = {**os.environ, "POSTGRES_PASSWORD": password}
+    host_port = reserve_port()
     storage = ["--tmpfs", "/var/lib/postgresql:rw,size=256m"]
     if survive_restart:
         volume = name + "-data"
         docker("volume", "create", volume)
         stack.callback(docker, "volume", "rm", volume, check=False)
         storage = ["--mount", f"type=volume,src={volume},dst=/var/lib/postgresql"]
-    docker("run", "-d", "--name", name, "-p", "127.0.0.1::5432",
+    docker("run", "-d", "--name", name, "-p", f"127.0.0.1:{host_port}:5432",
            *storage, "-e", "POSTGRES_PASSWORD", POSTGRES, env=env)
     stack.callback(docker, "rm", "-f", name, check=False)
     wait(name, lambda: docker("exec", name, "pg_isready", "-h127.0.0.1",
                              "-Upostgres", check=False).returncode == 0)
-    return int(docker("port", name, "5432/tcp").stdout.strip().rsplit(":", 1)[1])
+    assert docker("port", name, "5432/tcp").stdout.strip() == f"127.0.0.1:{host_port}"
+    return host_port
 
 
 def sql_admin(container, sql):
@@ -331,6 +333,12 @@ theme:
         print("SHARED_GATEWAY_METADATA_OUTAGE=PASS no_result=true both_unready=true", flush=True)
 
         docker("start", metadata)
+        assert docker("port", metadata, "5432/tcp").stdout.strip() == f"127.0.0.1:{metadata_port}"
+        wait("restarted PostgreSQL", lambda: docker("exec", metadata, "pg_isready",
+             "-h127.0.0.1", "-Upostgres", check=False).returncode == 0)
+        assert sql_admin(metadata, "SELECT count(*) FROM gateway_rate_buckets;") == "2", (
+            "Both agent scopes must survive the metadata restart"
+        )
         for address in (first, second):
             wait_ready(address)
             require_allowed(MCP(address, key).query(), 17)
