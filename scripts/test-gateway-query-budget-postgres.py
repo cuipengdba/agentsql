@@ -92,9 +92,9 @@ class MCP:
             return json.loads(text)
         return next(json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: "))
 
-    def query(self, sql=SQL):
+    def query(self, sql=SQL, datasource="fixture"):
         response = self.rpc("tools/call", {
-            "name": "query", "arguments": {"datasource_id": "fixture", "sql": sql},
+            "name": "query", "arguments": {"datasource_id": datasource, "sql": sql},
         })
         if "error" in response:
             return {"rpc_error": response["error"]["code"]}
@@ -167,21 +167,22 @@ def run():
     meta_password, data_password, reader_password, admin_password = passwords
     suffix = secrets.token_hex(5)
     metadata, data = "agentsql-budget-meta-" + suffix, "agentsql-budget-data-" + suffix
+    independent_data = "agentsql-budget-independent-" + suffix
 
     with ExitStack() as stack:
         tmp_root = os.environ.get("RUNNER_TEMP") or os.environ["AGENTSQL_TEST_TMP"]
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="agentsql-budget-", dir=tmp_root)))
         metadata_port = fixture_database(stack, metadata, meta_password)
         data_port = fixture_database(stack, data, data_password)
-        sql_admin(data, f"""
-            CREATE ROLE budget_reader LOGIN PASSWORD '{reader_password}';
-            CREATE TABLE public.orders(id int PRIMARY KEY);
-            CREATE TABLE public.secondary(id int PRIMARY KEY);
-            INSERT INTO public.orders VALUES (17);
-            INSERT INTO public.secondary VALUES (29);
-            GRANT USAGE ON SCHEMA public TO budget_reader;
-            GRANT SELECT ON public.orders, public.secondary TO budget_reader;
-        """)
+        independent_port = fixture_database(stack, independent_data, data_password)
+        for container, table, row in ((data, "orders", 17), (independent_data, "secondary", 29)):
+            sql_admin(container, f"""
+                CREATE ROLE budget_reader LOGIN PASSWORD '{reader_password}';
+                CREATE TABLE public.{table}(id int PRIMARY KEY);
+                INSERT INTO public.{table} VALUES ({row});
+                GRANT USAGE ON SCHEMA public TO budget_reader;
+                GRANT SELECT ON public.{table} TO budget_reader;
+            """)
         env = {
             **os.environ, "AGENTSQL_SECRET": secret, "AGENTSQL_ADMIN_USER": "budget-admin",
             "AGENTSQL_ADMIN_PASSWORD": admin_password,
@@ -236,58 +237,53 @@ theme:
         token = document(first, "/api/v1/auth/login", {
             "username": "budget-admin", "password": admin_password,
         })["token"]
-        document(first, "/api/v1/datasources", {
-            "id": "fixture", "name": "Synthetic budget datasource", "db_type": "postgres",
-            "host": "127.0.0.1", "port": data_port, "database": "postgres", "username": "budget_reader",
-            "password": reader_password, "conn_limit": 12, "row_limit": 50,
-            "stmt_timeout_ms": 25000, "tls_mode": "disable",
-        }, token)
+        for datasource_id, port in (("fixture", data_port), ("independent-fixture", independent_port)):
+            document(first, "/api/v1/datasources", {
+                "id": datasource_id, "name": datasource_id, "db_type": "postgres",
+                "host": "127.0.0.1", "port": port, "database": "postgres", "username": "budget_reader",
+                "password": reader_password, "conn_limit": 12, "row_limit": 50,
+                "stmt_timeout_ms": 25000, "tls_mode": "disable",
+            }, token)
 
-        def add_agent(agent_id, table):
+        def add_agent(agent_id, datasource_id, table):
             agent = document(first, "/api/v1/agents", {
                 "id": agent_id, "name": agent_id, "level": "readonly",
             }, token)
             document(first, "/api/v1/policies", {
-                "id": agent_id + "-policy", "agent_id": agent["id"], "datasource_id": "fixture",
+                "id": agent_id + "-policy", "agent_id": agent["id"], "datasource_id": datasource_id,
                 "object_type": "table", "object_name": "public." + table, "action": "allow",
             }, token)
             return agent["api_key"]
 
-        key = add_agent("shared-budget", "orders")
-        separate = add_agent("independent-budget", "secondary")
+        key = add_agent("shared-budget", "fixture", "orders")
+        separate = add_agent("independent-budget", "independent-fixture", "secondary")
         second = start_gateway(2)
         assert first != second
         for address in (first, second):
             require_allowed(MCP(address, key).query(), 17)
         print("TWO_EXACT_GATEWAY_PROCESSES_READY", flush=True)
 
-        # External maintenance holds the synthetic table while five real
-        # requests occupy the shared default concurrency budget.
+        # Pause only the synthetic business database. The metadata service
+        # stays available and the separate datasource remains queryable.
+        # Waiting on a DDL lock would exercise the shorter SQL lock deadline.
         sessions = [MCP(first, key) for _ in range(5)]
         other_gateway = MCP(second, key)
         unrelated_agent = MCP(second, separate)
-        locker = subprocess.Popen(
-            ["docker", "exec", "-i", data, "psql", "-X", "-Upostgres", "-v", "ON_ERROR_STOP=1",
-             "-c", "BEGIN; LOCK TABLE public.orders IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(16); COMMIT;"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        stack.callback(stop_process, locker)
-        wait("synthetic table lock", lambda: sql_admin(data, """
-            SELECT count(*) FROM pg_locks
-            WHERE relation='public.orders'::regclass AND mode='AccessExclusiveLock' AND granted;
-        """) == "1", timeout=8)
+        docker("pause", data)
         with ThreadPoolExecutor(max_workers=5) as workers:
-            pending = [workers.submit(session.query) for session in sessions]
-            wait("five shared leases", lambda: sql_admin(metadata, """
-                SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
-            """) == "5", timeout=8)
-            denied = other_gateway.query()
-            deny_data = denied.get("data") or {}
-            assert denied.get("decision") == "deny" and not deny_data.get("result")
-            assert any(hit.get("RuleID") == "R008" and "并发" in hit.get("Message", "")
-                       for hit in deny_data.get("hits", [])), "Expected the gateway concurrency rule to deny"
-            require_allowed(unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1"), 29)
-            assert locker.wait(timeout=20) == 0
+            try:
+                pending = [workers.submit(session.query) for session in sessions]
+                wait("five shared leases", lambda: sql_admin(metadata, """
+                    SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
+                """) == "5", timeout=6)
+                denied = other_gateway.query()
+                deny_data = denied.get("data") or {}
+                assert denied.get("decision") == "deny" and not deny_data.get("result")
+                assert any(hit.get("RuleID") == "R008" and "并发" in hit.get("Message", "")
+                           for hit in deny_data.get("hits", [])), "Expected the gateway concurrency rule to deny"
+                require_allowed(unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1", "independent-fixture"), 29)
+            finally:
+                docker("unpause", data)
             for result in pending:
                 require_allowed(result.result(timeout=25), 17)
         print(f"SHARED_GATEWAY_CONCURRENCY=PASS source={expected_source} held=5 denied=1 independent_agent=1", flush=True)
