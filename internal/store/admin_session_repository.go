@@ -55,16 +55,8 @@ func (repository *AdminSessionRepository) CreateRefreshSession(ctx context.Conte
 		}
 	}()
 	if session.RequireActiveUser {
-		// Take the same user-row write lock as offboarding before creating a
-		// family. A disabled user cannot acquire a family a later login revives.
-		locked, err := tx.ExecContext(ctx, repository.bind(`
-UPDATE users SET updated_at=updated_at WHERE tenant_id=? AND id=? AND username=? AND status='active'`),
-			session.TenantID, session.UserID, session.Username)
-		if err != nil {
+		if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, session.TenantID, session.UserID, session.Username); err != nil {
 			return fmt.Errorf("create admin refresh session: confirm active user: %w", err)
-		}
-		if err := checkRowsAffected(locked, "user", session.UserID); err != nil {
-			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, repository.bind(`DELETE FROM admin_access_revocations WHERE expires_at<=?`), session.CreatedAt); err != nil {

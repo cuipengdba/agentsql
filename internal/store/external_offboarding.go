@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,18 @@ import (
 )
 
 var ErrExternalOffboardingScope = errors.New("offboarding requires a different user with a provisioned external identity")
+
+// lockActiveUserIdentity serializes credential creation with offboarding on
+// both SQLite and PostgreSQL. It leaves the user's visible revision unchanged.
+func lockActiveUserIdentity(ctx context.Context, tx *sql.Tx, repository repositoryBase, tenantID, userID, username string) error {
+	result, err := tx.ExecContext(ctx, repository.bind(`
+UPDATE users SET updated_at=updated_at WHERE tenant_id=? AND id=? AND status='active' AND (?='' OR username=?)`),
+		tenantID, userID, username, username)
+	if err != nil {
+		return fmt.Errorf("lock active user identity: %w", err)
+	}
+	return checkRowsAffected(result, "user", userID)
+}
 
 type ExternalOffboardingResult struct {
 	UserID           string `json:"user_id"`
@@ -56,9 +69,9 @@ UPDATE users SET status='disabled', updated_at=? WHERE tenant_id=? AND id=? AND 
 		count *int64
 	}{
 		{`UPDATE admin_refresh_families SET revoked_at=? WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.SessionsRevoked},
-		{`UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND issuer_user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.GrantsRevoked},
 		{`UPDATE task_read_grant_requests SET status='rejected', reviewer_user_id=NULL, reviewed_at=?
 WHERE tenant_id=? AND requester_user_id=? AND status IN ('pending','approved')`, []any{now, tenantID, userID}, &result.RequestsCanceled},
+		{`UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND issuer_user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.GrantsRevoked},
 	}
 	for _, step := range steps {
 		rows, err := tx.ExecContext(scoped, repository.bind(step.query), step.args...)
