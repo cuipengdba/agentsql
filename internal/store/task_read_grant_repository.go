@@ -161,16 +161,31 @@ func (repository *TaskReadGrantRepository) ListByAgent(ctx context.Context, agen
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().UTC()
 	query := `
-SELECT id, tenant_id, issuer_user_id, agent_id, datasource_id, sql_sha256,
-       key_hash, expires_at, revoked_at, created_at, max_uses, used_count
-FROM task_read_grants WHERE tenant_id = ?`
-	args := []any{tenantID}
+SELECT g.id, g.tenant_id, g.issuer_user_id, g.agent_id, g.datasource_id, g.sql_sha256,
+       g.key_hash, g.expires_at, g.revoked_at, g.created_at, g.max_uses, g.used_count,
+       CASE
+         WHEN t.id IS NULL OR t.status <> 'active' THEN 'workspace_unavailable'
+         WHEN t.agent_access_mode = 'disabled' THEN 'workspace_paused'
+         WHEN COALESCE(t.agent_access_mode, '') NOT IN ('policy', 'read_only') THEN 'workspace_unavailable'
+         WHEN a.id IS NULL OR a.status <> 'active' OR a.expires_at <= ? THEN 'agent_unavailable'
+         WHEN u.id IS NULL OR u.status <> 'active' THEN 'issuer_unavailable'
+         WHEN d.id IS NULL THEN 'datasource_unavailable'
+         ELSE 'conditions_met'
+       END
+FROM task_read_grants AS g
+LEFT JOIN tenants AS t ON t.id = g.tenant_id
+LEFT JOIN agents AS a ON a.id = g.agent_id AND a.tenant_id = g.tenant_id
+LEFT JOIN users AS u ON u.id = g.issuer_user_id AND u.tenant_id = g.tenant_id
+LEFT JOIN datasources AS d ON d.id = g.datasource_id AND d.tenant_id = g.tenant_id
+WHERE g.tenant_id = ?`
+	args := []any{now, tenantID}
 	if agentID != "" {
-		query += ` AND agent_id = ?`
+		query += ` AND g.agent_id = ?`
 		args = append(args, agentID)
 	}
-	query += ` ORDER BY created_at DESC, id DESC`
+	query += ` ORDER BY g.created_at DESC, g.id DESC`
 	rows, err := repository.db.QueryContext(ctx, repository.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list task read grants: %w", err)
@@ -178,10 +193,20 @@ FROM task_read_grants WHERE tenant_id = ?`
 	defer rows.Close()
 	grants := make([]model.TaskReadGrant, 0)
 	for rows.Next() {
-		grant, scanErr := scanTaskReadGrant(rows)
+		var status string
+		grant, scanErr := scanTaskReadGrant(rows, &status)
 		if scanErr != nil {
 			return nil, fmt.Errorf("scan task read grants: %w", scanErr)
 		}
+		switch {
+		case grant.RevokedAt != nil:
+			status = "revoked"
+		case !grant.ExpiresAt.After(now):
+			status = "expired"
+		case grant.MaxUses != nil && grant.UsedCount >= *grant.MaxUses:
+			status = "exhausted"
+		}
+		grant.InventoryStatus = status
 		grants = append(grants, grant)
 	}
 	if err := rows.Err(); err != nil {
@@ -209,13 +234,14 @@ WHERE id = ? AND tenant_id = ?`), time.Now().UTC(), id, tenantID)
 	return repository.Get(ctx, id)
 }
 
-func scanTaskReadGrant(scanner rowScanner) (model.TaskReadGrant, error) {
+func scanTaskReadGrant(scanner rowScanner, extra ...any) (model.TaskReadGrant, error) {
 	var grant model.TaskReadGrant
 	var maxUses sql.NullInt64
 	var expiresAt, revokedAt, createdAt databaseTimestamp
-	if err := scanner.Scan(&grant.ID, &grant.TenantID, &grant.IssuerUserID,
+	fields := []any{&grant.ID, &grant.TenantID, &grant.IssuerUserID,
 		&grant.AgentID, &grant.DatasourceID, &grant.SQLSHA256, &grant.KeyHash,
-		&expiresAt, &revokedAt, &createdAt, &maxUses, &grant.UsedCount); err != nil {
+		&expiresAt, &revokedAt, &createdAt, &maxUses, &grant.UsedCount}
+	if err := scanner.Scan(append(fields, extra...)...); err != nil {
 		return model.TaskReadGrant{}, err
 	}
 	var err error

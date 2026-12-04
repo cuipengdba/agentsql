@@ -12,7 +12,7 @@ import {
   approveTaskReadGrantRequest, createTaskReadGrantRequest, getTaskReadGrantRequest, issueTaskReadGrantRequest,
   listTaskReadGrantRequests, listTaskReadGrants, rejectTaskReadGrantRequest, revokeTaskReadGrant,
 } from "@/api/taskReadGrants";
-import type { AdminView, AgentView, DatasourceView, TaskReadGrantRequestView, TaskReadGrantView } from "@/api/types";
+import type { AdminView, AgentView, DatasourceView, TaskReadGrantInventoryStatus, TaskReadGrantRequestView, TaskReadGrantView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 
 import { apiErrorMessage, copyText, formatDateTime } from "./config/utils";
@@ -34,13 +34,17 @@ function requestStatus(item: TaskReadGrantRequestView): { label: string; color: 
   return { label: "待审批", color: "orange" };
 }
 
-function grantStatus(grant: TaskReadGrantView): { label: string; color: string } {
-  if (grant.revoked_at) return { label: "已撤销", color: "default" };
-  const expiry = Date.parse(grant.expires_at);
-  if (!Number.isFinite(expiry) || expiry <= Date.now()) return { label: "已过期", color: "default" };
-  if (grant.max_uses != null && grant.used_count >= grant.max_uses) return { label: "次数已用尽", color: "default" };
-  return { label: "有效", color: "green" };
-}
+const grantStatuses: Record<TaskReadGrantInventoryStatus, { label: string; color: string }> = {
+  conditions_met: { label: "凭据条件满足", color: "blue" },
+  revoked: { label: "已撤销", color: "default" },
+  expired: { label: "已过期", color: "default" },
+  exhausted: { label: "次数已用尽", color: "default" },
+  workspace_paused: { label: "工作空间已暂停 Agent 访问", color: "orange" },
+  workspace_unavailable: { label: "工作空间不可用", color: "orange" },
+  agent_unavailable: { label: "Agent 不可用", color: "orange" },
+  issuer_unavailable: { label: "签发者不可用", color: "orange" },
+  datasource_unavailable: { label: "数据源不可用", color: "orange" },
+};
 
 export function TaskReadGrants() {
   const [params] = useSearchParams();
@@ -269,12 +273,20 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     { title: "Agent", dataIndex: "agent_id", width: 160, ellipsis: true },
     { title: "数据源", dataIndex: "datasource_id", width: 160, ellipsis: true },
     { title: "签发者", dataIndex: "issuer_user_id", width: 160, ellipsis: true },
-    { title: "状态", width: 100, render: (_: unknown, grant: TaskReadGrantView) => { const state = grantStatus(grant); return <Tag color={state.color}>{state.label}</Tag>; } },
+    {
+      title: "状态", width: 205,
+      filters: Object.entries(grantStatuses).map(([value, state]) => ({ text: state.label, value })),
+      onFilter: (value, grant) => grant.inventory_status === value,
+      render: (_: unknown, grant: TaskReadGrantView) => {
+        const state = grant.inventory_status && grantStatuses[grant.inventory_status];
+        return <Tag color={state?.color}>{state?.label ?? "未知"}</Tag>;
+      },
+    },
     { title: "到期", dataIndex: "expires_at", width: 180, render: (value: string) => formatDateTime(value) },
     { title: "已用 / 上限", width: 110, render: (_: unknown, grant: TaskReadGrantView) => grant.max_uses == null ? "旧版不限次" : `${grant.used_count} / ${grant.max_uses}` },
     { title: "操作", fixed: "right", width: 100, render: (_: unknown, grant: TaskReadGrantView) =>
       <Popconfirm title="立即撤销这项临时授权？" description="已发出的密钥会失效。" onConfirm={() => void revokeByID(grant.id)}>
-        <Button type="link" danger size="small" icon={<StopOutlined />} disabled={grantStatus(grant).label !== "有效"} loading={busyID === grant.id}>撤销</Button>
+        <Button type="link" danger size="small" icon={<StopOutlined />} disabled={Boolean(grant.revoked_at) || grant.inventory_status === "expired" || grant.inventory_status === "exhausted"} loading={busyID === grant.id}>撤销</Button>
       </Popconfirm> },
   ];
 
@@ -300,7 +312,8 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     <Typography.Title level={4}>授权申请</Typography.Title>
     <div className="cfg-table"><Table<TaskReadGrantRequestView> rowKey="id" columns={requestColumns} dataSource={requests} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_540 }} /></div>
     {canReview && <><Typography.Title level={4} style={{ marginTop: 28 }}>已签发授权</Typography.Title>
-      <div className="cfg-table"><Table<TaskReadGrantView> rowKey="id" columns={grantColumns} dataSource={grants} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_010 }} /></div></>}
+      <Typography.Paragraph type="secondary">此处显示最近一次刷新时的凭据状态。查询仍按当时的权限和策略校验。</Typography.Paragraph>
+      <div className="cfg-table"><Table<TaskReadGrantView> rowKey="id" columns={grantColumns} dataSource={grants} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_215 }} /></div></>}
 
     <Modal open={Boolean(reviewing)} title="核对任务授权申请" width={700} destroyOnClose maskClosable={false} onCancel={() => setReviewing(null)} footer={[
       <Button key="close" onClick={() => setReviewing(null)}>取消</Button>,

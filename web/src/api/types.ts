@@ -78,6 +78,17 @@ export interface AgentUpdateInput {
   expires_at?: string | null;
 }
 
+export type TaskReadGrantInventoryStatus =
+  | "conditions_met"
+  | "revoked"
+  | "expired"
+  | "exhausted"
+  | "workspace_paused"
+  | "workspace_unavailable"
+  | "agent_unavailable"
+  | "issuer_unavailable"
+  | "datasource_unavailable";
+
 export interface TaskReadGrantView {
   id: string;
   tenant_id: string;
@@ -90,6 +101,7 @@ export interface TaskReadGrantView {
   revoked_at?: string | null;
   created_at: string;
   api_key?: string;
+  inventory_status?: TaskReadGrantInventoryStatus;
 }
 
 export interface TaskReadGrantRequestInput {
