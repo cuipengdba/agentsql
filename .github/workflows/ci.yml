@@ -13,6 +13,14 @@ on:
         description: 'Run real split PostgreSQL storage acceptance for workspace audit evidence'
         type: boolean
         default: false
+      postgres_grant_approval:
+        description: 'Run live split PostgreSQL approval and audit acceptance'
+        type: boolean
+        default: false
+      managed_metrics_postgres:
+        description: 'Verify governed metrics against an isolated PostgreSQL and gateway'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -102,6 +110,13 @@ jobs:
         with:
           go-version: '1.26.11'
           cache: true
+      - name: Verify governed metrics against real PostgreSQL
+        if: ${{ inputs.managed_metrics_postgres == true }}
+        run: |
+          export AGENTSQL_METRIC_FIXTURE_DIR="$(mktemp -d "$RUNNER_TEMP/agentsql-metrics.XXXXXX")"
+          export AGENTSQL_METRIC_TEST_SOURCE="$(git rev-parse HEAD)"
+          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.4.0-dev' -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
+          python3 scripts/test-managed-metrics-postgres.py
       - name: Check gofmt
         run: |
           unformatted=$(gofmt -l .)
@@ -128,6 +143,12 @@ jobs:
           set -o pipefail
           go test -v ./internal/store -run '^TestAuditEvidencePostgresSplitWorkspaceReconciliation$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/audit-evidence.log"
           grep -q '^--- PASS: TestAuditEvidencePostgresSplitWorkspaceReconciliation' "$RUNNER_TEMP/audit-evidence.log"
+      - name: Verify split PostgreSQL two-reviewer grant approval
+        if: ${{ inputs.postgres_grant_approval == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/store -run '^TestTaskReadGrantRequestPostgresSplitAuditE2E$' -count=1 -timeout 10m | tee "$RUNNER_TEMP/grant-approval.log"
+          grep -q '^--- PASS: TestTaskReadGrantRequestPostgresSplitAuditE2E' "$RUNNER_TEMP/grant-approval.log"
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
