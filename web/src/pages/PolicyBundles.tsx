@@ -171,6 +171,7 @@ export function PolicyBundles() {
             <Text>目标摘要：<Text copyable>{plan.desired_digest}</Text></Text>
             <Table size="small" rowKey="id" pagination={false} dataSource={plan.changes} columns={[
               { title: "策略 ID", dataIndex: "id" }, { title: "操作", dataIndex: "operation" },
+              { title: tr("当前修订号", "Current revision"), dataIndex: "from_revision", render: (revision?: number) => revision ?? "—" },
               { title: "放宽权限", dataIndex: "broadens_grant", render: (value: boolean) => value ? <Tag color="orange">需重点复核</Tag> : "否" },
             ]} />
             <Alert type="warning" showIcon message="影响范围仅来自当前策略快照" description="对象、列和权限结果还受数据库对象绑定、实时规则、脱敏与审计影响；策略变更后，旧计划的源摘要会失效。" />
@@ -199,6 +200,7 @@ export function PolicyBundles() {
             </Descriptions>
             {proposalPlan ? <Table size="small" rowKey="id" pagination={false} dataSource={proposalPlan.changes} columns={[
               { title: "策略 ID", dataIndex: "id" }, { title: "操作", dataIndex: "operation" },
+              { title: tr("当前修订号", "Current revision"), dataIndex: "from_revision", render: (revision?: number) => revision ?? "—" },
               { title: "目标", render: (_, change) => {
                 const row = proposal.desired.policies.find((item) => item.id === change.id);
                 return row ? `${String(row.action)} ${String(row.object_type)} ${String(row.object_name)}` : "删除";

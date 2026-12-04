@@ -57,6 +57,12 @@ func TestDiffRejectsTenantAndDuplicateAndFlagsGrantBroadening(t *testing.T) {
 	if err != nil || len(changes) != 1 || changes[0].Operation != "delete" || !changes[0].BroadensGrant {
 		t.Fatalf("deleting a deny was not flagged: %#v %v", changes, err)
 	}
+	desired.Policies = []Entry{current.Policies[0]}
+	desired.Policies[0].ObjectName = "public.other"
+	changes, err = Diff(current, desired)
+	if err != nil || len(changes) != 1 || changes[0].Operation != "update" || !changes[0].BroadensGrant {
+		t.Fatalf("moving a deny was not flagged: %#v %v", changes, err)
+	}
 	desired.Policies = []Entry{current.Policies[0], current.Policies[0]}
 	if _, err := Canonical(desired); err == nil {
 		t.Fatal("duplicate policy accepted")
