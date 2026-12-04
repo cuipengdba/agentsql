@@ -15,13 +15,19 @@ import (
 )
 
 var (
-	ErrPolicyBundleStale          = errors.New("policy bundle source changed")
-	ErrPolicyBundleInvalid        = errors.New("invalid policy bundle")
-	ErrPolicyBundleReviewRequired = errors.New("a different reviewer is required")
-	ErrPolicyBundleState          = errors.New("policy bundle proposal state changed")
+	ErrPolicyBundleConfirmationRequired = errors.New("confirm potential access expansion against the current policy plan")
+	ErrPolicyBundleStale                = errors.New("policy bundle source changed")
+	ErrPolicyBundleInvalid              = errors.New("invalid policy bundle")
+	ErrPolicyBundleReviewRequired       = errors.New("a different reviewer is required")
+	ErrPolicyBundleState                = errors.New("policy bundle proposal state changed")
 )
 
 const maxPolicyBundleChanges = 32
+
+type PolicyBundleConfirmation struct {
+	BaseDigest    string `json:"base_digest"`
+	DesiredDigest string `json:"desired_digest"`
+}
 
 type PolicyBundleProposal struct {
 	ID             string              `json:"id"`
@@ -148,7 +154,7 @@ func (repository *PolicyBundleRepository) Create(ctx context.Context, desired po
 	if err != nil {
 		return PolicyBundleProposal{}, fmt.Errorf("create policy bundle proposal: %w", err)
 	}
-	if err := repository.appendAudit(ctx, tx, id, "policy_bundle.propose", authorUserID, baseDigest, desiredDigest, len(changes)); err != nil {
+	if err := repository.appendAudit(ctx, tx, id, "policy_bundle.propose", authorUserID, baseDigest, desiredDigest, len(changes), false); err != nil {
 		return PolicyBundleProposal{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -199,7 +205,7 @@ func (repository *PolicyBundleRepository) get(ctx context.Context, queryer sqlEx
 	return proposal, nil
 }
 
-func (repository *PolicyBundleRepository) Review(ctx context.Context, id, reviewerUserID string, approve bool) (PolicyBundleProposal, error) {
+func (repository *PolicyBundleRepository) Review(ctx context.Context, id, reviewerUserID string, approve bool, confirmation *PolicyBundleConfirmation) (PolicyBundleProposal, error) {
 	tenantID, err := repository.requireTenant(ctx, "review policy bundle proposal")
 	if err != nil {
 		return PolicyBundleProposal{}, err
@@ -207,7 +213,7 @@ func (repository *PolicyBundleRepository) Review(ctx context.Context, id, review
 	if reviewerUserID == "" {
 		return PolicyBundleProposal{}, ErrPolicyBundleReviewRequired
 	}
-	tx, err := repository.db.BeginTx(ctx, nil)
+	tx, err := repository.policies.beginMutation(ctx)
 	if err != nil {
 		return PolicyBundleProposal{}, err
 	}
@@ -223,7 +229,34 @@ func (repository *PolicyBundleRepository) Review(ctx context.Context, id, review
 		return PolicyBundleProposal{}, ErrPolicyBundleState
 	}
 	status, action := "rejected", "policy_bundle.reject"
+	var changeCount int
+	var expansionConfirmed bool
 	if approve {
+		current, currentDigest, err := repository.snapshot(ctx, tx)
+		if err != nil {
+			return PolicyBundleProposal{}, err
+		}
+		if currentDigest != proposal.BaseDigest {
+			return PolicyBundleProposal{}, ErrPolicyBundleStale
+		}
+		verifiedDigest, err := policybundle.Digest(proposal.Desired)
+		if err != nil || verifiedDigest != proposal.DesiredDigest {
+			return PolicyBundleProposal{}, ErrPolicyBundleInvalid
+		}
+		changes, err := policybundle.Diff(current, proposal.Desired)
+		if err != nil || len(changes) > maxPolicyBundleChanges {
+			return PolicyBundleProposal{}, ErrPolicyBundleInvalid
+		}
+		changeCount = len(changes)
+		for _, change := range changes {
+			if change.BroadensGrant {
+				if confirmation == nil || confirmation.BaseDigest != currentDigest || confirmation.DesiredDigest != verifiedDigest {
+					return PolicyBundleProposal{}, ErrPolicyBundleConfirmationRequired
+				}
+				expansionConfirmed = true
+				break
+			}
+		}
 		status, action = "approved", "policy_bundle.approve"
 	}
 	result, err := tx.ExecContext(ctx, repository.bind(`UPDATE policy_bundle_proposals SET status=?,reviewer_user_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=? AND status='pending'`), status, reviewerUserID, id, tenantID)
@@ -233,7 +266,7 @@ func (repository *PolicyBundleRepository) Review(ctx context.Context, id, review
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		return PolicyBundleProposal{}, ErrPolicyBundleState
 	}
-	if err := repository.appendAudit(ctx, tx, id, action, reviewerUserID, proposal.BaseDigest, proposal.DesiredDigest, 0); err != nil {
+	if err := repository.appendAudit(ctx, tx, id, action, reviewerUserID, proposal.BaseDigest, proposal.DesiredDigest, changeCount, expansionConfirmed); err != nil {
 		return PolicyBundleProposal{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -295,7 +328,7 @@ func (repository *PolicyBundleRepository) Apply(ctx context.Context, id, operato
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		return PolicyBundleStatus{}, ErrPolicyBundleState
 	}
-	if err := repository.appendAudit(ctx, tx, id, "policy_bundle.apply", operatorUserID, currentDigest, approvedDigest, len(changes)); err != nil {
+	if err := repository.appendAudit(ctx, tx, id, "policy_bundle.apply", operatorUserID, currentDigest, approvedDigest, len(changes), false); err != nil {
 		return PolicyBundleStatus{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -409,13 +442,14 @@ func (repository *PolicyBundleRepository) applyChanges(ctx context.Context, tx *
 	return nil
 }
 
-func (repository *PolicyBundleRepository) appendAudit(ctx context.Context, tx *sql.Tx, id, action, actorID, before, after string, count int) error {
+func (repository *PolicyBundleRepository) appendAudit(ctx context.Context, tx *sql.Tx, id, action, actorID, before, after string, count int, expansionConfirmed bool) error {
 	details, err := json.Marshal(struct {
-		ProposalID string `json:"proposal_id"`
-		Before     string `json:"before_digest"`
-		After      string `json:"after_digest"`
-		Changes    int    `json:"change_count"`
-	}{id, before, after, count})
+		ProposalID         string `json:"proposal_id"`
+		Before             string `json:"before_digest"`
+		After              string `json:"after_digest"`
+		Changes            int    `json:"change_count"`
+		ExpansionConfirmed bool   `json:"expansion_confirmed,omitempty"`
+	}{id, before, after, count, expansionConfirmed})
 	if err != nil {
 		return err
 	}

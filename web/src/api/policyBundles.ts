@@ -23,7 +23,20 @@ export interface PolicyBundlePlan {
   base_digest: string;
   desired_digest: string;
   changes: PolicyBundleChange[];
-  affected: Array<{ policy_id: string; agent_id: string; datasource_id: string; before_object?: string; after_object?: string; before_columns: string[]; after_columns: string[]; uncertain: boolean }>;
+  affected: Array<{
+    policy_id: string;
+    agent_id: string;
+    datasource_id: string;
+    before_agent_id?: string;
+    after_agent_id?: string;
+    before_datasource_id?: string;
+    after_datasource_id?: string;
+    before_object?: string;
+    after_object?: string;
+    before_columns: string[];
+    after_columns: string[];
+    uncertain: boolean;
+  }>;
   replay: Array<{ agent_id: string; datasource_id: string; object_name: string; before: string; after: string; reason: string }>;
   live_check: boolean;
   notice: string;
@@ -70,8 +83,12 @@ export function getPolicyBundleProposal(id: string): Promise<PolicyBundleProposa
   return request<PolicyBundleProposal>({ method: "GET", url: `/policy-bundles/proposals/${encodeURIComponent(id)}` });
 }
 
-export function reviewPolicyBundleProposal(id: string, approve: boolean): Promise<PolicyBundleProposal> {
-  return request<PolicyBundleProposal>({ method: "POST", url: `/policy-bundles/proposals/${encodeURIComponent(id)}/${approve ? "approve" : "reject"}` });
+export function reviewPolicyBundleProposal(id: string, approve: boolean, confirmation?: Pick<PolicyBundlePlan, "base_digest" | "desired_digest">): Promise<PolicyBundleProposal> {
+  return request<PolicyBundleProposal>({
+    method: "POST",
+    url: `/policy-bundles/proposals/${encodeURIComponent(id)}/${approve ? "approve" : "reject"}`,
+    data: confirmation ? { confirmation } : undefined,
+  });
 }
 
 export function applyPolicyBundleProposal(id: string): Promise<PolicyBundleStatus> {

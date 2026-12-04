@@ -89,13 +89,39 @@ export function PolicyBundles() {
     });
   };
 
-  const review = async (approve: boolean) => {
+  const review = async (approve: boolean, confirmation?: Pick<PolicyBundlePlan, "base_digest" | "desired_digest">) => {
     if (!proposal) return;
     await run(async () => {
-      setProposal(await reviewPolicyBundleProposal(proposal.id, approve));
+      setProposal(await reviewPolicyBundleProposal(proposal.id, approve, confirmation));
       void message.success(approve ? "提案已批准" : "提案已驳回");
     });
   };
+
+  const approveReviewedPlan = () => {
+    if (!proposalPlan || proposalStale) return;
+    if (!proposalPlan.changes.some((change) => change.broadens_grant)) {
+      void review(true);
+      return;
+    }
+    const { base_digest, desired_digest } = proposalPlan;
+    Modal.confirm({
+      title: tr("确认可能扩大权限", "Confirm potential access expansion"),
+      content: tr("我已核对变更前后的 Agent、数据源和对象，并同意此计划中的权限变更。", "I reviewed the Agents, datasources, and objects before and after the change and approve the access changes in this plan."),
+      onOk: () => review(true, { base_digest, desired_digest }),
+    });
+  };
+
+  const affectedScopes = (scopes: PolicyBundlePlan["affected"]) => (
+    <Table size="small" rowKey="policy_id" pagination={false} scroll={{ x: 780 }} dataSource={scopes} columns={[
+      { title: "策略 ID", dataIndex: "policy_id" },
+      { title: "Agent", render: (_, row) => `${row.before_agent_id || "—"} → ${row.after_agent_id || "—"}` },
+      { title: "数据源", render: (_, row) => `${row.before_datasource_id || "—"} → ${row.after_datasource_id || "—"}` },
+      { title: "变更前对象", dataIndex: "before_object", render: (value?: string) => value || "—" },
+      { title: "变更后对象", dataIndex: "after_object", render: (value?: string) => value || "—" },
+      { title: "列范围", render: (_, row) => `${row.before_columns.join(", ") || tr("未声明", "Not specified")} → ${row.after_columns.join(", ") || tr("未声明", "Not specified")}` },
+      { title: "结论", render: () => <Tag color="orange">需实时复验</Tag> },
+    ]} />
+  );
 
   const apply = () => {
     if (!proposal) return;
@@ -148,14 +174,7 @@ export function PolicyBundles() {
               { title: "放宽权限", dataIndex: "broadens_grant", render: (value: boolean) => value ? <Tag color="orange">需重点复核</Tag> : "否" },
             ]} />
             <Alert type="warning" showIcon message="影响范围仅来自当前策略快照" description="对象、列和权限结果还受数据库对象绑定、实时规则、脱敏与审计影响；策略变更后，旧计划的源摘要会失效。" />
-            <Table size="small" rowKey="policy_id" pagination={false} scroll={{ x: 780 }} dataSource={plan.affected} columns={[
-              { title: "策略 ID", dataIndex: "policy_id" }, { title: "Agent", dataIndex: "agent_id" },
-              { title: "数据源", dataIndex: "datasource_id" },
-              { title: "变更前对象", dataIndex: "before_object", render: (value?: string) => value || "—" },
-              { title: "变更后对象", dataIndex: "after_object", render: (value?: string) => value || "—" },
-              { title: "列范围", render: (_, item) => `${item.before_columns.join(", ") || tr("未声明", "Not specified")} → ${item.after_columns.join(", ") || tr("未声明", "Not specified")}` },
-              { title: "结论", render: () => <Tag color="orange">需实时复验</Tag> },
-            ]} />
+            {affectedScopes(plan.affected)}
             {plan.replay?.length ? <Table size="small" rowKey={(row) => `${row.agent_id}/${row.datasource_id}/${row.object_name}`} pagination={false} dataSource={plan.replay} columns={[
               { title: "Agent", dataIndex: "agent_id" }, { title: "数据源", dataIndex: "datasource_id" },
               { title: "精确表名", dataIndex: "object_name" }, { title: "变更前", dataIndex: "before" }, { title: "变更后", dataIndex: "after" },
@@ -186,8 +205,9 @@ export function PolicyBundles() {
               } },
               { title: "放宽权限", dataIndex: "broadens_grant", render: (value: boolean) => value ? <Tag color="orange">需重点复核</Tag> : "否" },
             ]} /> : null}
+            {proposalPlan ? affectedScopes(proposalPlan.affected) : null}
             <Space>
-              <Button disabled={proposal.status !== "pending" || !proposalPlan || proposalStale} loading={busy} onClick={() => void review(true)}>批准</Button>
+              <Button disabled={proposal.status !== "pending" || !proposalPlan || proposalStale} loading={busy} onClick={approveReviewedPlan}>批准</Button>
               <Button danger disabled={proposal.status !== "pending"} loading={busy} onClick={() => void review(false)}>驳回</Button>
               <Button type="primary" disabled={proposal.status !== "approved" || !proposalPlan || proposalStale} loading={busy} onClick={apply}>应用</Button>
             </Space>

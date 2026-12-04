@@ -31,9 +31,9 @@ func TestPolicyBundleReviewApplyDriftAndTenantIsolation(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = repository.Create(otherTenant, desired, digest, "maker")
 	require.ErrorIs(t, err, ErrPolicyBundleInvalid)
-	_, err = repository.Review(ctx, proposal.ID, "maker", true)
+	_, err = repository.Review(ctx, proposal.ID, "maker", true, nil)
 	require.ErrorIs(t, err, ErrPolicyBundleReviewRequired)
-	proposal, err = repository.Review(ctx, proposal.ID, "reviewer", true)
+	proposal, err = repository.Review(ctx, proposal.ID, "reviewer", true, &PolicyBundleConfirmation{BaseDigest: proposal.BaseDigest, DesiredDigest: proposal.DesiredDigest})
 	require.NoError(t, err)
 	require.Equal(t, "approved", proposal.Status)
 	_, err = repository.Apply(ctx, proposal.ID, "maker")
@@ -53,6 +53,11 @@ func TestPolicyBundleReviewApplyDriftAndTenantIsolation(t *testing.T) {
 	var count int
 	require.NoError(t, opened.metaDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM management_audit_outbox WHERE action LIKE 'policy_bundle.%'`).Scan(&count))
 	require.Equal(t, 3, count)
+	var approvalDetails string
+	require.NoError(t, opened.metaDB.QueryRowContext(ctx, `SELECT details_json FROM management_audit_outbox WHERE action='policy_bundle.approve'`).Scan(&approvalDetails))
+	require.Contains(t, approvalDetails, `"expansion_confirmed":true`)
+	require.Contains(t, approvalDetails, proposal.BaseDigest)
+	require.Contains(t, approvalDetails, proposal.DesiredDigest)
 }
 
 func TestPolicyBundleApplyRollsBackWhenAuditOutboxFails(t *testing.T) {
@@ -69,7 +74,7 @@ func TestPolicyBundleApplyRollsBackWhenAuditOutboxFails(t *testing.T) {
 	}}
 	proposal, err := repository.Create(ctx, desired, digest, "maker")
 	require.NoError(t, err)
-	_, err = repository.Review(ctx, proposal.ID, "reviewer", true)
+	_, err = repository.Review(ctx, proposal.ID, "reviewer", true, &PolicyBundleConfirmation{BaseDigest: proposal.BaseDigest, DesiredDigest: proposal.DesiredDigest})
 	require.NoError(t, err)
 	_, err = opened.metaDB.ExecContext(ctx, `CREATE TRIGGER fail_bundle_audit BEFORE INSERT ON management_audit_outbox WHEN NEW.action='policy_bundle.apply' BEGIN SELECT RAISE(FAIL,'injected audit outage'); END`)
 	require.NoError(t, err)
@@ -100,10 +105,17 @@ func TestPolicyBundleApplyRejectsStaleSource(t *testing.T) {
 	desired.Policies = []policybundle.Entry{{ID: "planned", AgentID: agent.ID, DatasourceID: datasource.ID, ObjectType: "table", ObjectName: "public.orders", Action: "allow"}}
 	proposal, err := repository.Create(ctx, desired, digest, "maker")
 	require.NoError(t, err)
-	_, err = repository.Review(ctx, proposal.ID, "reviewer", true)
+	_, err = repository.Review(ctx, proposal.ID, "reviewer", true, &PolicyBundleConfirmation{BaseDigest: proposal.BaseDigest, DesiredDigest: proposal.DesiredDigest})
+	require.NoError(t, err)
+	pending, err := repository.Create(ctx, desired, digest, "maker")
 	require.NoError(t, err)
 	_, err = opened.Policies().Create(ctx, model.Policy{ID: "direct", AgentID: agent.ID, DatasourceID: datasource.ID, ObjectType: "table", ObjectName: "public.other", Action: "allow"})
 	require.NoError(t, err)
+	_, err = repository.Review(ctx, pending.ID, "reviewer", true, &PolicyBundleConfirmation{BaseDigest: pending.BaseDigest, DesiredDigest: pending.DesiredDigest})
+	require.ErrorIs(t, err, ErrPolicyBundleStale)
+	pending, err = repository.Get(ctx, pending.ID)
+	require.NoError(t, err)
+	require.Equal(t, "pending", pending.Status)
 	_, err = repository.Apply(ctx, proposal.ID, "reviewer")
 	require.ErrorIs(t, err, ErrPolicyBundleStale)
 	_, err = opened.Policies().Get(ctx, "planned")
@@ -135,7 +147,7 @@ func TestPolicyBundleAppliesCreateUpdateDeleteTogether(t *testing.T) {
 		ObjectType: "table", ObjectName: "public.created", Action: "allow"}}
 	proposal, err := repository.Create(ctx, desired, digest, "maker")
 	require.NoError(t, err)
-	_, err = repository.Review(ctx, proposal.ID, "reviewer", true)
+	_, err = repository.Review(ctx, proposal.ID, "reviewer", true, &PolicyBundleConfirmation{BaseDigest: proposal.BaseDigest, DesiredDigest: proposal.DesiredDigest})
 	require.NoError(t, err)
 	_, err = repository.Apply(ctx, proposal.ID, "reviewer")
 	require.NoError(t, err)
