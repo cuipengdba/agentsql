@@ -7,7 +7,12 @@ on:
     branches: [main, feature/v0.4]
   pull_request:
     branches: [main, feature/v0.4]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      managed_metrics_postgres:
+        description: 'Verify governed metrics against an isolated PostgreSQL and gateway'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -117,6 +122,13 @@ jobs:
         env:
           GOMAXPROCS: '2'
         run: go test -short -p 1 -timeout 20m ./... -count=1
+      - name: Verify governed metrics against real PostgreSQL
+        if: ${{ inputs.managed_metrics_postgres == true }}
+        run: |
+          export AGENTSQL_METRIC_FIXTURE_DIR="$(mktemp -d "$RUNNER_TEMP/agentsql-metrics.XXXXXX")"
+          export AGENTSQL_METRIC_TEST_SOURCE="$(git rev-parse HEAD)"
+          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.4.0-dev' -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
+          python3 scripts/test-managed-metrics-postgres.py
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
