@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.4.0]
+
+- [Metric definitions](docs/en/v5.4.0-design.md) support drafts, publication, and restoration for PostgreSQL single-table aggregates. Queries record the executed version and gateway audit ID.
+- Queries and dashboards recheck live access and the metric version, rejecting stale selections and withdrawn datasource access.
+
 ## [v5.3.0]
 
 - [Enterprise identity and offboarding](docs/en/v5.3.0-design.md) adds an offboarding action for external users. It disables the local identity, revokes AgentSQL sessions and temporary grants, cancels unissued requests, and preserves the directory binding and audit history.

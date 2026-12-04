@@ -5,6 +5,7 @@ import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
 import { setupDataPermissions } from './data-permissions.js';
+import { setupManagedMetrics } from './managed-metrics.js';
 
 const apiRoot = new URL('../api/v1', import.meta.url).pathname;
 const $ = id => document.getElementById(id);
@@ -147,7 +148,35 @@ const assistants=setupAssistants({api,node,get:$,canOpen:()=>!controller});
 const qaDisplay={sql:true,log:true};
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
 const permissions=setupDataPermissions({api,t,node,get:$,canOpen:()=>!controller&&isAdmin});
+Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题生成 SQL',metricVersion:'口径版本',
+  metricName:'指标名称',metricSchema:'模式',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
+  metricCount:'行数',metricSum:'求和',metricAvg:'平均值',metricMin:'最小值',metricMax:'最大值',metricDraft:'草稿',
+  metricDraftSaved:'草稿已保存。',metricActive:'生效中',metricPublish:'发布草稿',metricRestore:'恢复此版本',
+  metricPublishConfirm:'发布这份草稿作为当前口径？',metricRestoreConfirm:'恢复此历史版本为当前口径？'});
+Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL from my question',metricVersion:'Metric version',
+  metricName:'Metric name',metricSchema:'Schema',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
+  metricCount:'Row count',metricSum:'Sum',metricAvg:'Average',metricMin:'Minimum',metricMax:'Maximum',metricDraft:'Draft',
+  metricDraftSaved:'Draft saved.',metricActive:'Active',metricPublish:'Publish draft',metricRestore:'Restore this version',
+  metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
+const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,refresh:loadSemantics});
+let metricEpoch=0;
+async function loadMetrics(){
+  const epoch=++metricEpoch,source=$('datasource').value,requestToken=token;
+  const picker=$('question-metric'),box=$('question-metric-box');
+  box.hidden=true;picker.replaceChildren();
+  if(!source||!requestToken)return;
+  try{
+    const items=await api('/agentsql/metrics/available/'+encodeURIComponent(source));
+    if(epoch!==metricEpoch||$('datasource').value!==source||token!==requestToken||!items.length)return;
+    const automatic=node('option',t('metricNone'));automatic.value='';automatic.dataset.i18n='metricNone';picker.append(automatic);
+    for(const item of items){
+      const option=node('option',item.name+' · v'+item.version);option.value=String(item.id);option.dataset.version=String(item.version);picker.append(option);
+    }
+    box.hidden=false;
+  }catch{ /* The current datasource may no longer be available. */ }
+}
 async function loadSuggestions(){
+  void loadMetrics();
   const epoch=++suggestionEpoch,source=$('datasource').value;
   $('suggestions').hidden=true;$('suggestion-list').replaceChildren();
   if(!source||!token)return;
@@ -317,6 +346,7 @@ function show(chat){
       const usage=node('details',undefined,'usage-details'),summary=node('summary',t('usage')),content=node('div',undefined,'usage-content');
       usage.append(summary,content);usage.addEventListener('toggle',()=>{if(usage.open)void loadUsage(record.id,usage,content);});answer.append(usage);
     }
+    if(record.metric)answer.append(node('p',t('metricVersion')+' · '+record.metric.name+' · v'+record.metric.version,'footnote'));
     if(record.sql&&qaDisplay.sql){const details=node('details');details.append(node('summary',t('sql')),node('pre',record.sql));answer.append(details);}
     turn.append(answer);$('conversation').append(turn);
   }
@@ -1085,6 +1115,7 @@ async function loadSourceTable(source,table){
 }
 function semanticAction(label,callback){const button=node('button',label);button.type='button';button.onclick=callback;return button;}
 function openSemanticForm(item=null){
+  if(semanticKind==='metrics'){void metrics.open(item,sourceList);return;}
   if(semanticKind==='examples'&&!sourceList.length){semanticStatus(t('sourceRequired'),true);return;}
   const form=$('semantic-form');form.reset();semanticEditing=item?.id||null;
   $('term-fields').hidden=semanticKind!=='terms';$('example-fields').hidden=semanticKind!=='examples';
@@ -1104,6 +1135,12 @@ function openSemanticForm(item=null){
 }
 function renderSemanticItem(item){
   const article=node('article',undefined,'semantic-item');
+  if(semanticKind==='metrics'){
+    const name=sourceList.find(source=>String(source.id)===item.datasource)?.name||item.datasource;
+    article.append(node('h2',item.name),node('small',name+' · '+(item.active_version?'v'+item.active_version:t('metricDraft'))),
+      semanticAction(t('edit'),()=>openSemanticForm(item)));
+    return article;
+  }
   const head=node('header');head.append(node('h2',semanticKind==='terms'?item.word:item.question));article.append(head);
   article.append(node(semanticKind==='terms'?'p':'pre',item.description,semanticKind==='terms'?'':'semantic-sql'));
   if(semanticKind==='terms'&&(item.other_words||[]).length)article.append(node('small',item.other_words.join(' · ')));
@@ -1126,6 +1163,7 @@ async function loadSemantics(){
   if(!semanticVisible)return;
   $('semantic-terms').classList.toggle('active',semanticKind==='terms');
   $('semantic-examples').classList.toggle('active',semanticKind==='examples');
+  $('semantic-metrics').classList.toggle('active',semanticKind==='metrics');
   $('semantic-recommendations').classList.toggle('active',semanticKind==='recommendations');
   const recommendations=semanticKind==='recommendations';
   $('semantic-add').hidden=recommendations;$('semantic-search-form').hidden=recommendations;
@@ -1433,6 +1471,7 @@ $('import-preview').onclick=()=>{void previewImport();};
 $('source-import-form').onsubmit=event=>{void saveImport(event);};
 $('semantic-terms').onclick=()=>{semanticKind='terms';semanticPage=1;$('semantic-search').value='';semanticStatus('');hideSemanticForm();void loadSemantics();};
 $('semantic-examples').onclick=()=>{semanticKind='examples';semanticPage=1;$('semantic-search').value='';semanticStatus('');hideSemanticForm();void loadSemantics();};
+$('semantic-metrics').onclick=()=>{semanticKind='metrics';semanticPage=1;$('semantic-search').value='';semanticStatus('');hideSemanticForm();void loadSemantics();};
 $('semantic-recommendations').onclick=()=>{semanticKind='recommendations';semanticStatus('');hideSemanticForm();void loadSemantics();};
 $('recommendation-source').onchange=()=>{void loadRecommendationSettings();};
 $('recommendation-form').onsubmit=event=>{void saveRecommendationSettings(event);};
@@ -1452,6 +1491,8 @@ $('question-form').onsubmit=async event=>{
   // Sending a question replaces any still-loading history view and fences
   // its late response, just like opening another conversation does.
   const epoch=++conversationEpoch,requestToken=token,question=$('question').value.trim();
+  const chosenMetric=$('question-metric').selectedOptions[0];
+  const metric=chosenMetric?.value?{id:chosenMetric.value,version:Number(chosenMetric.dataset.version)}:null;
   conversationTarget=null;controller=new AbortController();const signal=controller.signal;
   const active=()=>epoch===conversationEpoch&&token===requestToken&&!signal.aborted;
   $('send').disabled=true;$('cancel').hidden=false;status(t('working'));
@@ -1462,6 +1503,9 @@ $('question-form').onsubmit=async event=>{
       current=String(chat.id);$('datasource').disabled=true;
     }
     const chatID=current;$('welcome').hidden=true;
+    if(metric){
+      await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version},'POST',signal);
+    }else{
     const response=await fetch(apiRoot+'/chat/question',{method:'POST',headers:{'Content-Type':'application/json','X-SQLBOT-TOKEN':'Bearer '+requestToken},body:JSON.stringify({chat_id:chatID,question}),signal});
     if(!response.ok||!response.body)throw new Error('request');
     const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
@@ -1479,6 +1523,7 @@ $('question-form').onsubmit=async event=>{
       }
     }
     if(!finished)throw new Error('incomplete');
+    }
     if(!active())return;
     $('question').value='';
     const chat=await api('/chat/'+encodeURIComponent(chatID)+'/with_data',undefined,'GET',signal);
