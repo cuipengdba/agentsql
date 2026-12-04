@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "c3ad08479bffaa59d9b15813fb43b2a7c012109a2666b06f7cb56173f77bc9f2"
+      "source_sha256": "a5b205c11b56115a07b466ebd968c2b91526b902c803adc0f17ac4c66dc65511"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "77da8668b35f3a0db29c0cab73c61d48d493d61576b309a8389c5fd545fcf601"
+      "source_sha256": "1d99ae75a5a85a2341620a9197c6daaa56b33a9a604b18a47ad8954b33a00761"
     },
     {
       "source": "ROADMAP.md",
@@ -1592,9 +1592,19 @@
       "source_sha256": "9f6ef79653ba7fed3a14ef5506f2e4e83b0f7b493fedab6cc6c73db1d5593f16"
     },
     {
+      "source": "docs/v5.7.0-design.md",
+      "english": "docs/en/v5.7.0-design.md",
+      "source_sha256": "334374beda45b00b5797a9192b1e3c903ec1f951b47891a1fe9d111e5cf8b888"
+    },
+    {
+      "source": "docs/v5.8.0-design.md",
+      "english": "docs/en/v5.8.0-design.md",
+      "source_sha256": "3b61fc7b1d82717541b5fcc7ed08d0c2044f24707ab9fa82a88e1cd3ebe638ff"
+    },
+    {
       "source": "docs/v5.9.0-offline-recovery.md",
       "english": "docs/en/v5.9.0-offline-recovery.md",
-      "source_sha256": "82926c33d8b95605f861b4be8d3bf1e1b2246b1120c69145e19d752aa7f2786f"
+      "source_sha256": "8a7855c3ab39d4d46be1cb434f4d56f5f1719e9dce97cdd7a8cd668a7c71656e"
     },
     {
       "source": "docs/v5.10.0-production-verification.md",

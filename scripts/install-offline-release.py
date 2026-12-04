@@ -295,6 +295,11 @@ def verify_postgres_binder(root, scratch, role):
 
 def offline_preflight(args, root, source, version, arch, expected, trusted, openssl):
     """Check acceptance prerequisites without installing or running release binaries."""
+    libc, libc_version = platform.libc_ver()
+    parsed_libc = re.fullmatch(r"(\d+)\.(\d+)(?:\.\d+)?", libc_version)
+    if (platform.system() != "Linux" or libc != "glibc" or not parsed_libc or
+            tuple(map(int, parsed_libc.groups())) < (2, 28)):
+        raise ValueError("native installation requires Linux with glibc 2.28 or newer")
     tools = ["awk", "sed", "grep", "cut", "tr", "head", "sort", "wc", "id", "mktemp",
              "chmod", "chown", "cp", "mv", "rm", "mkdir", "date", "stat", "basename",
              "dirname", "find", "cmp", "tar", "gzip", "install", "getent", "groupadd", "useradd", "sleep"]
@@ -305,8 +310,11 @@ def offline_preflight(args, root, source, version, arch, expected, trusted, open
         missing.append("sha256sum or shasum")
     if missing:
         raise ValueError("missing installer tools: " + ", ".join(missing))
-    if not args.no_start and not Path("/run/systemd/system").is_dir():
-        raise ValueError("systemd is required for a started installation")
+    if not args.no_start:
+        pid1 = Path("/proc/1/comm")
+        if (not Path("/run/systemd/system").is_dir() or not pid1.is_file() or
+                pid1.read_text(encoding="ascii").strip() != "systemd"):
+            raise ValueError("systemd must be PID 1 for a started installation")
     if args.action == "upgrade" and not Path("/etc/agentsql/install-state").is_file():
         raise ValueError("upgrade preflight requires a managed AgentSQL installation")
 
@@ -327,6 +335,7 @@ def offline_preflight(args, root, source, version, arch, expected, trusted, open
             "action": args.action,
             "version": version,
             "architecture": arch,
+            "glibc_version": libc_version,
             "signed_asset_count": len(expected),
             "systemd_check": "skipped_no_start" if args.no_start else "passed",
             "shared_postgres_binder": "passed" if args.require_postgres_binder else "not_requested",
