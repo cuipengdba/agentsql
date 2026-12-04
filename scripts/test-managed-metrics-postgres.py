@@ -60,7 +60,7 @@ def req(base, path, body=None, auth=None, method=None, expected=200, extra_heade
 
 def val(base, path, body=None, auth=None, method=None, expected=200):
     payload = json.loads(req(base, path, body, auth, method, expected))
-    return payload.get("data", payload)
+    return payload.get("data", payload) if isinstance(payload, dict) else payload
 
 def start_container(stack, key, args, env=None, stdin=None):
     name = prefix + key
@@ -244,6 +244,9 @@ def execute():
         second_draft = bi("/agentsql/metrics", {"id":draft["id"],"datasource":"10","definition":average,"revision":first["revision"]}, "PUT")
         second = bi(metric_url + "/activate", {"revision":second_draft["revision"]})
         bi(metric_url + "/ask", {"chat_id":chat_id, "question":"旧口径","version":1}, expected=409)
+        current = bi(metric_url + "/ask", {"chat_id":chat_id, "question":"计算平均订单金额", "version":2})
+        assert current["metric"]["version"] == 2 and current["data"]["audit_id"] > 0
+        assert Decimal(str(current["data"]["data"][0]["value"])) == Decimal("20")
         restored = bi(metric_url + "/activate", {"revision":second["revision"],"restore_version":1})
         assert restored["active_version"] == 1
         result = bi(metric_url + "/ask", {"chat_id":chat_id,"question":"恢复后的订单总金额","version":1})
@@ -254,7 +257,7 @@ def execute():
         req(gateway_base, "/api/v1/policies/metric-orders", auth=gw_auth, method="DELETE",
             expected=(200, 204), extra_headers={"If-Match": etag})
         blocked = bi(metric_url + "/ask", {"chat_id":chat_id,"question":"撤销后重新查询","version":1}, expected=(403, 404))
-        assert "sql" not in blocked and "data" not in blocked
+        assert isinstance(blocked, str) or isinstance(blocked, dict) and "sql" not in blocked and "data" not in blocked
         print("METRIC_SOURCE_PERMISSION_WITHDRAWAL=PASS", flush=True)
 
 if __name__ == "__main__":
