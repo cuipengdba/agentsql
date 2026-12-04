@@ -203,6 +203,8 @@ defaults:
   row_limit: 50
   max_conns_per_datasource: 16
   qps_per_agent: 20
+theme:
+  default: dark
 """, encoding="utf-8")
             log = directory / f"gateway-{index}.log"
             with log.open("wb") as stream:

@@ -122,6 +122,13 @@ jobs:
         # Download the complete root module graph, including transitive
         # go.mod files that build/vet do not otherwise cache.
         run: go mod download
+      - name: Verify shared query budgets through two gateway processes
+        if: ${{ inputs.postgres_shared_query_budget == true }}
+        run: |
+          export AGENTSQL_GATEWAY_BINARY="$RUNNER_TEMP/gateway-shared-budget"
+          export AGENTSQL_GATEWAY_SOURCE="$GITHUB_SHA"
+          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.8.0-dev' -o "$AGENTSQL_GATEWAY_BINARY" ./cmd/agentsql
+          python3 scripts/test-gateway-query-budget-postgres.py
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'
@@ -135,13 +142,6 @@ jobs:
           set -o pipefail
           go test -v ./internal/store -run '^TestPostgresGatewayQueryBudgetAcrossInstances$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/shared-query-budget.log"
           grep -q '^--- PASS: TestPostgresGatewayQueryBudgetAcrossInstances' "$RUNNER_TEMP/shared-query-budget.log"
-      - name: Verify shared query budgets through two gateway processes
-        if: ${{ inputs.postgres_shared_query_budget == true }}
-        run: |
-          export AGENTSQL_GATEWAY_BINARY="$RUNNER_TEMP/gateway-shared-budget"
-          export AGENTSQL_GATEWAY_SOURCE="$GITHUB_SHA"
-          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.8.0-dev' -o "$AGENTSQL_GATEWAY_BINARY" ./cmd/agentsql
-          python3 scripts/test-gateway-query-budget-postgres.py
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
