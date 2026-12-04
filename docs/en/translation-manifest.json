@@ -1585,6 +1585,11 @@
       "source": "docs/v5.5.0-design.md",
       "english": "docs/en/v5.5.0-design.md",
       "source_sha256": "8516bcf58063d5a2c31ddbaef8e259473a0c39f17440b1c1af04b3bf05fc977f"
+    },
+    {
+      "source": "docs/v5.6.0-design.md",
+      "english": "docs/en/v5.6.0-design.md",
+      "source_sha256": "9f6ef79653ba7fed3a14ef5506f2e4e83b0f7b493fedab6cc6c73db1d5593f16"
     }
   ]
 }

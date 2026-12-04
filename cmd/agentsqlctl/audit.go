@@ -118,7 +118,7 @@ type auditReportSummary struct {
 func newAuditCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "audit",
-		Short: "Query audit logs and export compliance reports (planned for v0.5)",
+		Short: "Query audit logs and export compliance evidence",
 		Args:  cobra.NoArgs,
 	}
 	command.AddCommand(newAuditQueryCommand())
@@ -128,6 +128,8 @@ func newAuditCommand() *cobra.Command {
 	command.AddCommand(newAuditVerifyCheckpointCommand())
 	command.AddCommand(newAuditVerifyCheckpointChainCommand())
 	command.AddCommand(newAuditCheckpointKeygenCommand())
+	command.AddCommand(newAuditSignEvidenceCommand())
+	command.AddCommand(newAuditReconcileEvidenceCommand())
 	return command
 }
 

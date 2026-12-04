@@ -204,14 +204,20 @@ function AuditList({ agentID, taskGrantID, action }: { agentID?: string; taskGra
     setPage(nextPage);
   };
 
+  const evidenceFrom = Date.parse(appliedFilters.time_start || "");
+  const evidenceUntil = Date.parse(appliedFilters.time_end || "");
+  const evidenceAvailable = evidenceFrom < evidenceUntil && evidenceUntil <= Date.now() &&
+    evidenceUntil - evidenceFrom <= 24 * 60 * 60 * 1000 &&
+    Object.entries(appliedFilters).every(([key, value]) => !value || key === "time_start" || key === "time_end");
+
   const handleExport = async (format: AuditExportFormat) => {
-    if (exporting !== null) return;
+    if (exporting !== null || (format === "evidence" && !evidenceAvailable)) return;
     setExporting(format);
     try {
       const blob = await exportAudit(appliedFilters, format);
       if (!mountedRef.current) return;
       downloadBlob(blob, auditExportFilename(format));
-      void message.success(`审计 ${format.toUpperCase()} 已开始下载`);
+      void message.success(format === "evidence" ? "审计证据包已开始下载" : `审计 ${format.toUpperCase()} 已开始下载`);
     } catch (error: unknown) {
       if (!mountedRef.current) return;
       const errorMessage = await exportErrorMessage(error);
@@ -236,7 +242,7 @@ function AuditList({ agentID, taskGrantID, action }: { agentID?: string; taskGra
           <Button icon={<ReloadOutlined />} loading={loading} onClick={refresh}>刷新</Button>
         </Tooltip>
       </Space>
-      <Space>
+      <Space wrap>
         <Button
           icon={<DownloadOutlined />}
           loading={exporting === "jsonl"}
@@ -269,6 +275,14 @@ function AuditList({ agentID, taskGrantID, action }: { agentID?: string; taskGra
         >
           导出归档
         </Button>
+        <Tooltip title="选择不超过 24 小时的已结束时间范围，并清除其他筛选">
+          <span>
+            <Button icon={<FileZipOutlined />} loading={exporting === "evidence"}
+              disabled={exporting !== null || !evidenceAvailable} onClick={() => void handleExport("evidence")}>
+              导出证据包
+            </Button>
+          </span>
+        </Tooltip>
       </Space>
     </div>
   );

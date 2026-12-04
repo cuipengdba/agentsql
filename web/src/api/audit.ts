@@ -1,10 +1,11 @@
 import { request, requestRaw } from "./client";
 import type { AuditQuery, AuditView, PageResp } from "./types";
 
-export type AuditExportFormat = "jsonl" | "csv" | "pdf" | "archive";
+export type AuditExportFormat = "jsonl" | "csv" | "pdf" | "archive" | "evidence";
 
 export function auditExportFilename(format: AuditExportFormat): string {
   if (format === "archive") return "agentsql-audit-archive.zip";
+  if (format === "evidence") return "agentsql-audit-evidence.zip";
   return `agentsql-audit.${format}`;
 }
 
@@ -18,8 +19,8 @@ export function exportAudit(
 ): Promise<Blob> {
   return requestRaw<Blob>({
     method: "GET",
-    url: "/audit/export",
-    params: { ...params, format },
+    url: format === "evidence" ? "/audit/evidence" : "/audit/export",
+    params: format === "evidence" ? { from: params.time_start, until: params.time_end } : { ...params, format },
     responseType: "blob",
     suppressErrorMessage: true,
     timeout: 60_000,

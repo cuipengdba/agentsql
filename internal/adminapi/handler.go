@@ -282,6 +282,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/audit", handler.auditList)
 	mux.HandleFunc("GET /api/v1/audit/outbox-status", handler.auditOutboxStatus)
 	mux.HandleFunc("GET /api/v1/audit/export", handler.auditExport)
+	mux.HandleFunc("GET /api/v1/audit/evidence", handler.auditEvidenceExport)
 	mux.HandleFunc("GET /api/v1/audit-chain/status", handler.auditChainStatus)
 	mux.HandleFunc("POST /api/v1/audit-chain/verify", handler.auditChainVerify)
 	mux.HandleFunc("GET /api/v1/approvals", handler.approvalsList)
