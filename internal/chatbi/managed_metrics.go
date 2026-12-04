@@ -108,14 +108,14 @@ func (definition MetricDefinition) authorizedSQL(binding Binding, columns []Colu
 		}
 		from := metricIdentifier(column.Schema) + "." + metricIdentifier(column.Table)
 		if definition.Aggregate == "count" {
-			return `SELECT count(*) AS "value" FROM ` + from, nil
+			return `SELECT pg_catalog.count(*) AS "value" FROM ` + from, nil
 		}
 		if column.Name != definition.Column {
 			continue
 		}
 		switch strings.ToLower(column.DataType) {
 		case "smallint", "integer", "bigint", "numeric", "decimal", "real", "double precision":
-			return "SELECT " + definition.Aggregate + "(" + metricIdentifier(column.Name) +
+			return "SELECT pg_catalog." + definition.Aggregate + "(" + metricIdentifier(column.Name) +
 				`) AS "value" FROM ` + from, nil
 		default:
 			return "", ErrInvalidMetric

@@ -261,6 +261,8 @@ theme:
         assert first != second
         for address in (first, second):
             require_allowed(MCP(address, key).query(), 17)
+        buckets = sql_admin(metadata, "SELECT count(*) FROM gateway_rate_buckets;")
+        assert buckets == "1", f"Both gateways must reserve under one shared agent scope: {buckets}"
         print("TWO_EXACT_GATEWAY_PROCESSES_READY", flush=True)
 
         # Pause only the synthetic business database. The metadata service
@@ -271,11 +273,33 @@ theme:
         unrelated_agent = MCP(second, separate)
         docker("pause", data)
         with ThreadPoolExecutor(max_workers=5) as workers:
+            max_leases = 0
             try:
                 pending = [workers.submit(session.query) for session in sessions]
-                wait("five shared leases", lambda: sql_admin(metadata, """
-                    SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
-                """) == "5", timeout=6)
+                def leases_held():
+                    nonlocal max_leases
+                    count = int(sql_admin(metadata, """
+                        SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
+                    """))
+                    max_leases = max(max_leases, count)
+                    return count == len(pending)
+
+                try:
+                    wait("five shared leases", leases_held, timeout=6)
+                except AssertionError:
+                    finished = []
+                    for call_result in pending:
+                        if not call_result.done():
+                            continue
+                        try:
+                            response = call_result.result()
+                        except (OSError, AssertionError, ValueError) as exc:
+                            finished.append({"exception": type(exc).__name__})
+                            continue
+                        finished.append({field: response.get(field) for field in
+                                         ("decision", "error_code", "error_stage", "rpc_error")})
+                    print(f"SHARED_GATEWAY_LEASE_DIAGNOSTIC max_leases={max_leases} finished={finished}", flush=True)
+                    raise
                 denied = other_gateway.query()
                 deny_data = denied.get("data") or {}
                 assert denied.get("decision") == "deny" and not deny_data.get("result")

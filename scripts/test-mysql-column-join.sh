@@ -38,5 +38,5 @@ GRANT PROCESS ON *.* TO 'identity'@'%';
 SQL
 
 printf 'MySQL community fixture %s\n' "$server_version"
-AGENTSQL_MYSQL_IDENTITY_E2E=1 AGENTSQL_MYSQL_JOIN_E2E=1 \
+AGENTSQL_MYSQL_IDENTITY_E2E=1 AGENTSQL_MYSQL_JOIN_E2E=1 AGENTSQL_TEST_MYSQL_FIXTURE_NAME="$name" \
   go test -v ./internal/mcpserver -run '^TestMySQLColumnMCPRealServer$' -count=1 -timeout 4m
