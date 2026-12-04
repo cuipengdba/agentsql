@@ -67,13 +67,13 @@
     <section id="top" class="hero section">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v5.3.0</div>
+          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v5.5.0</div>
           <h1>独立 AI 问数<br>精细数据权限控制</h1>
-          <p class="hero-lead">在 AgentSQL 自有工作台提问、追问、看图表。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。</p>
+          <p class="hero-lead">在 AgentSQL 自有工作台提问、追问、看图表。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。 使用<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.4.0-design.md">已发布指标口径</a>可按固定规则汇总数据并查阅审计。</p>
           <div class="hero-actions">
             <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
             <a class="button button-secondary" href="#product">查看权限控制</a>
-            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.3.0" target="_blank" rel="noopener noreferrer">下载 v5.3.0</a>
+            <a class="button button-ghost" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.5.0" target="_blank" rel="noopener noreferrer">下载 v5.5.0</a>
           </div>
           <p class="badge-line">Apache-2.0 开源 · 可自托管 · Linux amd64 / arm64 · <a href="https://gitee.com/dbaer/agentsql">Gitee 国内访问镜像</a></p>
         </div>
@@ -122,7 +122,7 @@
           <article class="feature-card"><h3>撤销指定授权</h3><p>撤销后，先前签发的临时密钥在后续请求中被拒绝。也可停用单个 Agent。</p></article>
           <article class="feature-card"><h3>查看变更与访问审计</h3><p>按 Agent 或授权 ID 查记录。权限上限修改和撤权与相应审计一起提交。</p></article>
         </div>
-        <p class="qa-gallery-jump"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.0.0-agent-access.md">阅读权限中心使用指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.1.0-design.md">查看临时授权盘点指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.2.0-design.md">查看权限变更预览指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.3.0-design.md">查看企业身份与离职撤权</a></p>
+        <p class="qa-gallery-jump"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.0.0-agent-access.md">阅读权限中心使用指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.1.0-design.md">查看临时授权盘点指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.2.0-design.md">查看权限变更预览指南</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.3.0-design.md">查看企业身份与离职撤权</a> <a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.5.0-design.md">配置双人审批与限时授权</a></p>
       </div>
     </section>
 
@@ -249,7 +249,7 @@
         <details class="docs-archive"><summary>历史 PDF 手册 · v4.13.0</summary><p><a href="/assets/docs/agentsql-getting-started-v4.13.0.pdf" download>快速上手</a> · <a href="/assets/docs/agentsql-user-guide-v4.13.0.pdf" download>使用手册</a> · <a href="/assets/docs/agentsql-mcp-integrations-v4.13.0.pdf" download>MCP 接入</a></p></details>
         <div class="license-panel callout">
           <div class="docs-callout-copy"><h3>部署与安全文档</h3><p><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/DEPLOY.md">部署与离线安装</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/USER_GUIDE.md">控制台使用手册</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/SQLBOT.md">SQLBot 接入</a> · <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/RELEASE_ASSETS.md">签名校验</a></p></div>
-          <div class="license-links"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.3.0" target="_blank" rel="noopener noreferrer">GitHub Release（v5.3.0）</a></div>
+          <div class="license-links"><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/tag/v5.5.0" target="_blank" rel="noopener noreferrer">GitHub Release（v5.5.0）</a></div>
         </div>
       </div>
     </section>
@@ -318,11 +318,11 @@
         <div class="section-heading"><p class="kicker">开始使用</p><h2>快速开始</h2><p>在 Docker 与依赖网络已就绪时通常数分钟可完成（受网络环境影响）。GHCR tag 会自动匹配 linux/amd64 或 linux/arm64；源码路径仍以仓库 README 为准。</p></div>
         <div class="quick-grid">
           <article class="terminal-card"><div class="terminal-head"><span>GHCR</span><span>amd64 / arm64</span></div><pre><code><span class="comment"># Docker 自动选择当前平台镜像</span>
-docker pull ghcr.io/cuipengdba/agentsql:v5.3.0
+docker pull ghcr.io/cuipengdba/agentsql:v5.5.0
 
 <span class="comment"># 推荐使用仓库 quickstart 生成凭据并启动</span>
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.3.0/scripts/quickstart.sh -o quickstart.sh
-sh quickstart.sh --version v5.3.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.5.0/scripts/quickstart.sh -o quickstart.sh
+sh quickstart.sh --version v5.5.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
           <article class="terminal-card"><div class="terminal-head"><span>Live Demo</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
 cp examples/docker/demo.env.example demo/demo.env
 
@@ -357,7 +357,7 @@ bash ./demo/reset.sh
 
     <section id="roadmap" class="section" aria-labelledby="roadmap-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>；当前支持边界以上方能力矩阵和 v5.3.0 发布说明为准。</p></div>
+        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://github.com/cuipengdba/agentsql/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>；当前支持边界以上方能力矩阵和 v5.5.0 发布说明为准。</p></div>
         <ol class="roadmap">
           <li><span>后续验收</span><strong>社区版页面/API、连接与模型组合继续逐入口验证</strong></li>
         </ol>

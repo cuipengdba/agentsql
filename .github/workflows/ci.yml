@@ -13,6 +13,10 @@ on:
         description: 'Run live split PostgreSQL approval and audit acceptance'
         type: boolean
         default: false
+      managed_metrics_postgres:
+        description: 'Verify governed metrics against an isolated PostgreSQL and gateway'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -102,6 +106,13 @@ jobs:
         with:
           go-version: '1.26.11'
           cache: true
+      - name: Verify governed metrics against real PostgreSQL
+        if: ${{ inputs.managed_metrics_postgres == true }}
+        run: |
+          export AGENTSQL_METRIC_FIXTURE_DIR="$(mktemp -d "$RUNNER_TEMP/agentsql-metrics.XXXXXX")"
+          export AGENTSQL_METRIC_TEST_SOURCE="$(git rev-parse HEAD)"
+          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.4.0-dev' -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
+          python3 scripts/test-managed-metrics-postgres.py
       - name: Check gofmt
         run: |
           unformatted=$(gofmt -l .)

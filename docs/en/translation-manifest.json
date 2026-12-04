@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "c3ad08479bffaa59d9b15813fb43b2a7c012109a2666b06f7cb56173f77bc9f2"
+      "source_sha256": "27b22bff9e55dc4d570887973538d9bef9194a9696a123b44d9fd708e99223fd"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "77da8668b35f3a0db29c0cab73c61d48d493d61576b309a8389c5fd545fcf601"
+      "source_sha256": "906e79f1683e88c7c4359a0e9cdc2c3a2711471c54488a888131ecbdd4ba1e7a"
     },
     {
       "source": "ROADMAP.md",
