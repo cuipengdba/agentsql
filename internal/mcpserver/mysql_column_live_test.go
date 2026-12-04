@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +114,35 @@ func TestMySQLColumnMCPRealServer(t *testing.T) {
 		require.Contains(t, response, "order_id")
 		require.Contains(t, response, "138****5678")
 		require.NotContains(t, response, "13800005678")
+		if fixture := os.Getenv("AGENTSQL_TEST_MYSQL_FIXTURE_NAME"); fixture != "" {
+			require.True(t, strings.HasPrefix(fixture, "agentsql-mysql-join-"))
+			replaceOrders := exec.CommandContext(ctx, "docker", "exec", "-i", fixture, "sh", "-c",
+				`MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root`)
+			replaceOrders.Stdin = strings.NewReader(`
+CREATE TABLE app.orders_replacement LIKE app.orders;
+INSERT INTO app.orders_replacement VALUES (1101, 1);
+RENAME TABLE app.orders TO app.orders_before_replacement, app.orders_replacement TO app.orders;
+`)
+			require.NoError(t, replaceOrders.Run())
+			status, response, err = doMCPRequest(server.Client(), server.URL+"/mcp", key, http.MethodPost, join)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, status)
+			require.Regexp(t, "AUTH_IDENTITY_UNPROVEN|AUTH_MYSQL_COLUMN_CATALOG_CHANGED", response)
+			require.NotContains(t, response, "138****5678")
+			require.NotContains(t, response, "1101")
+			current, err := runtime.Store.Policies().Get(ctx, ordersPolicy.ID)
+			require.NoError(t, err)
+			_, err = runtime.BindMySQLColumnPolicy(ctx, ordersPolicy.ID, current.Revision, "app", "orders",
+				[]bootstrap.MySQLColumnGrant{{Column: "id", Usage: "output"}, {Column: "customer_id", Usage: "reference"}})
+			require.NoError(t, err)
+			status, response, err = doMCPRequest(server.Client(), server.URL+"/mcp", key, http.MethodPost, join)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, status)
+			require.Contains(t, response, "1101")
+			require.Contains(t, response, "138****5678")
+			require.NotContains(t, response, "13800005678")
+			t.Log("MYSQL_TWO_TABLE_REPLACEMENT_AND_REENROLLMENT=PASS")
+		}
 		require.ErrorContains(t, runtime.Store.Policies().Delete(ctx, ordersPolicy.ID), "would widen table access")
 		currentOrderPolicy, err := runtime.Store.Policies().Get(ctx, ordersPolicy.ID)
 		require.NoError(t, err)

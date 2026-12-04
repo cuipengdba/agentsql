@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v5.3.0](https://img.shields.io/badge/Version-v5.3.0-blue)
+![Version v5.7.0](https://img.shields.io/badge/Version-v5.7.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Try the Demo](https://agentsql.cn/en/demo/) · [Download v5.3.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.3.0) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Try the Demo](https://agentsql.cn/en/demo/) · [Download v5.7.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.7.0) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
@@ -20,17 +20,17 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 
 | Control | What it does |
 | --- | --- |
-| **[Agent Access Center](docs/en/v5.0.0-agent-access.md)** | Set a workspace ceiling of policy-controlled access, read only, or paused. Request, approve, and revoke temporary query keys. Filter issued keys by status and review Agent-scoped audit. [Grant inventory guide](docs/en/v5.1.0-design.md) · [Access change preview](docs/en/v5.2.0-design.md) · [Enterprise identity and offboarding](docs/en/v5.3.0-design.md) |
+| **[Agent Access Center](docs/en/v5.0.0-agent-access.md)** | Set a workspace ceiling of policy-controlled access, read only, or paused. Request, approve, and revoke temporary query keys. Filter issued keys by status and review Agent-scoped audit. [Grant inventory guide](docs/en/v5.1.0-design.md) · [Access change preview](docs/en/v5.2.0-design.md) · [Enterprise identity and offboarding](docs/en/v5.3.0-design.md) · [Two-reviewer grants](docs/en/v5.5.0-design.md) |
 | **Identity and data source** | Scope access to the current person, workspace, data-source binding, or dedicated Agent Key. |
 | **Table, row, and column permissions** | On verified PostgreSQL paths, select authorized tables and restrict readable rows and columns by policy. For example, show regional staff only their region’s orders. |
 | **Denial and masking** | Check SQL and object grants before execution, deny unauthorized queries, and mask approved result fields according to policy. |
-| **Revocation, history, and audit** | Recheck current grants when reopening history or exporting. Track allowed and denied requests and rule matches in durable audit records. |
+| **Revocation, history, and audit** | Recheck current grants when reopening history or exporting. Track allowed and denied requests and rule matches in durable audit records. Export [signed audit evidence](docs/en/v5.6.0-design.md) by workspace and reconcile archives independently. |
 
 ## Choose a usage mode
 
 | Mode | What you do | Start here |
 | --- | --- | --- |
-| **Native Q&A** | Sign in to AgentSQL's own UI, choose a bound datasource, and review generated SQL, results, and audit | [Q&A operation and setup](docs/en/PRODUCT_MODES.md#mode-one-agentsql-native-qa-only) |
+| **Native Q&A** | Sign in to AgentSQL's own UI, choose a bound datasource, and review generated SQL, results, and audit. Use a published [metric definition](docs/en/v5.4.0-design.md) to run governed single-table PostgreSQL aggregates and review the metric version and query audit. | [Q&A operation and setup](docs/en/PRODUCT_MODES.md#mode-one-agentsql-native-qa-only) |
 | **Independent MCP gateway** | Give an external AI agent an Agent API Key and let MCP tools query within its grants | [MCP Server operation](docs/en/PRODUCT_MODES.md#mode-two-agentsql-mcp-server-security-gateway-only) |
 | **Both together** | Employees use AgentSQL Q&A and external agents use MCP; grant each path separately and share the security audit | [Combined use](docs/en/PRODUCT_MODES.md#mode-three-native-qa-and-mcp-server-together) |
 
@@ -47,7 +47,7 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | **Independent AI Q&A** | AgentSQL’s own Web UI and model orchestration. PostgreSQL filtering, grouping, registered two-table joins, and cold, warm, and restarted selection from 128 authorized tables. |
 | **Files, charts, and downloads** | Managed CSV/XLSX, preserved identifiers and high-precision values, per-measure chart units, and history and exports that recheck current grants. [File and result guide](docs/en/v4.26.0-query-guide.md) |
 | **Standalone MCP gateway** | Current identity and grants, controlled SQL, masking, and durable audit. Streamable HTTP queries, rejection, Key rotation, and recovery verified using the original SDK. [MCP guide](docs/en/INTEGRATIONS.md) |
-| **Models and datasources** | Qwen3-4B and DeepSeek Flash inference and recovery. Verified PostgreSQL paths and MySQL 8.4.13 InnoDB single-table queries, column enrollment, and credential rotation. |
+| **Models and datasources** | Qwen3-4B and DeepSeek Flash inference and recovery. Verified PostgreSQL paths and MySQL 8.4.13 InnoDB single-table queries, column enrollment, and credential rotation, with optional [two-table equi-joins in one database](docs/en/v5.7.0-design.md). |
 | **Workspaces and business context** | Verified query and history isolation for members with different grants. Business terms, SQL examples, field descriptions, and registered relationships inform table selection and SQL generation. |
 | **Deployment** | Signed Linux amd64/arm64 packages and multi-architecture images. Offline systemd installation, upgrade, and rollback verified on amd64 and QEMU ARM64. |
 
@@ -55,18 +55,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.3.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.7.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.3.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.7.0/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v5.3.0
+sudo sh ./install.sh install --version v5.7.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.3.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.3.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.7.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.7.0
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.

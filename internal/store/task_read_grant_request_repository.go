@@ -56,6 +56,14 @@ func taskRequestDigest(request model.TaskReadGrantRequest) string {
 	return hex.EncodeToString(digest[:])
 }
 
+func (repository *TaskReadGrantRequestRepository) normalizeReviewExpiry(request *model.TaskReadGrantRequest) {
+	if repository.dialect == DialectPostgres && request.ReviewPolicyRevision > 0 {
+		// PostgreSQL timestamps preserve microseconds. Hash the value that a
+		// later approval will read back from the database.
+		request.ExpiresAt = request.ExpiresAt.Truncate(time.Microsecond)
+	}
+}
+
 func (repository *TaskReadGrantRequestRepository) Create(ctx context.Context, request model.TaskReadGrantRequest) (model.TaskReadGrantRequest, error) {
 	tenantID, err := repository.requireTenant(ctx, "create task read grant request")
 	if err != nil {
@@ -93,6 +101,7 @@ func (repository *TaskReadGrantRequestRepository) Create(ctx context.Context, re
 	if err == nil {
 		request.ReviewPolicyRevision = stored.ReviewPolicyRevision
 		request.RequiredApprovals = stored.RequiredApprovals
+		repository.normalizeReviewExpiry(&request)
 		if stored.RequestDigest != taskRequestDigest(request) {
 			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 		}
@@ -105,13 +114,14 @@ func (repository *TaskReadGrantRequestRepository) Create(ctx context.Context, re
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
+	request.ReviewPolicyRevision = policy.Revision
+	request.RequiredApprovals = policy.RequiredApprovals
+	repository.normalizeReviewExpiry(&request)
 	now = time.Now().UTC()
 	if !request.ExpiresAt.After(now) || request.ExpiresAt.After(now.Add(time.Duration(policy.MaxValiditySeconds)*time.Second)) ||
 		(policy.Revision > 0 && (request.MaxUses == nil || *request.MaxUses > policy.MaxUses)) {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
 	}
-	request.ReviewPolicyRevision = policy.Revision
-	request.RequiredApprovals = policy.RequiredApprovals
 	request.RequestDigest = taskRequestDigest(request)
 	result, err := tx.ExecContext(ctx, repository.bind(`
 INSERT INTO task_read_grant_requests

@@ -38,7 +38,7 @@ func TestManagedMetricVersionsTraceQuestionAndDashboard(t *testing.T) {
 	selection := metricSelection{ID: draft.ID, Version: 1}
 	record, err := service.ask(ctx, principal, chat.ID, "Calculate sales volume", nil, &selection, check, nil)
 	if err != nil || record.Metric == nil || record.Metric.Version != 1 || record.Data == nil ||
-		record.Data.AuditID <= 0 || model.calls != 0 || gateway.lastQuery != `SELECT sum("amount") AS "value" FROM "public"."sales"` {
+		record.Data.AuditID <= 0 || model.calls != 0 || gateway.lastQuery != `SELECT pg_catalog.sum("amount") AS "value" FROM "public"."sales"` {
 		t.Fatalf("managed question did not execute controlled definition and record its version: %#v, %v", record, err)
 	}
 	card := DashboardCard{ID: "22222222222222222222222222222222", Kind: "table", Title: "Sales volume", RecordID: record.ID}
@@ -78,7 +78,7 @@ func TestManagedMetricUsesOnlyCurrentlyAuthorizedPostgresColumns(t *testing.T) {
 	visible := []Column{{Schema: "Sales", Table: "Orders", Name: `Net"Amount`, DataType: "numeric"}}
 
 	sql, err := definition.authorizedSQL(binding, visible)
-	if err != nil || sql != `SELECT sum("Net""Amount") AS "value" FROM "Sales"."Orders"` {
+	if err != nil || sql != `SELECT pg_catalog.sum("Net""Amount") AS "value" FROM "Sales"."Orders"` {
 		t.Fatalf("expected qualified aggregate over the visible field, got %q, %v", sql, err)
 	}
 	if sql, err := definition.authorizedSQL(binding, nil); sql != "" || !errors.Is(err, ErrGateway) {

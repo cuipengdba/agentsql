@@ -160,8 +160,14 @@ FROM task_read_grant_requests WHERE id=? AND tenant_id=?`), id, tenantID))
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
-	if policy.Revision != request.ReviewPolicyRevision || policy.RequiredApprovals != request.RequiredApprovals ||
-		taskRequestDigest(request) != request.RequestDigest {
+	if policy.Revision != request.ReviewPolicyRevision || policy.RequiredApprovals != request.RequiredApprovals {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	// Legacy PostgreSQL requests hashed the original nanoseconds, which are
+	// absent from their stored timestamps. Preserve those single-review
+	// requests while requiring an exact digest for configured policies.
+	legacyPostgres := repository.dialect == DialectPostgres && request.ReviewPolicyRevision == 0
+	if !legacyPostgres && taskRequestDigest(request) != request.RequestDigest {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
 	return request, nil
