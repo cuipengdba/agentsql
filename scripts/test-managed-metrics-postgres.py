@@ -17,7 +17,6 @@ network = "agentsql-metric-private-" + str(os.getpid())
 prefix = network + "-"
 gateway_base = "http://127.0.0.1:19748"
 chat_base = "http://127.0.0.1:19749"
-model_id = "sha256:8c74db29f1a2bef3f0a331b52c4d6214601dfceed4bee0b94cc48b3b23ff257d"
 model_alias = "Qwen3-4B-Instruct-2507"
 opener = request.build_opener(request.ProxyHandler({}))
 
@@ -135,7 +134,7 @@ def execute():
         print("EXACT_GATEWAY_POLICY_READY", flush=True)
         def diagnostic_mcp():
             headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
-                       "Authorization": "Bearer " + agent["api_key"]}
+                       "Authorization": "Bearer " + agent["api_key"], "MCP-Protocol-Version": "2025-06-18"}
             def call(payload):
                 body = json.dumps({"jsonrpc":"2.0", **payload}).encode()
                 with opener.open(request.Request(gateway_base + "/mcp", data=body, headers=headers), timeout=30) as response:
@@ -149,7 +148,7 @@ def execute():
                     return json.loads(raw)
                 return next((json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: ")), {})
             try:
-                call({"id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},
+                call({"id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},
                      "clientInfo":{"name":"metric-fixture","version":"1"}}})
                 call({"method":"notifications/initialized"})
                 for number, sql in enumerate(("SELECT count(*) AS value FROM public.orders",
@@ -164,7 +163,7 @@ def execute():
                         except (KeyError, json.JSONDecodeError):
                             content = {}
                     print(f"DIRECT_GATEWAY_QUERY test={number} decision={content.get('decision')} "
-                          f"code={content.get('error_code')} stage={content.get('error_stage')}", flush=True)
+                          f"code={content.get('error_code')} stage={content.get('error_stage')} rpc={result.get('error', {}).get('code')}", flush=True)
             except OSError as exc:
                 print(f"DIRECT_GATEWAY_DIAGNOSTIC_FAILED kind={type(exc).__name__}", flush=True)
         pg_diagnostic = run("exec", pg, "psql", "-U", "postgres", "-d", "metricdb", "-At", "-c",
@@ -216,7 +215,9 @@ def execute():
             audits = manage("/audit?page=1&page_size=12")
             for item in audits.get("list", [])[:12]:
                 print(f"GATEWAY_AUDIT_CHECK id={item.get('id')} decision={item.get('decision')} action={item.get('action')} tool={item.get('mcp_tool')} code={item.get('error_code')} safe_error_category={json.dumps(item.get('error_msg'), ensure_ascii=True)}", flush=True)
-            raw_logs = run("logs", "--tail", "40", gateway, check=False).stderr
+            captured = run("logs", "--tail", "160", gateway, check=False)
+            raw_logs = captured.stdout + "\n" + captured.stderr
+            print(f"GATEWAY_LOG_DIAGNOSTIC capture_exit={captured.returncode} lines={len(raw_logs.splitlines())} query_errors={raw_logs.count(chr(34) + 'error_detail' + chr(34))}", flush=True)
             for line in raw_logs.splitlines():
                 try:
                     event = json.loads(line)
