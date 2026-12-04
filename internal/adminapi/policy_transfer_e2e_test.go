@@ -63,6 +63,10 @@ func TestSignedPolicyTransferAcrossIndependentManagementEnvironments(t *testing.
 	input := policyBundlePlanInput{BaseDigest: targetSnapshot.Data.Digest, Desired: desired}
 	status, body = target.request(http.MethodPost, "/api/v1/policy-bundles/plan", maker, mustJSON(t, input))
 	require.Equal(t, http.StatusOK, status, body)
+	var plan struct {
+		Data policyBundlePlanView `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &plan))
 	status, body = target.request(http.MethodPost, "/api/v1/policy-bundles/proposals", maker, mustJSON(t, input))
 	require.Equal(t, http.StatusOK, status, body)
 	var proposal struct {
@@ -75,7 +79,9 @@ func TestSignedPolicyTransferAcrossIndependentManagementEnvironments(t *testing.
 	path := "/api/v1/policy-bundles/proposals/" + proposal.Data.ID
 	status, _ = target.request(http.MethodPost, path+"/approve", maker, "")
 	require.Equal(t, http.StatusForbidden, status)
-	status, body = target.request(http.MethodPost, path+"/approve", reviewer, "")
+	status, body = target.request(http.MethodPost, path+"/approve", reviewer, mustJSON(t, map[string]any{
+		"confirmation": map[string]string{"base_digest": plan.Data.BaseDigest, "desired_digest": plan.Data.DesiredDigest},
+	}))
 	require.Equal(t, http.StatusOK, status, body)
 	status, body = target.request(http.MethodPost, path+"/apply", reviewer, "")
 	require.Equal(t, http.StatusOK, status, body)

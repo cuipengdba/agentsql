@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.2.0]
+
+- [Access change preview](docs/en/v5.2.0-design.md) shows the Agents, datasources, and objects before and after the proposed changes, with the current revision.
+- A reviewer explicitly confirms source and target digests for potential access expansion. Source drift blocks approval and apply, and approval audit records both digests and confirmation.
+
 ## [v5.1.0]
 
 - [Temporary grant inventory](docs/en/v5.1.0-design.md) shows and filters issued key status in the Agent Access Center, including expiration, budget exhaustion, and workspace pause. Administrators can revoke outstanding grants while paused and look up audit by grant ID.

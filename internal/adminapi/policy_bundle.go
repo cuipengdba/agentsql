@@ -36,14 +36,18 @@ type policyBundlePlanView struct {
 // Affected is a metadata-only scope. It deliberately does not predict which
 // queries will pass the live database binder, masking or audit checks.
 type policyBundleAffected struct {
-	PolicyID      string   `json:"policy_id"`
-	AgentID       string   `json:"agent_id"`
-	DatasourceID  string   `json:"datasource_id"`
-	BeforeObject  string   `json:"before_object,omitempty"`
-	AfterObject   string   `json:"after_object,omitempty"`
-	BeforeColumns []string `json:"before_columns"`
-	AfterColumns  []string `json:"after_columns"`
-	Uncertain     bool     `json:"uncertain"`
+	PolicyID           string   `json:"policy_id"`
+	AgentID            string   `json:"agent_id"`
+	DatasourceID       string   `json:"datasource_id"`
+	BeforeAgentID      string   `json:"before_agent_id,omitempty"`
+	AfterAgentID       string   `json:"after_agent_id,omitempty"`
+	BeforeDatasourceID string   `json:"before_datasource_id,omitempty"`
+	AfterDatasourceID  string   `json:"after_datasource_id,omitempty"`
+	BeforeObject       string   `json:"before_object,omitempty"`
+	AfterObject        string   `json:"after_object,omitempty"`
+	BeforeColumns      []string `json:"before_columns"`
+	AfterColumns       []string `json:"after_columns"`
+	Uncertain          bool     `json:"uncertain"`
 }
 
 func policyBundleAffectedScopes(current, desired policybundle.Bundle, changes []policybundle.Change) []policyBundleAffected {
@@ -62,6 +66,7 @@ func policyBundleAffectedScopes(current, desired policybundle.Bundle, changes []
 		item := policyBundleAffected{PolicyID: change.ID, BeforeColumns: []string{}, AfterColumns: []string{}, Uncertain: true}
 		if hadOld {
 			item.AgentID, item.DatasourceID = old.AgentID, old.DatasourceID
+			item.BeforeAgentID, item.BeforeDatasourceID = old.AgentID, old.DatasourceID
 			item.BeforeObject = old.ObjectName
 			if old.Columns != nil {
 				item.BeforeColumns = splitPolicyColumns(*old.Columns)
@@ -69,6 +74,7 @@ func policyBundleAffectedScopes(current, desired policybundle.Bundle, changes []
 		}
 		if hasNext {
 			item.AgentID, item.DatasourceID = next.AgentID, next.DatasourceID
+			item.AfterAgentID, item.AfterDatasourceID = next.AgentID, next.DatasourceID
 			item.AfterObject = next.ObjectName
 			if next.Columns != nil {
 				item.AfterColumns = splitPolicyColumns(*next.Columns)
@@ -210,7 +216,18 @@ func (handler *Handler) policyBundlesReview(writer http.ResponseWriter, request 
 		handler.fail(writer, http.StatusForbidden, "forbidden")
 		return
 	}
-	proposal, err := handler.deps.Runtime.Store.PolicyBundles().Review(request.Context(), request.PathValue("id"), principal.UserID, approve)
+	var confirmation *store.PolicyBundleConfirmation
+	if approve && request.ContentLength != 0 {
+		var input struct {
+			Confirmation *store.PolicyBundleConfirmation `json:"confirmation"`
+		}
+		if err := decodeJSON(writer, request, &input); err != nil {
+			handler.fail(writer, http.StatusBadRequest, "invalid policy approval confirmation")
+			return
+		}
+		confirmation = input.Confirmation
+	}
+	proposal, err := handler.deps.Runtime.Store.PolicyBundles().Review(request.Context(), request.PathValue("id"), principal.UserID, approve, confirmation)
 	if err != nil {
 		handler.policyBundleError(writer, err)
 		return
@@ -240,6 +257,8 @@ func (handler *Handler) policyBundleError(writer http.ResponseWriter, err error)
 		handler.fail(writer, http.StatusPreconditionFailed, "policy bundle source changed")
 	case errors.Is(err, store.ErrPolicyBundleInvalid):
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid policy bundle")
+	case errors.Is(err, store.ErrPolicyBundleConfirmationRequired):
+		handler.fail(writer, http.StatusUnprocessableEntity, "confirm potential access expansion against the current policy plan")
 	case errors.Is(err, store.ErrPolicyBundleReviewRequired):
 		handler.fail(writer, http.StatusForbidden, "separate reviewer required")
 	case errors.Is(err, store.ErrPolicyBundleState):

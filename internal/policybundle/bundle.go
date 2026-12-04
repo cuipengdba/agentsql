@@ -284,8 +284,8 @@ func Diff(current, desired Bundle) ([]Change, error) {
 		oldData, _ := json.Marshal(oldRow)
 		newData, _ := json.Marshal(newRow)
 		if string(oldData) != string(newData) {
-			// A changed allow entry is conservatively marked for extra review.
-			changes = append(changes, Change{ID: id, Operation: "update", BroadensGrant: newRow.Action == "allow", FromRevision: oldRow.Revision, ToRevision: newRow.Revision})
+			// Moving or narrowing a deny can also expose the old scope.
+			changes = append(changes, Change{ID: id, Operation: "update", BroadensGrant: newRow.Action == "allow" || oldRow.Action == "deny", FromRevision: oldRow.Revision, ToRevision: newRow.Revision})
 		}
 	}
 	for id, oldRow := range before {

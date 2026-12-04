@@ -3,7 +3,7 @@
   "name": "io.github.cuipengdba/agentsql",
   "title": "AgentSQL",
   "description": "Guard AI agents' PostgreSQL/MySQL access via MCP: SQL audit, auth, masking, write approval",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "websiteUrl": "https://agentsql.cn",
   "repository": {
     "url": "https://github.com/cuipengdba/agentsql",
