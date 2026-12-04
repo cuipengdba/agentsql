@@ -7,7 +7,12 @@ on:
     branches: [main, feature/v0.4]
   pull_request:
     branches: [main, feature/v0.4]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      mysql_column_join:
+        description: 'Run the live MySQL 8.4.13 column authorization fixture'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -117,6 +122,9 @@ jobs:
         env:
           GOMAXPROCS: '2'
         run: go test -short -p 1 -timeout 20m ./... -count=1
+      - name: Verify live MySQL 8.4.13 column authorization
+        if: ${{ inputs.mysql_column_join == true }}
+        run: bash scripts/test-mysql-column-join.sh
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
