@@ -1,5 +1,5 @@
 import { CopyOutlined, PlusOutlined, ReloadOutlined, StopOutlined } from "@ant-design/icons";
-import { Alert, AutoComplete, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, AutoComplete, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Timeline, Typography, message } from "antd";
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { PageContainer } from "@/components/PageContainer";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { apiErrorMessage, copyText, formatDateTime } from "./config/utils";
+import { TaskReadGrantReviewPolicyButton } from "./TaskReadGrantReviewPolicy";
 
 interface RequestFormValues {
   agent_id: string;
@@ -31,6 +32,7 @@ function requestStatus(item: TaskReadGrantRequestView): { label: string; color: 
   if (item.status === "issued") return { label: "已领取", color: "green" };
   if (item.status === "rejected") return { label: "已拒绝", color: "red" };
   if (Date.parse(item.expires_at) <= Date.now()) return { label: "已过期", color: "default" };
+  if (item.review_policy_changed) return { label: "规则已变更", color: "default" };
   if (item.status === "approved") return { label: "待领取", color: "blue" };
   return { label: "待审批", color: "orange" };
 }
@@ -79,7 +81,9 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const idempotencyKey = useRef("");
   const mounted = useRef(true);
   const canReview = Boolean(principal?.permissions.includes("strategy.manage"));
+  const canConfigureReview = canReview && Boolean(principal?.permissions.includes("role.manage"));
   const canAudit = Boolean(principal?.permissions.includes("audit.view"));
+  const t = (zh: string, en: string) => localeText(zh, en, locale);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,7 +182,7 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
       if (!mounted.current) return;
       form.resetFields();
       setCreateOpen(false);
-      void message.success("申请已提交，等待另一位管理员审批");
+      void message.success(t("申请已提交，等待审批", "Request submitted for review"));
       void load();
     } catch (error: unknown) {
       void message.error(apiErrorMessage(error, "提交申请失败，可用同一申请重试"));
@@ -190,11 +194,12 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const review = async (item: TaskReadGrantRequestView, approve: boolean) => {
     setBusyID(item.id);
     try {
-      if (approve) await approveTaskReadGrantRequest(item.id);
-      else await rejectTaskReadGrantRequest(item.id);
+      const revised = approve ? await approveTaskReadGrantRequest(item.id) : await rejectTaskReadGrantRequest(item.id);
       if (!mounted.current) return;
       setReviewing(null);
-      void message.success(approve ? "申请已批准，申请人可以领取密钥" : "申请已拒绝");
+      if (revised.status === "pending") void message.success(t("本次审批已记录，等待另一位审批人", "Approval recorded. Waiting for a second approver."));
+      if (revised.status === "approved") void message.success(t("审批全部完成，申请人可以领取密钥", "Review complete. The requester can claim the key."));
+      if (revised.status === "rejected") void message.success(t("申请已拒绝", "Request rejected"));
       void load();
     } catch (error: unknown) {
       void message.error(apiErrorMessage(error, "审批失败"));
@@ -208,7 +213,6 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     try {
       const detail = await getTaskReadGrantRequest(item.id);
       if (!mounted.current) return;
-      if (!detail.sql) throw new Error("审批详情没有可核对的 SQL");
       setReviewing(detail);
     } catch (error: unknown) {
       void message.error(apiErrorMessage(error, "无法读取申请详情"));
@@ -246,26 +250,32 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     }
   };
 
+  const canDecideNow = Boolean(reviewing?.sql && canReview && reviewing.status === "pending" &&
+    !reviewing.review_policy_changed && Date.parse(reviewing.expires_at) > Date.now() &&
+    !reviewing.review_timeline?.some((step) => step.reviewer_user_id === principal?.id));
+
   const requestColumns: TableProps<TaskReadGrantRequestView>["columns"] = [
     { title: "申请 ID", dataIndex: "id", width: 250, ellipsis: true, render: (value: string) => <code>{value}</code> },
     { title: "申请人", dataIndex: "requester_user_id", width: 155, ellipsis: true },
     { title: "Agent", dataIndex: "agent_id", width: 155, ellipsis: true },
     { title: "数据源", dataIndex: "datasource_id", width: 155, ellipsis: true },
     { title: "状态", width: 95, render: (_: unknown, item: TaskReadGrantRequestView) => { const state = requestStatus(item); return <Tag color={state.color}>{state.label}</Tag>; } },
-    { title: "审批人", dataIndex: "reviewer_user_id", width: 155, ellipsis: true, render: (value?: string) => value || "—" },
+    { title: t("审批进度", "Approval progress"), width: 120, render: (_: unknown, item: TaskReadGrantRequestView) =>
+      `${item.completed_approvals} / ${item.required_approvals}` },
     { title: "到期", dataIndex: "expires_at", width: 180, render: (value: string) => formatDateTime(value) },
     { title: "结果预算", width: 105, render: (_: unknown, item: TaskReadGrantRequestView) => item.max_uses == null ? "旧版不限次" : `${item.max_uses} 次` },
     { title: "授权 ID", dataIndex: "grant_id", width: 250, ellipsis: true, render: (value?: string) => value ? (canAudit ? <Link to={`/audit?task_grant_id=${encodeURIComponent(value)}`}>{value}</Link> : <code>{value}</code>) : "—" },
     { title: "操作", fixed: "right", width: 190, render: (_: unknown, item: TaskReadGrantRequestView) => {
-      const pending = item.status === "pending" && Date.parse(item.expires_at) > Date.now();
+      const pending = item.status === "pending" && !item.review_policy_changed && Date.parse(item.expires_at) > Date.now();
       const canDecide = canReview && item.requester_user_id !== principal?.id && pending;
-      const canIssue = item.status === "approved" && item.requester_user_id === principal?.id && Date.parse(item.expires_at) > Date.now();
+      const canIssue = item.status === "approved" && !item.review_policy_changed && item.requester_user_id === principal?.id && Date.parse(item.expires_at) > Date.now();
       const canRevoke = item.status === "issued" && item.requester_user_id === principal?.id && Boolean(item.grant_id) && !item.grant_revoked_at && Date.parse(item.expires_at) > Date.now();
       return <Space size="small">
-        {canDecide && <Button type="link" size="small" loading={reviewLoading || busyID === item.id} onClick={() => void openReview(item)}>核对并审批</Button>}
+        <Button type="link" size="small" loading={reviewLoading || busyID === item.id} onClick={() => void openReview(item)}>
+          {canDecide ? t("核对并审批", "Review") : t("审批详情", "Review details")}
+        </Button>
         {canIssue && <Button type="link" size="small" loading={busyID === item.id} onClick={() => void issue(item)}>领取密钥</Button>}
         {canRevoke && <Popconfirm title="立即撤销自己的任务授权？" onConfirm={() => void revokeByID(item.grant_id!)}><Button type="link" danger size="small" loading={busyID === item.grant_id}>撤销</Button></Popconfirm>}
-        {!canDecide && !canIssue && !canRevoke && "—"}
       </Space>;
     } },
   ];
@@ -292,8 +302,9 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
       </Popconfirm> },
   ];
 
-  return <PageContainer title="任务授权" subtitle="申请人提交精确只读查询，另一位管理员审批后一次性领取密钥" extra={<Space>
+  return <PageContainer title="任务授权" subtitle="申请人提交精确只读查询，按数据源规则完成审批后一次性领取密钥" extra={<Space wrap>
     <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
+    {canConfigureReview && <TaskReadGrantReviewPolicyButton sources={datasources} onSaved={() => void load()} />}
     <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建申请</Button>
   </Space>}>
     {agentID && <Alert type="info" showIcon message={<Space><span>当前 Agent</span><code>{agentID}</code></Space>} action={<Link to="/task-read-grants">查看全部授权</Link>} style={{ marginBottom: 16 }} />}
@@ -309,7 +320,7 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         <Button danger icon={<StopOutlined />} loading={revokingDelegation} disabled={!revokeDelegationInput.trim()} onClick={() => void revokeDelegation()}>撤销令牌</Button>
       </Space>
     </section>}
-    <Alert type="info" showIcon message="授权范围仍受原策略约束" description={<span>一位申请人、另一位审批人；最长 24 小时，只允许一条精确匹配的简单 SELECT。新申请可设 1–10 次结果预算；预算在返回结果前原子扣减，传输失败不退还。原 Agent 的权限、规则、脱敏和审计继续逐次生效。先在 <Link to="/onboarding">接入向导</Link>检查配置。</span>} style={{ marginBottom: 16 }} />
+    <Alert type="info" showIcon message="授权范围仍受原策略约束" description={<span>每个数据源可要求一位或两位独立审批人，并限制有效期和结果次数。临时密钥只允许一条精确匹配的简单 SELECT。预算在返回结果前扣减，原 Agent 的权限、规则、脱敏和审计继续逐次生效。先在 <Link to="/onboarding">接入向导</Link>检查配置。</span>} style={{ marginBottom: 16 }} />
     {failed && <Alert type="error" showIcon message="授权流程加载失败" description="检查账号的查询执行权限及服务状态。" action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 16 }} />}
     <Typography.Title level={4}>授权申请</Typography.Title>
     <div className="cfg-table"><Table<TaskReadGrantRequestView> rowKey="id" columns={requestColumns} dataSource={requests} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_540 }} /></div>
@@ -330,20 +341,30 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         />
       </div></>}
 
-    <Modal open={Boolean(reviewing)} title="核对任务授权申请" width={700} destroyOnClose maskClosable={false} onCancel={() => setReviewing(null)} footer={[
-      <Button key="close" onClick={() => setReviewing(null)}>取消</Button>,
-      <Button key="reject" danger loading={busyID === reviewing?.id} onClick={() => { if (reviewing) void review(reviewing, false); }}>拒绝</Button>,
-      <Button key="approve" type="primary" loading={busyID === reviewing?.id} onClick={() => { if (reviewing) void review(reviewing, true); }}>确认 SQL 后批准</Button>,
-    ]}>
+    <Modal open={Boolean(reviewing)} title={t("任务授权审批详情", "Task grant review")} width={700} destroyOnClose maskClosable={false} onCancel={() => setReviewing(null)} footer={<Space>
+      <Button onClick={() => setReviewing(null)}>{t("关闭", "Close")}</Button>
+      {canDecideNow && reviewing && <>
+        <Button danger loading={busyID === reviewing.id} onClick={() => void review(reviewing, false)}>{t("拒绝", "Reject")}</Button>
+        <Button type="primary" loading={busyID === reviewing.id} onClick={() => void review(reviewing, true)}>{t("确认 SQL 后批准", "Approve after checking SQL")}</Button>
+      </>}
+    </Space>}>
       {reviewing && <Space direction="vertical" style={{ width: "100%" }}>
         <Typography.Text>申请人：<code>{reviewing.requester_user_id}</code></Typography.Text>
         <Typography.Text>Agent：<code>{reviewing.agent_id}</code>　数据源：<code>{reviewing.datasource_id}</code></Typography.Text>
         <Typography.Text>有效期至：{formatDateTime(reviewing.expires_at)}</Typography.Text>
         <Typography.Text>结果预算：{reviewing.max_uses == null ? "旧版不限次" : `${reviewing.max_uses} 次`}</Typography.Text>
-        <Typography.Text strong>申请的精确 SQL</Typography.Text>
-        <Input.TextArea value={reviewing.sql} rows={6} readOnly aria-label="申请的精确 SQL" />
+        <Typography.Text>{t("审批进度", "Approval progress")} {reviewing.completed_approvals} / {reviewing.required_approvals}</Typography.Text>
+        {reviewing.review_policy_changed && <Alert type="warning" showIcon message={t("审批规则已变更，请按当前规则重新提交。", "The approval policy changed. Submit a new request under the current policy.")} />}
+        <Timeline items={(reviewing.review_timeline ?? []).map((step) => ({
+          color: step.decision === "approved" ? "green" : "red",
+          children: <>{formatDateTime(step.created_at)} · {step.reviewer_user_id} · {step.decision === "approved" ? t("批准", "Approved") : t("拒绝", "Rejected")}</>,
+        }))} />
+        {reviewing.sql && <>
+          <Typography.Text strong>申请的精确 SQL</Typography.Text>
+          <Input.TextArea value={reviewing.sql} rows={6} readOnly aria-label="申请的精确 SQL" />
+        </>}
         <Typography.Text type="secondary">SQL SHA-256：<code>{reviewing.sql_sha256}</code></Typography.Text>
-        <Alert type="warning" showIcon message="只批准已经核对的查询" description="批准后仅申请人可领取一次展示的 Key。请同时核对结果预算；原 Agent 的最小权限、脱敏与审计仍逐次生效。" />
+        {canDecideNow && <Alert type="warning" showIcon message="只批准已经核对的查询" description="完成规定的审批步骤后，仅申请人可领取一次展示的密钥。请同时核对有效期与结果预算。" />}
       </Space>}
     </Modal>
 

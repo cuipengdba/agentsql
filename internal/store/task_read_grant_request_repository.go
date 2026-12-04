@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,12 @@ var (
 const taskRequestColumns = `id, tenant_id, requester_user_id, agent_id, datasource_id,
 	  sql_sha256, sql_ciphertext, request_digest, idempotency_key, expires_at, max_uses, status,
 	  reviewer_user_id, reviewed_at, issued_at, grant_id, created_at,
-	  (SELECT revoked_at FROM task_read_grants WHERE id = task_read_grant_requests.grant_id)`
+	  (SELECT revoked_at FROM task_read_grants WHERE id = task_read_grant_requests.grant_id),
+	  review_policy_revision, required_approvals,
+	  COALESCE((SELECT revision FROM task_read_grant_review_policies p WHERE p.tenant_id=task_read_grant_requests.tenant_id
+	     AND p.datasource_id=task_read_grant_requests.datasource_id), 0),
+	  (SELECT count(*) FROM task_read_grant_review_steps s WHERE s.tenant_id=task_read_grant_requests.tenant_id
+	     AND s.request_id=task_read_grant_requests.id AND s.decision='approved')`
 
 // TaskReadGrantRequestRepository keeps approval and one-time issuance in the
 // metadata database. The request stores encrypted SQL and no usable API key.
@@ -42,6 +48,9 @@ func taskRequestDigest(request model.TaskReadGrantRequest) string {
 	// Preserve v0.8 idempotency digests for requests without a usage budget.
 	if request.MaxUses != nil {
 		input += "\x00max_uses=" + strconv.FormatInt(*request.MaxUses, 10)
+	}
+	if request.ReviewPolicyRevision > 0 {
+		input += "\x00review_policy=" + strconv.FormatInt(request.ReviewPolicyRevision, 10) + ":" + strconv.Itoa(request.RequiredApprovals)
 	}
 	digest := sha256.Sum256([]byte(input))
 	return hex.EncodeToString(digest[:])
@@ -62,24 +71,53 @@ func (repository *TaskReadGrantRequestRepository) Create(ctx context.Context, re
 		(request.MaxUses != nil && (*request.MaxUses < 1 || *request.MaxUses > MaxTaskReadGrantUses)) {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
 	}
-	request.RequestDigest = taskRequestDigest(request)
 	request.Status = "pending"
 	tx, err := repository.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.TaskReadGrantRequest{}, fmt.Errorf("create task read grant request: %w", err)
 	}
 	defer tx.Rollback()
+	if err := repository.lockReviewScope(ctx, tx, tenantID, request.DatasourceID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
+		}
+		return model.TaskReadGrantRequest{}, err
+	}
 	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, request.RequesterUserID, ""); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
 		}
 		return model.TaskReadGrantRequest{}, err
 	}
+	stored, err := repository.byIdempotency(ctx, tx, request.RequesterUserID, request.IdempotencyKey)
+	if err == nil {
+		request.ReviewPolicyRevision = stored.ReviewPolicyRevision
+		request.RequiredApprovals = stored.RequiredApprovals
+		if stored.RequestDigest != taskRequestDigest(request) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+		}
+		return stored, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return model.TaskReadGrantRequest{}, err
+	}
+	policy, err := repository.reviewPolicy(ctx, tx, tenantID, request.DatasourceID)
+	if err != nil {
+		return model.TaskReadGrantRequest{}, err
+	}
+	now = time.Now().UTC()
+	if !request.ExpiresAt.After(now) || request.ExpiresAt.After(now.Add(time.Duration(policy.MaxValiditySeconds)*time.Second)) ||
+		(policy.Revision > 0 && (request.MaxUses == nil || *request.MaxUses > policy.MaxUses)) {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
+	}
+	request.ReviewPolicyRevision = policy.Revision
+	request.RequiredApprovals = policy.RequiredApprovals
+	request.RequestDigest = taskRequestDigest(request)
 	result, err := tx.ExecContext(ctx, repository.bind(`
 INSERT INTO task_read_grant_requests
   (id, tenant_id, requester_user_id, agent_id, datasource_id, sql_sha256,
-   sql_ciphertext, request_digest, idempotency_key, expires_at, max_uses)
-SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+   sql_ciphertext, request_digest, idempotency_key, expires_at, max_uses, review_policy_revision, required_approvals)
+SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ? AND status = 'active')
   AND EXISTS (SELECT 1 FROM tenants WHERE id = ? AND status = 'active' AND agent_access_mode IN ('policy', 'read_only'))
   AND EXISTS (SELECT 1 FROM agents WHERE id = ? AND tenant_id = ? AND status = 'active'
@@ -88,6 +126,7 @@ WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ? AND status = 'a
 ON CONFLICT (tenant_id, requester_user_id, idempotency_key) DO NOTHING`),
 		request.ID, tenantID, request.RequesterUserID, request.AgentID, request.DatasourceID,
 		request.SQLSHA256, request.SQLCiphertext, request.RequestDigest, request.IdempotencyKey, request.ExpiresAt.UTC(), request.MaxUses,
+		request.ReviewPolicyRevision, request.RequiredApprovals,
 		request.RequesterUserID, tenantID, tenantID, request.AgentID, tenantID, now,
 		request.DatasourceID, tenantID)
 	if err != nil {
@@ -105,7 +144,10 @@ ON CONFLICT (tenant_id, requester_user_id, idempotency_key) DO NOTHING`),
 	if err := tx.Commit(); err != nil {
 		return model.TaskReadGrantRequest{}, fmt.Errorf("commit task read grant request: %w", err)
 	}
-	stored, err := repository.byIdempotency(ctx, request.RequesterUserID, request.IdempotencyKey)
+	stored, err = repository.byIdempotency(ctx, repository.db, request.RequesterUserID, request.IdempotencyKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
+	}
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
@@ -115,15 +157,15 @@ ON CONFLICT (tenant_id, requester_user_id, idempotency_key) DO NOTHING`),
 	return stored, nil
 }
 
-func (repository *TaskReadGrantRequestRepository) byIdempotency(ctx context.Context, requesterID, key string) (model.TaskReadGrantRequest, error) {
+func (repository *TaskReadGrantRequestRepository) byIdempotency(ctx context.Context, database taskReviewPolicyReader, requesterID, key string) (model.TaskReadGrantRequest, error) {
 	tenantID, err := repository.requireTenant(ctx, "get task read grant request")
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
-	request, err := scanTaskReadGrantRequest(repository.db.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
+	request, err := scanTaskReadGrantRequest(database.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
 FROM task_read_grant_requests WHERE tenant_id = ? AND requester_user_id = ? AND idempotency_key = ?`), tenantID, requesterID, key))
 	if errors.Is(err, sql.ErrNoRows) {
-		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestInvalid
+		return model.TaskReadGrantRequest{}, err
 	}
 	if err != nil {
 		return model.TaskReadGrantRequest{}, fmt.Errorf("get task read grant request: %w", err)
@@ -191,22 +233,61 @@ func (repository *TaskReadGrantRequestRepository) Review(ctx context.Context, id
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
-	status, action := "rejected", "task_read_grant_reject"
-	if approve {
-		status, action = "approved", "task_read_grant_approve"
-	}
 	tx, err := repository.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.TaskReadGrantRequest{}, fmt.Errorf("review task read grant request: %w", err)
 	}
 	defer tx.Rollback()
+	request, err := repository.lockRequestForReview(ctx, tx, tenantID, id)
+	if err != nil {
+		return model.TaskReadGrantRequest{}, err
+	}
+	if request.Status != "pending" || request.RequesterUserID == reviewerID ||
+		request.CompletedApprovals >= request.RequiredApprovals {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, reviewerID, ""); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+		}
+		return model.TaskReadGrantRequest{}, err
+	}
 	now := time.Now().UTC()
+	if !request.ExpiresAt.After(now) {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	status, decision, action := "rejected", "rejected", "task_read_grant_reject"
+	var finalReviewer *string = &reviewerID
+	var finalReviewTime *time.Time = &now
+	if approve {
+		status, decision, action = "approved", "approved", "task_read_grant_approve"
+		if request.CompletedApprovals+1 < request.RequiredApprovals {
+			status, action = "pending", "task_read_grant_approve_step"
+			finalReviewer, finalReviewTime = nil, nil
+		}
+	}
 	result, err := tx.ExecContext(ctx, repository.bind(`
+INSERT INTO task_read_grant_review_steps
+  (tenant_id,request_id,step,reviewer_user_id,request_digest,decision,created_at)
+VALUES (?,?,?,?,?,?,?)
+ON CONFLICT (tenant_id,request_id,reviewer_user_id) DO NOTHING`),
+		tenantID, id, request.CompletedApprovals+1, reviewerID, request.RequestDigest, decision, now)
+	if err != nil {
+		return model.TaskReadGrantRequest{}, fmt.Errorf("record task read grant review step: %w", err)
+	}
+	if err := checkRowsAffected(result, "task grant reviewer", reviewerID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+		}
+		return model.TaskReadGrantRequest{}, err
+	}
+	result, err = tx.ExecContext(ctx, repository.bind(`
 UPDATE task_read_grant_requests SET status = ?, reviewer_user_id = ?, reviewed_at = ?
 WHERE id = ? AND tenant_id = ? AND requester_user_id <> ? AND status = 'pending'
   AND expires_at > ?
+  AND EXISTS (SELECT 1 FROM users WHERE id = task_read_grant_requests.requester_user_id AND tenant_id = ? AND status = 'active')
   AND EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ? AND status = 'active')`),
-		status, reviewerID, now, id, tenantID, reviewerID, now, reviewerID, tenantID)
+		status, finalReviewer, finalReviewTime, id, tenantID, reviewerID, now, tenantID, reviewerID, tenantID)
 	if err != nil {
 		return model.TaskReadGrantRequest{}, fmt.Errorf("review task read grant request: %w", err)
 	}
@@ -217,7 +298,7 @@ WHERE id = ? AND tenant_id = ? AND requester_user_id <> ? AND status = 'pending'
 	if affected != 1 {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
-	request, err := scanTaskReadGrantRequest(tx.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
+	request, err = scanTaskReadGrantRequest(tx.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
 FROM task_read_grant_requests WHERE id = ? AND tenant_id = ?`), id, tenantID))
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
@@ -246,13 +327,30 @@ func (repository *TaskReadGrantRequestRepository) Issue(ctx context.Context, id,
 		return model.TaskReadGrantRequest{}, fmt.Errorf("issue task read grant: %w", err)
 	}
 	defer tx.Rollback()
-	now := time.Now().UTC()
-	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, requesterID, ""); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
-		}
+	request, err := repository.lockRequestForReview(ctx, tx, tenantID, id)
+	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
+	if request.Status != "approved" || request.RequesterUserID != requesterID || request.ReviewerUserID == nil {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	reviewers, err := repository.issueReviewers(ctx, tx, request)
+	if err != nil {
+		return model.TaskReadGrantRequest{}, err
+	}
+	// All issuers acquire identity rows in the same order, including when
+	// reviewers and requesters are exchanged across different datasources.
+	users := append(reviewers, requesterID)
+	sort.Strings(users)
+	for _, userID := range users {
+		if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, userID, ""); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+			}
+			return model.TaskReadGrantRequest{}, err
+		}
+	}
+	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, repository.bind(`
 UPDATE task_read_grant_requests SET status = 'issued', issued_at = ?, grant_id = ?
 WHERE id = ? AND tenant_id = ? AND requester_user_id = ? AND status = 'approved'
@@ -292,7 +390,7 @@ WHERE r.id = ? AND r.tenant_id = ? AND r.status = 'issued'
 	if affected != 1 {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
-	request, err := scanTaskReadGrantRequest(tx.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
+	request, err = scanTaskReadGrantRequest(tx.QueryRowContext(ctx, repository.bind(`SELECT `+taskRequestColumns+`
 FROM task_read_grant_requests WHERE id = ? AND tenant_id = ?`), id, tenantID))
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
@@ -308,29 +406,37 @@ FROM task_read_grant_requests WHERE id = ? AND tenant_id = ?`), id, tenantID))
 
 func (repository *TaskReadGrantRequestRepository) writeAudit(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest, action, actorID string) error {
 	details, err := json.Marshal(struct {
-		RequestID    string  `json:"request_id"`
-		AgentID      string  `json:"agent_id"`
-		DatasourceID string  `json:"datasource_id"`
-		GrantID      *string `json:"grant_id,omitempty"`
-		SQLSHA256    string  `json:"sql_sha256"`
-		MaxUses      *int64  `json:"max_uses,omitempty"`
-		Status       string  `json:"status"`
-	}{request.ID, request.AgentID, request.DatasourceID, request.GrantID, request.SQLSHA256, request.MaxUses, request.Status})
+		RequestID            string  `json:"request_id"`
+		AgentID              string  `json:"agent_id"`
+		DatasourceID         string  `json:"datasource_id"`
+		GrantID              *string `json:"grant_id,omitempty"`
+		SQLSHA256            string  `json:"sql_sha256"`
+		MaxUses              *int64  `json:"max_uses,omitempty"`
+		Status               string  `json:"status"`
+		ReviewPolicyRevision int64   `json:"review_policy_revision"`
+		RequiredApprovals    int     `json:"required_approvals"`
+		CompletedApprovals   int     `json:"completed_approvals"`
+	}{request.ID, request.AgentID, request.DatasourceID, request.GrantID, request.SQLSHA256, request.MaxUses, request.Status,
+		request.ReviewPolicyRevision, request.RequiredApprovals, request.CompletedApprovals})
 	if err != nil {
 		return err
 	}
+	return repository.writeReviewAudit(ctx, tx, request.TenantID, &request.AgentID, &request.DatasourceID, action, actorID, string(details))
+}
+
+func (repository *TaskReadGrantRequestRepository) writeReviewAudit(ctx context.Context, tx *sql.Tx, tenantID string, agentID, datasourceID *string, action, actorID, details string) error {
 	eventID := uuid.NewString()
 	if repository.auditSeparate {
 		return repository.outbox.Append(ctx, tx, model.ManagementAuditOutbox{
 			EventUUID: eventID, Action: action, ActorType: "user", ActorID: actorID,
-			DetailsJSON: string(details),
+			DetailsJSON: details,
 		})
 	}
-	actorType, encoded := "user", string(details)
-	_, err = insertAuditLog(ctx, tx, repository.dialect, model.AuditLog{
-		TenantID: request.TenantID, AgentID: &request.AgentID, DatasourceID: &request.DatasourceID,
+	actorType := "user"
+	_, err := insertAuditLog(ctx, tx, repository.dialect, model.AuditLog{
+		TenantID: tenantID, AgentID: agentID, DatasourceID: datasourceID,
 		Decision: string(model.DecisionAllow), Action: &action, ActorType: &actorType,
-		ActorID: &actorID, DetailsJSON: &encoded, EventUUID: &eventID,
+		ActorID: &actorID, DetailsJSON: &details, EventUUID: &eventID,
 	})
 	return err
 }
@@ -339,11 +445,13 @@ func scanTaskReadGrantRequest(scanner rowScanner) (model.TaskReadGrantRequest, e
 	var request model.TaskReadGrantRequest
 	var reviewer, grantID sql.NullString
 	var maxUses sql.NullInt64
+	var currentPolicyRevision int64
 	var expiresAt, reviewedAt, issuedAt, createdAt, grantRevokedAt databaseTimestamp
 	if err := scanner.Scan(&request.ID, &request.TenantID, &request.RequesterUserID,
 		&request.AgentID, &request.DatasourceID, &request.SQLSHA256, &request.SQLCiphertext,
 		&request.RequestDigest, &request.IdempotencyKey, &expiresAt, &maxUses, &request.Status,
-		&reviewer, &reviewedAt, &issuedAt, &grantID, &createdAt, &grantRevokedAt); err != nil {
+		&reviewer, &reviewedAt, &issuedAt, &grantID, &createdAt, &grantRevokedAt,
+		&request.ReviewPolicyRevision, &request.RequiredApprovals, &currentPolicyRevision, &request.CompletedApprovals); err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
 	var err error
@@ -356,6 +464,12 @@ func scanTaskReadGrantRequest(scanner rowScanner) (model.TaskReadGrantRequest, e
 		return model.TaskReadGrantRequest{}, err
 	}
 	request.ReviewerUserID = stringPointer(reviewer)
+	request.ReviewPolicyChanged = (request.Status == "pending" || request.Status == "approved") &&
+		request.ReviewPolicyRevision != currentPolicyRevision
+	if request.ReviewPolicyRevision == 0 && request.CompletedApprovals == 0 &&
+		(request.Status == "approved" || request.Status == "issued") && request.ReviewerUserID != nil {
+		request.CompletedApprovals = 1
+	}
 	if maxUses.Valid {
 		request.MaxUses = &maxUses.Int64
 	}

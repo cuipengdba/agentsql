@@ -354,6 +354,18 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "reviewed_at", kind: migrationTime}, {name: "issued_at", kind: migrationTime},
 		{name: "grant_id", kind: migrationText}, {name: "created_at", kind: migrationTime},
 		{name: "max_uses", kind: migrationInt64},
+		{name: "review_policy_revision", kind: migrationInt64}, {name: "required_approvals", kind: migrationInt32},
+	}},
+	{name: "task_read_grant_review_policies", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "datasource_id", kind: migrationText},
+		{name: "revision", kind: migrationInt64}, {name: "required_approvals", kind: migrationInt32},
+		{name: "max_validity_seconds", kind: migrationInt32}, {name: "max_uses", kind: migrationInt64},
+		{name: "updated_by", kind: migrationText}, {name: "updated_at", kind: migrationTime},
+	}},
+	{name: "task_read_grant_review_steps", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "request_id", kind: migrationText},
+		{name: "step", kind: migrationInt32}, {name: "reviewer_user_id", kind: migrationText},
+		{name: "request_digest", kind: migrationText}, {name: "decision", kind: migrationText}, {name: "created_at", kind: migrationTime},
 	}},
 	{name: "permissions", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "code", kind: migrationText}, {name: "description", kind: migrationText},

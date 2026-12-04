@@ -91,24 +91,45 @@ type TaskReadGrant struct {
 // SQL is encrypted for authorized reviewer inspection; the execution key is
 // stored only as a digest on the issued grant.
 type TaskReadGrantRequest struct {
-	ID              string
-	TenantID        string
-	RequesterUserID string
-	AgentID         string
-	DatasourceID    string
-	SQLSHA256       string
-	SQLCiphertext   string
-	RequestDigest   string
-	IdempotencyKey  string
-	MaxUses         *int64
-	ExpiresAt       time.Time
-	Status          string
-	ReviewerUserID  *string
-	ReviewedAt      *time.Time
-	IssuedAt        *time.Time
-	GrantID         *string
-	GrantRevokedAt  *time.Time
-	CreatedAt       time.Time
+	ID                   string
+	TenantID             string
+	RequesterUserID      string
+	AgentID              string
+	DatasourceID         string
+	SQLSHA256            string
+	SQLCiphertext        string
+	RequestDigest        string
+	IdempotencyKey       string
+	ReviewPolicyRevision int64
+	ReviewPolicyChanged  bool
+	RequiredApprovals    int
+	CompletedApprovals   int
+	MaxUses              *int64
+	ExpiresAt            time.Time
+	Status               string
+	ReviewerUserID       *string
+	ReviewedAt           *time.Time
+	IssuedAt             *time.Time
+	GrantID              *string
+	GrantRevokedAt       *time.Time
+	CreatedAt            time.Time
+}
+
+type TaskReadGrantReviewPolicy struct {
+	DatasourceID       string     `json:"datasource_id"`
+	Revision           int64      `json:"revision"`
+	RequiredApprovals  int        `json:"required_approvals"`
+	MaxValiditySeconds int64      `json:"max_validity_seconds"`
+	MaxUses            int64      `json:"max_uses"`
+	UpdatedBy          string     `json:"updated_by,omitempty"`
+	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
+}
+
+type TaskReadGrantReviewStep struct {
+	Step           int       `json:"step"`
+	ReviewerUserID string    `json:"reviewer_user_id"`
+	Decision       string    `json:"decision"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // Datasource is a protected business-database connection target. SQL Server

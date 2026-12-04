@@ -240,6 +240,8 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/task-read-grant-requests/{id}/approve", handler.taskReadGrantRequestsApprove)
 	mux.HandleFunc("POST /api/v1/task-read-grant-requests/{id}/reject", handler.taskReadGrantRequestsReject)
 	mux.HandleFunc("POST /api/v1/task-read-grant-requests/{id}/issue", handler.taskReadGrantRequestsIssue)
+	mux.HandleFunc("GET /api/v1/task-read-grant-review-policies/{datasource}", handler.taskReadGrantReviewPolicy)
+	mux.HandleFunc("PUT /api/v1/task-read-grant-review-policies/{datasource}", handler.taskReadGrantReviewPolicy)
 	mux.HandleFunc("GET /api/v1/datasources", handler.datasourcesList)
 	mux.HandleFunc("GET /api/v1/datasource-types", handler.datasourceTypesList)
 	mux.HandleFunc("POST /api/v1/datasources", handler.datasourcesCreate)
@@ -433,6 +435,8 @@ func requiredPermission(method, path string) (string, bool) {
 		return rbac.PermissionTenantManage, true
 	case path == "/api/v1/agent-access" && method == http.MethodGet:
 		return rbac.PermissionDatasourceManage, true
+	case strings.HasPrefix(path, "/api/v1/task-read-grant-review-policies/"):
+		return rbac.PermissionRoleManage, true
 	case strings.HasPrefix(path, "/api/v1/agents"), strings.HasPrefix(path, "/api/v1/datasources"), path == "/api/v1/datasource-types":
 		return rbac.PermissionDatasourceManage, true
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/task-read-grants/") && strings.HasSuffix(path, "/revoke"):

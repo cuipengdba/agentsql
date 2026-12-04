@@ -118,6 +118,33 @@ BEGIN SELECT RAISE(FAIL, 'injected audit failure'); END`)
 	require.True(t, errors.Is(err, ErrNotFound))
 }
 
+func TestTaskReadGrantReviewPolicyDowngradeRejectsOpenVersionedRequests(t *testing.T) {
+	opened, input := taskGrantRequestFixture(t)
+	ctx := t.Context()
+	repository := opened.TaskReadGrantRequests()
+	previous, err := repository.Create(ctx, input)
+	require.NoError(t, err)
+	_, err = repository.SaveReviewPolicy(ctx, model.TaskReadGrantReviewPolicy{
+		DatasourceID: input.DatasourceID, RequiredApprovals: 2, MaxValiditySeconds: 7200, MaxUses: 1,
+	}, "reviewer-task")
+	require.NoError(t, err)
+	input.ID = "versioned-request"
+	input.IdempotencyKey = "versioned-request-key"
+	one := int64(1)
+	input.MaxUses = &one
+	current, err := repository.Create(ctx, input)
+	require.NoError(t, err)
+	_, err = repository.Review(ctx, current.ID, "reviewer-task", true)
+	require.NoError(t, err)
+	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, 31))
+	var previousStatus, currentStatus string
+	require.NoError(t, opened.metaDB.QueryRowContext(ctx, "SELECT status FROM task_read_grant_requests WHERE id=?", previous.ID).Scan(&previousStatus))
+	require.NoError(t, opened.metaDB.QueryRowContext(ctx, "SELECT status FROM task_read_grant_requests WHERE id=?", current.ID).Scan(&currentStatus))
+	require.Equal(t, "pending", previousStatus)
+	require.Equal(t, "rejected", currentStatus)
+	require.NoError(t, Migrate(ctx, opened.metaDB, DialectSQLite))
+}
+
 func TestTaskReadGrantRequestRollbackRevokesIssuedKeys(t *testing.T) {
 	opened, input := taskGrantRequestFixture(t)
 	ctx := context.Background()
@@ -132,7 +159,7 @@ func TestTaskReadGrantRequestRollbackRevokesIssuedKeys(t *testing.T) {
 	require.NoError(t, err)
 	current, latest, err := MetadataMigrationVersions(ctx, opened.metaDB, DialectSQLite, false)
 	require.NoError(t, err)
-	require.Equal(t, 30, current)
+	require.Equal(t, 31, current)
 	require.Equal(t, current, latest)
 	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current))
 	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current-1))
@@ -146,6 +173,7 @@ func TestTaskReadGrantRequestRollbackRevokesIssuedKeys(t *testing.T) {
 	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current-9))
 	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current-10))
 	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current-11))
+	require.NoError(t, RollbackMetadataMigration(ctx, opened.metaDB, DialectSQLite, false, current-12))
 	var revokedCount int
 	require.NoError(t, opened.metaDB.QueryRowContext(ctx,
 		`SELECT count(*) FROM task_read_grants WHERE id = ? AND revoked_at IS NOT NULL`,
@@ -177,6 +205,7 @@ func TestV070SQLiteSchemaUpgradeAndBackupRestorePreserveExistingGrant(t *testing
 
 	raw, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
+	require.NoError(t, RollbackMetadataMigration(ctx, raw, DialectSQLite, false, 31))
 	require.NoError(t, RollbackMetadataMigration(ctx, raw, DialectSQLite, false, 30))
 	require.NoError(t, RollbackMetadataMigration(ctx, raw, DialectSQLite, false, 29))
 	require.NoError(t, RollbackMetadataMigration(ctx, raw, DialectSQLite, false, 28))
@@ -194,7 +223,7 @@ func TestV070SQLiteSchemaUpgradeAndBackupRestorePreserveExistingGrant(t *testing
 	require.NoError(t, err)
 	options := MetadataOptions{Driver: DialectSQLite, SQLitePath: path, AutoMigrate: false}
 	_, err = OpenMetadata(ctx, options, []byte(testSecret))
-	require.ErrorContains(t, err, "current=18 latest=30")
+	require.ErrorContains(t, err, "current=18 latest=31")
 	raw, err = sql.Open("sqlite", path)
 	require.NoError(t, err)
 	require.NoError(t, MigrateMetadata(ctx, raw, DialectSQLite, false))
@@ -213,7 +242,7 @@ func TestV070SQLiteSchemaUpgradeAndBackupRestorePreserveExistingGrant(t *testing
 	current, latest, err := MetadataMigrationVersions(ctx, raw, DialectSQLite, false)
 	require.NoError(t, err)
 	require.Equal(t, 18, current)
-	require.Equal(t, 30, latest)
+	require.Equal(t, 31, latest)
 	var stillPresent int
 	require.NoError(t, raw.QueryRowContext(ctx,
 		`SELECT count(*) FROM task_read_grants WHERE id = ? AND revoked_at IS NULL`, legacy.ID).Scan(&stillPresent))
