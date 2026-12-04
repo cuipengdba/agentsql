@@ -19,9 +19,13 @@ type doctorLiveTarget struct {
 	status  string
 	version string
 	service string
+	budget  string
 }
 
-func doctorLiveTargets(gateway, chatbi, release string) ([]doctorLiveTarget, error) {
+func doctorLiveTargets(gateway, chatbi, release string, requireSharedQueryBudget bool) ([]doctorLiveTarget, error) {
+	if requireSharedQueryBudget && gateway == "" {
+		return nil, errors.New("doctor shared query budget check requires --gateway-url")
+	}
 	if gateway == "" && chatbi == "" {
 		if release != "" {
 			return nil, errors.New("doctor version check requires a live endpoint")
@@ -37,9 +41,13 @@ func doctorLiveTargets(gateway, chatbi, release string) ([]doctorLiveTarget, err
 		if err != nil {
 			return nil, err
 		}
+		readiness := doctorLiveTarget{name: "gateway_readiness", base: base, path: "/readyz", status: "ready"}
+		if requireSharedQueryBudget {
+			readiness.budget = "postgres_shared"
+		}
 		targets = append(targets,
 			doctorLiveTarget{name: "gateway_health", base: base, path: "/healthz", status: "ok", version: release},
-			doctorLiveTarget{name: "gateway_readiness", base: base, path: "/readyz", status: "ready"})
+			readiness)
 	}
 	if chatbi != "" {
 		base, err := doctorLiveOrigin(chatbi)
@@ -95,9 +103,10 @@ func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doct
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxHealthBodySize+1))
 	var probe struct {
-		Status  string `json:"status"`
-		Version string `json:"version"`
-		Service string `json:"service"`
+		Status             string `json:"status"`
+		Version            string `json:"version"`
+		Service            string `json:"service"`
+		GatewayQueryBudget string `json:"gateway_query_budget"`
 	}
 	if err != nil || len(body) > maxHealthBodySize || json.Unmarshal(body, &probe) != nil ||
 		probe.Status != target.status || (target.service != "" && probe.Service != target.service) {
@@ -105,6 +114,9 @@ func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doct
 	}
 	if target.version != "" && probe.Version != target.version {
 		return errors.New("verify that the service runs the expected release")
+	}
+	if target.budget != "" && probe.GatewayQueryBudget != target.budget {
+		return errors.New("verify that the gateway is using PostgreSQL shared query admission")
 	}
 	return nil
 }

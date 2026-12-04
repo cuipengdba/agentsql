@@ -86,7 +86,7 @@ func TestDoctorLiveChecksDoNotFollowRedirectsOrEchoURLCredentials(t *testing.T) 
 		http.Redirect(w, r, redirected.URL+"/"+secret, http.StatusTemporaryRedirect)
 	}))
 	defer gateway.Close()
-	targets, err := doctorLiveTargets(gateway.URL, "", "v5.10.0")
+	targets, err := doctorLiveTargets(gateway.URL, "", "v5.10.0", false)
 	require.NoError(t, err)
 	report := doctorReport{Status: "ready", ReadOnly: true}
 	inspectLiveDeployment(t.Context(), &report, targets)
@@ -95,7 +95,35 @@ func TestDoctorLiveChecksDoNotFollowRedirectsOrEchoURLCredentials(t *testing.T) 
 	encoded, err := json.Marshal(report)
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), secret)
-	_, err = doctorLiveTargets(strings.Replace(gateway.URL, "://", "://"+secret+"@", 1), "", "v5.10.0")
+	_, err = doctorLiveTargets(strings.Replace(gateway.URL, "://", "://"+secret+"@", 1), "", "v5.10.0", false)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), secret)
+}
+
+func TestDoctorRequiresSharedAdmissionWhenRequested(t *testing.T) {
+	var shared atomic.Bool
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			_, _ = io.WriteString(w, `{"status":"ok","version":"v5.10.0"}`)
+			return
+		}
+		if shared.Load() {
+			_, _ = io.WriteString(w, `{"status":"ready","gateway_query_budget":"postgres_shared"}`)
+		} else {
+			_, _ = io.WriteString(w, `{"status":"ready"}`)
+		}
+	}))
+	defer gateway.Close()
+	targets, err := doctorLiveTargets(gateway.URL, "", "v5.10.0", true)
+	require.NoError(t, err)
+	report := doctorReport{Status: "ready", ReadOnly: true}
+	inspectLiveDeployment(t.Context(), &report, targets)
+	require.Equal(t, "blocked", report.Status)
+	require.Equal(t, "blocked", report.Checks[1].Status)
+	shared.Store(true)
+	report = doctorReport{Status: "ready", ReadOnly: true}
+	inspectLiveDeployment(t.Context(), &report, targets)
+	require.Equal(t, "ready", report.Status)
+	_, err = doctorLiveTargets("", gateway.URL, "v5.10.0", true)
+	require.ErrorContains(t, err, "--gateway-url")
 }
