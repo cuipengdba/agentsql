@@ -55,6 +55,10 @@ export const updateUser = (id: string, data: { tenant_id: string; display_name?:
   request<UserView>({ method: "PUT", url: `/users/${encodeURIComponent(id)}`, data });
 export const deleteUser = (id: string, tenantID: string) =>
   request<{ deleted: boolean }>({ method: "DELETE", url: `/users/${encodeURIComponent(id)}`, params: tenantParams(tenantID) });
+export const offboardExternalUser = (id: string, tenantID: string) =>
+  request<{ user_id: string; status: "disabled"; sessions_revoked: number; grants_revoked: number; requests_canceled: number }>({
+    method: "POST", url: `/users/${encodeURIComponent(id)}/offboard`, params: tenantParams(tenantID),
+  });
 
 export const listRoles = (tenantID: string) => request<RoleView[]>({ method: "GET", url: "/roles", params: tenantParams(tenantID) });
 export const listPermissions = () => request<PermissionView[]>({ method: "GET", url: "/permissions" });

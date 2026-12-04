@@ -210,6 +210,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v1/users/{id}", handler.usersUpdate)
 	mux.HandleFunc("DELETE /api/v1/users/{id}", handler.usersDelete)
 	mux.HandleFunc("PUT /api/v1/users/{id}/roles", handler.usersSetRoles)
+	mux.HandleFunc("POST /api/v1/users/{id}/offboard", handler.usersOffboardExternal)
 	mux.HandleFunc("GET /api/v1/roles", handler.rolesList)
 	mux.HandleFunc("POST /api/v1/roles", handler.rolesCreate)
 	mux.HandleFunc("GET /api/v1/roles/{id}", handler.rolesGet)
@@ -590,7 +591,7 @@ func (handler *Handler) newSession(ctx context.Context, principal rbac.Principal
 	refreshExpires := now.Add(adminRefreshTokenLifetime)
 	err = handler.deps.Runtime.Store.AdminSessions().CreateRefreshSession(ctx, store.AdminRefreshSession{
 		FamilyID: familyID, TokenHash: refreshHash, TenantID: principal.TenantID, UserID: principal.UserID,
-		Username: principal.Username, CreatedAt: now, ExpiresAt: refreshExpires,
+		Username: principal.Username, CreatedAt: now, ExpiresAt: refreshExpires, RequireActiveUser: true,
 	})
 	if err != nil {
 		return nil, err

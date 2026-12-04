@@ -24,13 +24,14 @@ var (
 // TokenHash is a SHA-256 digest encoded as lowercase hexadecimal; plaintext
 // refresh tokens never cross into the store package.
 type AdminRefreshSession struct {
-	FamilyID  string
-	TokenHash string
-	TenantID  string
-	UserID    string
-	Username  string
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	FamilyID          string
+	TokenHash         string
+	TenantID          string
+	UserID            string
+	Username          string
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	RequireActiveUser bool
 }
 
 // AdminSessionRepository persists administrator access-token revocations and
@@ -53,6 +54,19 @@ func (repository *AdminSessionRepository) CreateRefreshSession(ctx context.Conte
 			_ = tx.Rollback()
 		}
 	}()
+	if session.RequireActiveUser {
+		// Take the same user-row write lock as offboarding before creating a
+		// family. A disabled user cannot acquire a family a later login revives.
+		locked, err := tx.ExecContext(ctx, repository.bind(`
+UPDATE users SET updated_at=updated_at WHERE tenant_id=? AND id=? AND username=? AND status='active'`),
+			session.TenantID, session.UserID, session.Username)
+		if err != nil {
+			return fmt.Errorf("create admin refresh session: confirm active user: %w", err)
+		}
+		if err := checkRowsAffected(locked, "user", session.UserID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, repository.bind(`DELETE FROM admin_access_revocations WHERE expires_at<=?`), session.CreatedAt); err != nil {
 		return fmt.Errorf("create admin refresh session: clean access revocations: %w", err)
 	}

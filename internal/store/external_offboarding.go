@@ -1,0 +1,86 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/cuipengdba/agentsql/internal/model"
+	"github.com/google/uuid"
+)
+
+var ErrExternalOffboardingScope = errors.New("offboarding requires a different user with a provisioned external identity")
+
+type ExternalOffboardingResult struct {
+	UserID           string `json:"user_id"`
+	Status           string `json:"status"`
+	SessionsRevoked  int64  `json:"sessions_revoked"`
+	GrantsRevoked    int64  `json:"grants_revoked"`
+	RequestsCanceled int64  `json:"requests_canceled"`
+}
+
+// OffboardExternalUser disables a mapped identity without deleting its provider
+// binding. Local session and grant revocations share the metadata transaction
+// with the offboarding audit event.
+func (store *Store) OffboardExternalUser(ctx context.Context, tenantID, userID, actorID string) (ExternalOffboardingResult, error) {
+	if ctx == nil || rbacScope(tenantID) != nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(actorID) == "" || userID == actorID {
+		return ExternalOffboardingResult{}, ErrExternalOffboardingScope
+	}
+	scoped, err := WithTenant(ctx, tenantID)
+	if err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	repository := store.RBAC()
+	tx, err := repository.db.BeginTx(scoped, nil)
+	if err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC()
+	updated, err := tx.ExecContext(scoped, repository.bind(`
+UPDATE users SET status='disabled', updated_at=? WHERE tenant_id=? AND id=? AND auth_provider <> 'local'
+  AND EXISTS (SELECT 1 FROM auth_identities i WHERE i.tenant_id=users.tenant_id AND i.user_id=users.id)`), now, tenantID, userID)
+	if err != nil {
+		return ExternalOffboardingResult{}, fmt.Errorf("disable external user: %w", err)
+	}
+	if err := checkRowsAffected(updated, "user", userID); err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	result := ExternalOffboardingResult{UserID: userID, Status: "disabled"}
+	steps := []struct {
+		query string
+		args  []any
+		count *int64
+	}{
+		{`UPDATE admin_refresh_families SET revoked_at=? WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.SessionsRevoked},
+		{`UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND issuer_user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.GrantsRevoked},
+		{`UPDATE task_read_grant_requests SET status='rejected', reviewer_user_id=NULL, reviewed_at=?
+WHERE tenant_id=? AND requester_user_id=? AND status IN ('pending','approved')`, []any{now, tenantID, userID}, &result.RequestsCanceled},
+	}
+	for _, step := range steps {
+		rows, err := tx.ExecContext(scoped, repository.bind(step.query), step.args...)
+		if err != nil {
+			return ExternalOffboardingResult{}, fmt.Errorf("revoke external user access: %w", err)
+		}
+		*step.count, err = rows.RowsAffected()
+		if err != nil {
+			return ExternalOffboardingResult{}, err
+		}
+	}
+	details, err := json.Marshal(result)
+	if err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	if err := store.Outbox().Append(scoped, tx, model.ManagementAuditOutbox{
+		EventUUID: uuid.NewString(), Action: "external_identity.offboard", ActorType: "admin", ActorID: actorID, DetailsJSON: string(details),
+	}); err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ExternalOffboardingResult{}, err
+	}
+	return result, nil
+}
