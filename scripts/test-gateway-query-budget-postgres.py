@@ -56,6 +56,14 @@ def document(base, route, body=None, token=None):
     return response.get("data", response)
 
 
+def require_allowed(response, value):
+    data = response.get("data") or {}
+    actual = data.get("result") or {}
+    shape = {key: response.get(key) for key in ("decision", "error_code", "error_stage", "rpc_error")}
+    assert response.get("decision") == "allow" and data.get("audit_id", 0) > 0, shape
+    assert actual.get("Rows") == [[str(value)]], "Unexpected synthetic result"
+
+
 class MCP:
     def __init__(self, base, key):
         self.base = base
@@ -250,8 +258,7 @@ theme:
         second = start_gateway(2)
         assert first != second
         for address in (first, second):
-            positive = MCP(address, key).query()
-            assert positive.get("decision") == "allow" and positive.get("audit_id")
+            require_allowed(MCP(address, key).query(), 17)
         print("TWO_EXACT_GATEWAY_PROCESSES_READY", flush=True)
 
         # External maintenance holds the synthetic table while five real
@@ -275,12 +282,14 @@ theme:
                 SELECT count(*) FROM gateway_rate_leases WHERE expires_at > clock_timestamp();
             """) == "5", timeout=8)
             denied = other_gateway.query()
-            assert denied.get("decision") == "deny" and not denied.get("data")
-            assert "R008" in json.dumps(denied), "Expected the gateway concurrency rule to deny"
-            independent = unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1")
-            assert independent.get("decision") == "allow" and independent.get("audit_id")
+            deny_data = denied.get("data") or {}
+            assert denied.get("decision") == "deny" and not deny_data.get("result")
+            assert any(hit.get("RuleID") == "R008" and "并发" in hit.get("Message", "")
+                       for hit in deny_data.get("hits", [])), "Expected the gateway concurrency rule to deny"
+            require_allowed(unrelated_agent.query("SELECT id FROM public.secondary LIMIT 1"), 29)
             assert locker.wait(timeout=20) == 0
-            assert all(result.result(timeout=25).get("decision") == "allow" for result in pending)
+            for result in pending:
+                require_allowed(result.result(timeout=25), 17)
         print(f"SHARED_GATEWAY_CONCURRENCY=PASS source={expected_source} held=5 denied=1 independent_agent=1", flush=True)
 
         docker("stop", "-t", "5", metadata)
@@ -297,14 +306,13 @@ theme:
                 "MCP tools/call returned HTTP 500", "MCP tools/call returned HTTP 503",
             }, str(exc)
         else:
-            assert failed.get("decision") != "allow" and not failed.get("data")
+            assert failed.get("decision") != "allow" and not (failed.get("data") or {}).get("result")
         print("SHARED_GATEWAY_METADATA_OUTAGE=PASS no_result=true both_unready=true", flush=True)
 
         docker("start", metadata)
         for address in (first, second):
             wait_ready(address)
-            recovered = MCP(address, key).query()
-            assert recovered.get("decision") == "allow" and recovered.get("audit_id")
+            require_allowed(MCP(address, key).query(), 17)
         print("SHARED_GATEWAY_METADATA_RECOVERY=PASS both_ready=true controlled_query=true", flush=True)
 
 
