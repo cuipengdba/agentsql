@@ -35,6 +35,15 @@ VALUES ('issuer-task', 'tenant_default', 'issuer-task', 'Issuer', 'test-hash', '
 	require.NoError(t, err)
 	require.Empty(t, grant.RevokedAt)
 	require.Equal(t, hash, grant.KeyHash)
+	inventoryStatus := func(want string) {
+		t.Helper()
+		items, err := opened.TaskReadGrants().ListByAgent(ctx, agent.ID)
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		require.Equal(t, grant.ID, items[0].ID)
+		require.Equal(t, want, items[0].InventoryStatus)
+	}
+	inventoryStatus("conditions_met")
 
 	temporaryAgent, err := opened.Agents().GetByAPIKeyHash(ctx, HashAPIKey(plain))
 	require.NoError(t, err)
@@ -58,18 +67,32 @@ VALUES ('issuer-task', 'tenant_default', 'issuer-task', 'Issuer', 'test-hash', '
 	for _, subject := range []struct {
 		table string
 		id    string
+		state string
 	}{
-		{table: "users", id: "issuer-task"},
-		{table: "agents", id: agent.ID},
-		{table: "tenants", id: DefaultTenantID},
+		{table: "users", id: "issuer-task", state: "issuer_unavailable"},
+		{table: "agents", id: agent.ID, state: "agent_unavailable"},
+		{table: "tenants", id: DefaultTenantID, state: "workspace_unavailable"},
 	} {
 		_, err = opened.metaDB.ExecContext(ctx, "UPDATE "+subject.table+" SET status='disabled' WHERE id=?", subject.id)
 		require.NoError(t, err)
 		require.ErrorIs(t, check(DefaultTenantID, agent.ID, datasource.ID, grant.SQLSHA256, time.Now()), ErrTaskReadGrantInvalid, subject.table)
+		inventoryStatus(subject.state)
 		_, err = opened.metaDB.ExecContext(ctx, "UPDATE "+subject.table+" SET status='active' WHERE id=?", subject.id)
 		require.NoError(t, err)
 		require.NoError(t, check(DefaultTenantID, agent.ID, datasource.ID, grant.SQLSHA256, time.Now()), subject.table)
+		inventoryStatus("conditions_met")
 	}
+	past := time.Now().UTC().Add(-time.Hour)
+	_, err = opened.metaDB.ExecContext(ctx, "UPDATE agents SET expires_at=? WHERE id=?", past, agent.ID)
+	require.NoError(t, err)
+	inventoryStatus("agent_unavailable")
+	_, err = opened.metaDB.ExecContext(ctx, "UPDATE agents SET expires_at=NULL WHERE id=?", agent.ID)
+	require.NoError(t, err)
+	_, err = opened.metaDB.ExecContext(ctx, "UPDATE task_read_grants SET expires_at=? WHERE id=?", past, grant.ID)
+	require.NoError(t, err)
+	inventoryStatus("expired")
+	_, err = opened.metaDB.ExecContext(ctx, "UPDATE task_read_grants SET expires_at=? WHERE id=?", grant.ExpiresAt, grant.ID)
+	require.NoError(t, err)
 
 	otherCtx, err := WithTenant(ctx, "other-tenant")
 	require.NoError(t, err)
@@ -85,6 +108,7 @@ VALUES ('issuer-task', 'tenant_default', 'issuer-task', 'Issuer', 'test-hash', '
 	revoked, err := opened.TaskReadGrants().Revoke(ctx, grant.ID)
 	require.NoError(t, err)
 	require.NotNil(t, revoked.RevokedAt)
+	inventoryStatus("revoked")
 	require.ErrorIs(t, check(DefaultTenantID, agent.ID, datasource.ID, grant.SQLSHA256, time.Now()), ErrTaskReadGrantInvalid)
 	_, err = opened.Agents().GetByAPIKeyHash(ctx, hash)
 	require.ErrorIs(t, err, ErrAgentNotFound)

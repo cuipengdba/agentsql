@@ -14,6 +14,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v5.1.0 | In development | [Temporary grant inventory and diagnostics](docs/en/v5.1.0-design.md) |
 | v5.0.0 | [Release page](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent Access Center](docs/en/v5.0.0-agent-access.md) with a workspace access ceiling, temporary grants, revocation, and audit. |
 | v4.26.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)) | File import, exact query results and per-measure chart units. [Usage guide](docs/en/v4.26.0-query-guide.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md). |
 | v4.25.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)) | Authorized source ranking, follow-up context and index recovery. [Usage guide](docs/en/v4.25.0-query-guide.md) · [Acceptance and limits](docs/en/v4.25.0-acceptance.md). |
@@ -110,6 +111,25 @@ The user's 2026-10-23 instruction authorizes sequential delivery of ten releases
 3. Fixed-version real model business scenarios pass. Successful configuration diagnostics or simulated SQL responses do not replace business acceptance. Legacy v1 configuration retains only its previous workspace-level compatibility boundary.
 4. Migration and restoration separately cover combined and split storage. Old binaries must not open the new schema; rollback restores the complete matching backup set.
 5. Mark the version released only after sealed-commit CI, official signatures, public images, website, Live Demo and public smoke tests pass. Existing database support tiers are unchanged.
+## Development plan for v5.1.0 through v5.10.0
+
+v5.0.0 shipped the workspace access ceiling, temporary grants, revocation, and audit. The next releases help administrators inspect grants and the effect of policy changes, then extend identity, Q&A, audit evidence, and delivery. Planned entries describe development targets. Each release's verification defines its published support.
+
+| Version | Main work | Dependencies and release checks |
+| --- | --- | --- |
+| v5.1.0 | **Temporary grant inventory and diagnostics**. The server distinguishes revoked, expired, exhausted and paused grants, and reports unavailable identities or data sources. The console can filter by status. | Builds on v5.0.0 grants and audit. Verify denials for regular members and cross-tenant reads, changes after pause or resumption, and compatibility with older grants. |
+| v5.2.0 | **Permission change preview**. Compare proposed and current policy, show affected Agents, data sources, and objects, and record the revision used for approval. | Depends on the v5.1.0 inventory boundaries. Verify confirmation for broader access, invalidation after revision drift, and failure without a policy write. |
+| v5.3.0 | **Enterprise identity and offboarding**. Build on OAuth/OIDC with organizational mapping, account suspension, and credential revocation workflows. | Depends on scoped and versioned permissions. Verify identity reassignment, cross-workspace isolation, denial for old sessions, and behavior during a directory outage. |
+| v5.4.0 | **Governed Q&A metrics**. Add reusable metric definitions with release and rollback controls. Q&A and dashboards can show the definition in use. | Depends on authorized SQL and model execution. Check metric consistency, reader grants, revocation, and historical changes with a real local model and PostgreSQL. |
+| v5.5.0 | **Tiered approvals and time-bound exceptions**. Add configurable approval stages with a separate approver, limited activation, and an event timeline for high-risk access. | Depends on policy revisions and identity governance. Verify duplicate submission, self-approval, timeouts, revocation, and replay rejection after a change. |
+| v5.6.0 | **Verifiable audit delivery**. Export evidence by workspace and time range, support independent signature verification, and reconcile external archives. | Depends on stable grant and approval IDs. Verify export isolation, secret filtering, gaps and reordering, and recovery after an archive failure. |
+| v5.7.0 | **Database capability verification**. Extend evidence for column permissions and two-table queries within the supported MySQL 8.4 scope, and report boundaries in the capability matrix. | Verify object identity changes, revocation, masking, and audit with the specified version and driver. Publish support for scenarios that pass. |
+| v5.8.0 | **Multi-instance operation and failure isolation**. Improve shared quotas, topology health, control-plane recovery, and repeatable load measurements. | Depends on audit reconciliation and verified database paths. Retest cross-node revocation, workspace isolation, and fail-closed behavior under pressure. |
+| v5.9.0 | **Offline delivery and recovery rehearsal**. Improve independent signature verification, preflight, two-architecture upgrade and rollback guidance, and multi-instance recovery instructions. | Depends on the v5.8.0 topology. Test offline install, upgrade from the prior formal release, recovery after failure, and backup restore. |
+| v5.10.0 | **Production delivery baseline**. Exercise identity, grants, approval, Q&A, MCP, audit, and recovery together, with repeatable operational checks. | Depends on evidence from the preceding nine releases. Publish a support matrix based on coverage. Live customer pilots require separate authorization. |
+
+After the [release checks](docs/en/RELEASE_ROUTINE.md) pass, update the official website, publish the GitHub release, and update Gitee as the mirror for mainland China. Compare commits, tags, and release notes across both repositories and check the public website and demo. Verify mirrored downloads and link to the original GitHub downloads for assets exceeding Gitee's quota.
+
 ## Follow-up direction
 
 | direction | Start condition |

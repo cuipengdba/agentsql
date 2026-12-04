@@ -83,6 +83,8 @@ type TaskReadGrant struct {
 	ExpiresAt    time.Time
 	RevokedAt    *time.Time
 	CreatedAt    time.Time
+	// InventoryStatus describes metadata checked when an admin lists grants.
+	InventoryStatus string
 }
 
 // TaskReadGrantRequest is the approval record for one exact-query grant. The

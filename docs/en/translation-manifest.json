@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "084c2ca0e7652905848b2eaa4e9c7cf1e23e9ed25757741ce20ec7aeaf65db61"
+      "source_sha256": "b338ac959435bd163d4898c4fb32f2556d64c30e151f7be46b472dcabc3a5b36"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "7ee259bfd2a71c827848c3afc03b00657ec3cc12e9b8685a8bd90f833a73b570"
+      "source_sha256": "92e8ac5434d096f46504b4f23b2d0bfc810bdc03818c7e63a9f493b0f898d5ca"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "1a969c9a93eab979d5f0b5224c3719754ffdd7edab57117535335dcaf1b203c9"
+      "source_sha256": "6f4a326b606c1fd860e5b0d91ab374b5c5647827573ccf9317a2509c157043d4"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1560,6 +1560,11 @@
       "source": "docs/v5.0.0-agent-access.md",
       "english": "docs/en/v5.0.0-agent-access.md",
       "source_sha256": "7e581b94605e12c4f34851f9105c79238d059af671ab0bc633f225ad43e28bd9"
+    },
+    {
+      "source": "docs/v5.1.0-design.md",
+      "english": "docs/en/v5.1.0-design.md",
+      "source_sha256": "adebead75ef40a2d5a5f1c84f2d4f8019998e40b9da5f04e86a3cb31cd529f8a"
     }
   ]
 }

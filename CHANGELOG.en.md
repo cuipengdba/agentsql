@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.1.0]
+
+- [Temporary grant inventory](docs/en/v5.1.0-design.md) shows and filters issued key status in the Agent Access Center, including expiration, budget exhaustion, and workspace pause. Administrators can revoke outstanding grants while paused and look up audit by grant ID.
+- The grant list adds `inventory_status` and retains its existing fields and order. Requests still check current access and no database schema migration is required.
+
 ## [v5.0.0]
 
 - The [Agent Access Center](docs/en/v5.0.0-agent-access.md) connects a workspace access ceiling with temporary read grants, revocation, and Agent-scoped audit.

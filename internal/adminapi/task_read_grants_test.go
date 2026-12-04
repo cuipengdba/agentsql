@@ -90,6 +90,45 @@ func approveAndIssueTaskGrant(t *testing.T, fixture *adminFixture, requester, re
 	return requestID, response.Data.ID, response.Data.APIKey
 }
 
+func TestTaskReadGrantInventoryPauseAndRevoke(t *testing.T) {
+	fixture := newAdminFixture(t)
+	permissions := []string{rbac.PermissionStrategyManage, rbac.PermissionQueryExecute}
+	reviewer := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "inventory-reviewer", permissions)
+	other := taskGrantTestToken(t, fixture, "inventory-other-tenant", "inventory-other", permissions)
+	member := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "inventory-member", []string{rbac.PermissionQueryExecute})
+	const sqlText = "SELECT id FROM public.customers LIMIT 1"
+	_, grantID, key := approveAndIssueTaskGrant(t, fixture, fixture.adminToken, reviewer, sqlText)
+	list := "/api/v1/task-read-grants?agent_id=" + fixture.agent.ID
+	get := func(want string) {
+		t.Helper()
+		status, raw := fixture.request(http.MethodGet, list, reviewer, "")
+		require.Equal(t, http.StatusOK, status, raw)
+		require.Contains(t, raw, grantID)
+		require.Contains(t, raw, `"inventory_status":"`+want+`"`)
+		for _, sensitive := range []string{key, sqlText, "api_key", "key_hash", "sql_sha256"} {
+			require.NotContains(t, raw, sensitive)
+		}
+	}
+	get("conditions_met")
+	status, raw := fixture.request(http.MethodGet, list, other, "")
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, raw, `"data":[]`)
+	status, _ = fixture.request(http.MethodGet, list, member, "")
+	require.Equal(t, http.StatusForbidden, status)
+
+	status, raw = fixture.request(http.MethodPut, "/api/v1/agent-access", fixture.adminToken, `{"mode":"disabled","revision":0}`)
+	require.Equal(t, http.StatusOK, status, raw)
+	get("workspace_paused")
+	status, raw = fixture.request(http.MethodPost, "/api/v1/task-read-grants/"+grantID+"/revoke", fixture.adminToken, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	get("revoked")
+	status, raw = fixture.request(http.MethodPut, "/api/v1/agent-access", fixture.adminToken, `{"mode":"policy","revision":1}`)
+	require.Equal(t, http.StatusOK, status, raw)
+	get("revoked")
+	_, err := auth.NewAuthenticator(fixture.store.Agents()).Authenticate(context.Background(), key)
+	require.Error(t, err)
+}
+
 func TestTaskReadGrantApprovalLifecycleAndSQLBoundary(t *testing.T) {
 	fixture := newAdminFixture(t)
 	reviewer := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "reviewer-lifecycle",

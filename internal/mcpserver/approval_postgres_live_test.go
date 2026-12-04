@@ -2,11 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/pipeline"
+	"github.com/cuipengdba/agentsql/internal/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog"
@@ -48,13 +52,14 @@ func TestPostgresApprovedWriteRealE2E(t *testing.T) {
 	gateway := executor.NewGateway(false)
 	t.Cleanup(func() { require.NoError(t, gateway.CloseAll()) })
 	fixture.runtime.Pipeline, err = pipeline.New(pipeline.Ports{
-		Authenticator: auth.NewAuthenticator(fixture.runtime.Store.Agents()),
-		Datasources:   fixture.runtime.Store.Datasources(),
-		Policies:      fixture.runtime.Store.Policies(),
-		Executors:     gateway,
-		Approvals:     fixture.runtime.Store.Approvals(),
-		Audit:         audit.NewRecorder(fixture.runtime.Store.AuditLogs()),
-		Redactors:     fixture.redactors,
+		Authenticator:  auth.NewAuthenticator(fixture.runtime.Store.Agents()),
+		Datasources:    fixture.runtime.Store.Datasources(),
+		Policies:       fixture.runtime.Store.Policies(),
+		Executors:      gateway,
+		Approvals:      fixture.runtime.Store.Approvals(),
+		TaskReadGrants: fixture.runtime.Store.TaskReadGrants(),
+		Audit:          audit.NewRecorder(fixture.runtime.Store.AuditLogs()),
+		Redactors:      fixture.redactors,
 	}, mcpTestSecret)
 	require.NoError(t, err)
 	address := &url.URL{Scheme: "postgres", Host: host + ":" + strconv.Itoa(port), Path: "/agentsqltest"}
@@ -187,4 +192,91 @@ func TestPostgresApprovedWriteRealE2E(t *testing.T) {
 	_, err = fixture.runtime.Store.UpdateAgentAccess(ctx, model.AgentAccessPolicy, 2, "test-dba")
 	require.NoError(t, err)
 	require.Contains(t, call("query", queryArgs), `"decision":"allow"`)
+
+	t.Run("temporary grant inventory and paused revocation", func(t *testing.T) {
+		database := fixture.runtime.Store
+		const issuerID = "live-test-issuer"
+		_, err := database.RBAC().CreateUser(ctx, model.User{
+			ID: issuerID, TenantID: store.DefaultTenantID, Username: issuerID,
+			PasswordHash: "integration-fixture", Status: "active",
+		})
+		require.NoError(t, err)
+		taskKey, taskHash, err := store.GenerateAPIKey()
+		require.NoError(t, err)
+		const statement = "SELECT phone FROM public.customers WHERE id=1"
+		digest := sha256.Sum256([]byte(statement))
+		limit := int64(2)
+		grant, err := database.TaskReadGrants().Create(ctx, model.TaskReadGrant{
+			ID: "task-live-postgres", TenantID: store.DefaultTenantID, IssuerUserID: issuerID,
+			AgentID: fixture.agent.ID, DatasourceID: "ds-allowed",
+			SQLSHA256: hex.EncodeToString(digest[:]), KeyHash: taskHash,
+			ExpiresAt: time.Now().Add(time.Hour), MaxUses: &limit,
+		})
+		require.NoError(t, err)
+		assertInventory := func(status string, usedCount int64) {
+			t.Helper()
+			entries, err := database.TaskReadGrants().ListByAgent(ctx, fixture.agent.ID)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			require.Equal(t, grant.ID, entries[0].ID)
+			require.Equal(t, status, entries[0].InventoryStatus)
+			require.EqualValues(t, usedCount, entries[0].UsedCount)
+		}
+		assertInventory("conditions_met", 0)
+		taskOptions := Options{APIKey: taskKey, Runtime: fixture.runtime, Logger: zerolog.Nop()}
+		taskServer, err := NewServer(ctx, taskOptions)
+		require.NoError(t, err)
+		clientSide, serverSide := mcp.NewInMemoryTransports()
+		go func() { _ = taskServer.sdk.Run(ctx, serverSide) }()
+		taskSession, err := client.Connect(ctx, clientSide, nil)
+		require.NoError(t, err)
+		defer taskSession.Close()
+		queryWithGrant := func() string {
+			t.Helper()
+			result, err := taskSession.CallTool(ctx, &mcp.CallToolParams{Name: "query", Arguments: map[string]any{
+				"datasource_id": "ds-allowed", "sql": statement,
+			}})
+			require.NoError(t, err)
+			encoded, err := json.Marshal(result.StructuredContent)
+			require.NoError(t, err)
+			return string(encoded)
+		}
+		allowed := queryWithGrant()
+		require.Contains(t, allowed, `"decision":"allow"`)
+		require.Contains(t, allowed, "delegated-after")
+		assertInventory("conditions_met", 1)
+		_, err = database.UpdateAgentAccess(ctx, model.AgentAccessDisabled, 3, "test-dba")
+		require.NoError(t, err)
+		assertInventory("workspace_paused", 1)
+		paused := queryWithGrant()
+		require.Contains(t, paused, `"decision":"deny"`)
+		require.NotContains(t, paused, "delegated-after")
+		_, err = database.RevokeTaskReadGrant(ctx, grant.ID, "test-dba")
+		require.NoError(t, err)
+		_, err = database.UpdateAgentAccess(ctx, model.AgentAccessPolicy, 4, "test-dba")
+		require.NoError(t, err)
+		assertInventory("revoked", 1)
+		revoked := queryWithGrant()
+		require.Contains(t, revoked, `"decision":"deny"`)
+		require.NotContains(t, revoked, "delegated-after")
+		_, err = NewServer(ctx, taskOptions)
+		require.Error(t, err)
+		require.Contains(t, call("query", queryArgs), `"decision":"allow"`)
+		recorded, err := database.AuditLogs().Page(ctx, 1, 100)
+		require.NoError(t, err)
+		var grantQueryAudited, grantRevocationAudited bool
+		for _, entry := range recorded.List {
+			if entry.DetailsJSON == nil {
+				continue
+			}
+			if entry.Decision == "allow" && entry.MCPTool != nil && *entry.MCPTool == "query" {
+				grantQueryAudited = grantQueryAudited || strings.Contains(*entry.DetailsJSON, `"task_grant_id":"task-live-postgres"`)
+			}
+			if entry.Action != nil && *entry.Action == "task_read_grant_revoke" {
+				grantRevocationAudited = grantRevocationAudited || strings.Contains(*entry.DetailsJSON, `"grant_id":"task-live-postgres"`)
+			}
+		}
+		require.True(t, grantQueryAudited, "query audit must include the temporary grant ID")
+		require.True(t, grantRevocationAudited, "revocation audit must include the same grant ID")
+	})
 }

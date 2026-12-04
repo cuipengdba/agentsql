@@ -2,6 +2,11 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.1.0]
+
+- [临时授权盘点](docs/v5.1.0-design.md)在 Agent 权限中心显示与筛选已签发密钥的状态，包括到期、次数耗尽和工作空间暂停。管理员可在暂停期间撤销尚未终止的授权，并按授权 ID 查审计。
+- 授权列表新增 `inventory_status`，保留现有字段和排序。实际请求继续复核当前权限，无需迁移数据库结构。
+
 ## [v5.0.0]
 
 - 增加 [Agent 权限中心](docs/v5.0.0-agent-access.md)，以工作空间权限上限约束网关访问，并串联临时只读授权、撤权和按 Agent 的审计。

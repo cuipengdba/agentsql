@@ -11,24 +11,26 @@ import (
 )
 
 type taskReadGrantView struct {
-	ID           string     `json:"id"`
-	TenantID     string     `json:"tenant_id"`
-	IssuerUserID string     `json:"issuer_user_id"`
-	AgentID      string     `json:"agent_id"`
-	DatasourceID string     `json:"datasource_id"`
-	MaxUses      *int64     `json:"max_uses,omitempty"`
-	UsedCount    int64      `json:"used_count"`
-	ExpiresAt    time.Time  `json:"expires_at"`
-	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	APIKey       string     `json:"api_key,omitempty"`
+	ID              string     `json:"id"`
+	TenantID        string     `json:"tenant_id"`
+	IssuerUserID    string     `json:"issuer_user_id"`
+	AgentID         string     `json:"agent_id"`
+	DatasourceID    string     `json:"datasource_id"`
+	MaxUses         *int64     `json:"max_uses,omitempty"`
+	UsedCount       int64      `json:"used_count"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+	RevokedAt       *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	APIKey          string     `json:"api_key,omitempty"`
+	InventoryStatus string     `json:"inventory_status,omitempty"`
 }
 
 func taskReadGrantToView(grant model.TaskReadGrant, key string) taskReadGrantView {
 	return taskReadGrantView{ID: grant.ID, TenantID: grant.TenantID,
 		IssuerUserID: grant.IssuerUserID, AgentID: grant.AgentID,
 		DatasourceID: grant.DatasourceID, MaxUses: grant.MaxUses, UsedCount: grant.UsedCount, ExpiresAt: grant.ExpiresAt,
-		RevokedAt: grant.RevokedAt, CreatedAt: grant.CreatedAt, APIKey: key}
+		RevokedAt: grant.RevokedAt, CreatedAt: grant.CreatedAt, APIKey: key,
+		InventoryStatus: grant.InventoryStatus}
 }
 
 func (handler *Handler) taskReadGrantPrincipal(writer http.ResponseWriter, request *http.Request) (rbac.Principal, bool) {
