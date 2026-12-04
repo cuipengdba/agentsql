@@ -37,34 +37,9 @@ func ParseMySQLColumnSelectShape(raw string) (shape MySQLColumnSelectShape, pars
 			parseErr = errMySQLColumnShape
 		}
 	}()
-	if len(raw) == 0 || len(raw) > 64<<10 || strings.Contains(raw, "/*") ||
-		strings.Contains(raw, "--") || strings.Contains(raw, "#") {
-		return shape, errMySQLColumnShape
-	}
-	approved, err := newMySQLParser()
+	selectNode, err := mysqlClosedColumnSelect(raw)
 	if err != nil {
-		return shape, errMySQLColumnShape
-	}
-	vitess := approved.(*mysqlParser).parser
-	parts, err := vitess.SplitStatementToPieces(raw)
-	if err != nil || len(parts) != 1 {
-		return shape, errMySQLColumnShape
-	}
-	statement, err := vitess.ParseStrictDDL(raw)
-	if err != nil {
-		return shape, errMySQLColumnShape
-	}
-	if err := mysqlValidateLineageStructure(statement); err != nil {
-		return shape, errMySQLColumnShape
-	}
-	selectNode, ok := statement.(*sqlparser.Select)
-	if !ok || selectNode.With != nil || selectNode.Comments != nil || selectNode.Distinct ||
-		selectNode.Cache != nil || selectNode.HighPriority || selectNode.StraightJoinHint ||
-		selectNode.SQLSmallResult || selectNode.SQLBigResult || selectNode.SQLBufferResult ||
-		selectNode.SQLCalcFoundRows || selectNode.GroupBy != nil || selectNode.Having != nil ||
-		len(selectNode.Windows) != 0 || selectNode.Into != nil || selectNode.Lock != sqlparser.NoLock ||
-		len(selectNode.From) != 1 {
-		return shape, errMySQLColumnShape
+		return shape, err
 	}
 	tableExpr, ok := selectNode.From[0].(*sqlparser.AliasedTableExpr)
 	if !ok || tableExpr == nil || len(tableExpr.Partitions) != 0 || len(tableExpr.Hints) != 0 || len(tableExpr.Columns) != 0 {
@@ -220,4 +195,37 @@ func mysqlColumnBoundedUint(expr sqlparser.Expr, maximum uint64) bool {
 	}
 	value, err := strconv.ParseUint(literal.Val, 10, 64)
 	return err == nil && value <= maximum
+}
+
+func mysqlClosedColumnSelect(raw string) (*sqlparser.Select, error) {
+	if len(raw) == 0 || len(raw) > 64<<10 || strings.Contains(raw, "/*") ||
+		strings.Contains(raw, "--") || strings.Contains(raw, "#") {
+		return nil, errMySQLColumnShape
+	}
+	approved, err := newMySQLParser()
+	if err != nil {
+		return nil, errMySQLColumnShape
+	}
+	vitess := approved.(*mysqlParser).parser
+	parts, err := vitess.SplitStatementToPieces(raw)
+	if err != nil || len(parts) != 1 {
+		return nil, errMySQLColumnShape
+	}
+	statement, err := vitess.ParseStrictDDL(raw)
+	if err != nil {
+		return nil, errMySQLColumnShape
+	}
+	if err := mysqlValidateLineageStructure(statement); err != nil {
+		return nil, errMySQLColumnShape
+	}
+	selectNode, ok := statement.(*sqlparser.Select)
+	if !ok || selectNode.With != nil || selectNode.Comments != nil || selectNode.Distinct ||
+		selectNode.Cache != nil || selectNode.HighPriority || selectNode.StraightJoinHint ||
+		selectNode.SQLSmallResult || selectNode.SQLBigResult || selectNode.SQLBufferResult ||
+		selectNode.SQLCalcFoundRows || selectNode.GroupBy != nil || selectNode.Having != nil ||
+		len(selectNode.Windows) != 0 || selectNode.Into != nil || selectNode.Lock != sqlparser.NoLock ||
+		len(selectNode.From) != 1 {
+		return nil, errMySQLColumnShape
+	}
+	return selectNode, nil
 }

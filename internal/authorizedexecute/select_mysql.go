@@ -21,7 +21,7 @@ import (
 // authorizedMySQLSelect is a strictly limited sibling of the PostgreSQL B2
 // path. It shares the same control snapshot, authorizer, masking, durable
 // audit, final fence, and delivery seal, but uses MySQL's read-only transaction
-// and metadata lock to bind one base table.
+// and metadata locks to bind the participating base tables.
 func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request authorizedSelectRequest) (
 	result AuthorizedSelectResult, returnedErr error,
 ) {
@@ -30,15 +30,27 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonDatasourceUnsupported}
 	}
 	limits := NormalizeLimits(request.Limits)
-	shape, err := parser.ParseMySQLColumnSelectShape(request.SQL)
-	if err != nil {
-		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonColumnShape}
-	}
-	if shape.Schema == "" {
-		shape.Schema = request.Datasource.Database
-	}
-	if shape.Schema == "" {
-		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonColumnShape}
+	single, err := parser.ParseMySQLColumnSelectShape(request.SQL)
+	joined := err != nil
+	var join parser.MySQLColumnJoinShape
+	relations, outputs := []parser.MySQLColumnSelectShape{single}, single.Outputs
+	if joined {
+		if !request.MySQLTwoTableEnabled {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonColumnShape}
+		}
+		join, err = parser.ParseMySQLColumnJoinShape(request.SQL)
+		if err != nil || join.Relations[0].Schema != request.Datasource.Database {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonColumnShape}
+		}
+		relations, outputs = join.Relations[:], join.Outputs
+	} else {
+		if single.Schema == "" {
+			single.Schema = request.Datasource.Database
+		}
+		if single.Schema == "" {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonColumnShape}
+		}
+		relations[0] = single
 	}
 	rowLimit := request.RowLimit
 	if rowLimit <= 0 {
@@ -86,7 +98,12 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 	}
 	defer inspector.Close()
 	observe(request.Observe, PhaseBusinessBegin)
-	prepared, err := mysql.PrepareMySQLColumnSelect(ctx, request.SQL, shape, inspector)
+	var prepared *businessdb.PreparedMySQLColumnSelect
+	if joined {
+		prepared, err = mysql.PrepareMySQLColumnJoin(ctx, request.SQL, join, inspector)
+	} else {
+		prepared, err = mysql.PrepareMySQLColumnSelect(ctx, request.SQL, single, inspector)
+	}
 	if err != nil {
 		return AuthorizedSelectResult{}, fixedExecutionError(err)
 	}
@@ -100,7 +117,7 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		}
 	}()
 
-	input, identityRequests, err := mysqlColumnAuthorizationInput(request, shape, prepared.Catalog(), nonce)
+	input, identityRequests, err := mysqlColumnAuthorizationInput(request, relations, prepared.Catalogs(), outputs, nonce)
 	if err != nil {
 		return AuthorizedSelectResult{}, err
 	}
@@ -182,62 +199,35 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		Audit: audit, Encoded: encoded, Seal: seal}, nil
 }
 
-func mysqlColumnAuthorizationInput(request authorizedSelectRequest, shape parser.MySQLColumnSelectShape,
-	catalog businessdb.MySQLBoundCatalog, nonce []byte,
+func mysqlColumnAuthorizationInput(request authorizedSelectRequest,
+	shapes []parser.MySQLColumnSelectShape, catalogs []businessdb.MySQLBoundCatalog, outputs []string, nonce []byte,
 ) (columnauth.Input, []mask.IdentityRequest, error) {
-	if catalog.ServerUUID == "" || catalog.TableID <= 0 || catalog.Fingerprint == "" ||
-		catalog.Schema != shape.Schema || catalog.Table != shape.Table || len(shape.Uses) == 0 ||
-		len(shape.Outputs) == 0 {
+	catalogDigest := businessdb.MySQLCatalogDigest(catalogs)
+	if catalogDigest == "" || len(shapes) != len(catalogs) || len(outputs) == 0 {
 		return columnauth.Input{}, nil, &AuthError{Reason: ReasonBinderIncomplete}
 	}
-	relation := columnauth.RelationIdentity{
-		DatabaseID: catalog.ServerUUID, StableObjectID: fmt.Sprintf("mysql:%s:%d", catalog.ServerUUID, catalog.TableID),
-		Schema: catalog.Schema, Name: catalog.Table, CatalogFingerprint: catalog.Fingerprint,
-		BindingAlias: shape.Alias,
+	binderBytes, err := json.Marshal(struct {
+		SQL      string
+		Shapes   []parser.MySQLColumnSelectShape
+		Catalogs []businessdb.MySQLBoundCatalog
+		Outputs  []string
+	}{request.SQL, shapes, catalogs, outputs})
+	if err != nil {
+		return columnauth.Input{}, nil, &AuthError{Reason: ReasonBinderIncomplete}
 	}
-	byName := make(map[string]businessdb.MySQLBoundColumn, len(catalog.Columns))
-	for _, column := range catalog.Columns {
-		if _, duplicate := byName[column.Name]; duplicate || column.Ordinal <= 0 || column.TypeDigest == "" {
-			return columnauth.Input{}, nil, &AuthError{Reason: ReasonBinderIncomplete}
-		}
-		byName[column.Name] = column
-	}
-	binderBytes, _ := json.Marshal(struct {
-		SQL     string
-		Shape   parser.MySQLColumnSelectShape
-		Catalog businessdb.MySQLBoundCatalog
-	}{request.SQL, shape, catalog})
 	binderHash := sha256.Sum256(binderBytes)
 	input := columnauth.Input{Agent: request.Agent, DatasourceID: request.Datasource.ID,
 		Statement: model.StmtType("SELECT"), PreliminaryAllowed: request.PreliminaryAllowed,
-		DatasourceSupported: true, CatalogConsistent: true, CatalogDigest: catalog.Fingerprint,
+		DatasourceSupported: true, CatalogConsistent: true, CatalogDigest: catalogDigest,
 		BinderDigest: hex.EncodeToString(binderHash[:]), ControlRevisionDigest: request.ControlRevisionDigest,
-		Policies: append([]model.Policy(nil), request.Policies...), Relations: []columnauth.RelationIdentity{relation},
-		Nonce: append([]byte(nil), nonce...), Now: time.Now()}
-	requests := make([]mask.IdentityRequest, len(shape.Outputs))
+		Policies: append([]model.Policy(nil), request.Policies...), Nonce: append([]byte(nil), nonce...), Now: time.Now()}
+	requests := make([]mask.IdentityRequest, len(outputs))
 	for index := range requests {
 		requests[index].OutputIndex = index
 	}
-	for _, use := range shape.Uses {
-		column, exists := byName[use.Name]
-		if !exists {
-			return columnauth.Input{}, nil, &AuthError{Reason: ReasonColumnShape}
-		}
-		bound := columnauth.BoundColumnUse{Column: columnauth.ColumnIdentity{Relation: relation,
-			Ordinal: column.Ordinal, Name: column.Name, TypeDigest: column.TypeDigest},
-			Usage: columnauth.Usage(use.Usage), Site: use.Site, OutputIndex: use.OutputIndex,
-			BindingAlias: strings.TrimSpace(shape.Alias)}
-		if bound.Usage != columnauth.UsageOutput && bound.Usage != columnauth.UsageReference {
-			return columnauth.Input{}, nil, &AuthError{Reason: ReasonColumnShape}
-		}
-		input.Uses = append(input.Uses, bound)
-		if bound.Usage == columnauth.UsageOutput {
-			if use.OutputIndex < 0 || use.OutputIndex >= len(requests) {
-				return columnauth.Input{}, nil, &AuthError{Reason: ReasonColumnShape}
-			}
-			requests[use.OutputIndex].Sources = append(requests[use.OutputIndex].Sources,
-				mask.PhysicalColumn{Schema: catalog.Schema, Table: catalog.Table,
-					Column: column.Name, InputType: column.TypeDigest})
+	for index, shape := range shapes {
+		if err := bindMySQLRelation(&input, requests, shape, catalogs[index]); err != nil {
+			return columnauth.Input{}, nil, err
 		}
 	}
 	for _, item := range requests {
@@ -246,4 +236,49 @@ func mysqlColumnAuthorizationInput(request authorizedSelectRequest, shape parser
 		}
 	}
 	return input, requests, nil
+}
+
+func bindMySQLRelation(input *columnauth.Input, requests []mask.IdentityRequest,
+	shape parser.MySQLColumnSelectShape, catalog businessdb.MySQLBoundCatalog,
+) error {
+	if catalog.ServerUUID == "" || catalog.TableID <= 0 || catalog.Fingerprint == "" ||
+		catalog.Schema != shape.Schema || catalog.Table != shape.Table || len(shape.Uses) == 0 {
+		return &AuthError{Reason: ReasonBinderIncomplete}
+	}
+	relation := columnauth.RelationIdentity{
+		DatabaseID: catalog.ServerUUID, StableObjectID: fmt.Sprintf("mysql:%s:%d", catalog.ServerUUID, catalog.TableID),
+		Schema: catalog.Schema, Name: catalog.Table, CatalogFingerprint: catalog.Fingerprint,
+		BindingAlias: shape.Alias,
+	}
+	input.Relations = append(input.Relations, relation)
+	byName := make(map[string]businessdb.MySQLBoundColumn, len(catalog.Columns))
+	for _, column := range catalog.Columns {
+		if _, duplicate := byName[column.Name]; duplicate || column.Ordinal <= 0 || column.TypeDigest == "" {
+			return &AuthError{Reason: ReasonBinderIncomplete}
+		}
+		byName[column.Name] = column
+	}
+	for _, use := range shape.Uses {
+		column, exists := byName[use.Name]
+		if !exists {
+			return &AuthError{Reason: ReasonColumnShape}
+		}
+		bound := columnauth.BoundColumnUse{Column: columnauth.ColumnIdentity{Relation: relation,
+			Ordinal: column.Ordinal, Name: column.Name, TypeDigest: column.TypeDigest},
+			Usage: columnauth.Usage(use.Usage), Site: use.Site, OutputIndex: use.OutputIndex,
+			BindingAlias: strings.TrimSpace(shape.Alias)}
+		if bound.Usage != columnauth.UsageOutput && bound.Usage != columnauth.UsageReference {
+			return &AuthError{Reason: ReasonColumnShape}
+		}
+		input.Uses = append(input.Uses, bound)
+		if bound.Usage == columnauth.UsageOutput {
+			if use.OutputIndex < 0 || use.OutputIndex >= len(requests) {
+				return &AuthError{Reason: ReasonColumnShape}
+			}
+			requests[use.OutputIndex].Sources = append(requests[use.OutputIndex].Sources,
+				mask.PhysicalColumn{Schema: catalog.Schema, Table: catalog.Table,
+					Column: column.Name, InputType: column.TypeDigest})
+		}
+	}
+	return nil
 }

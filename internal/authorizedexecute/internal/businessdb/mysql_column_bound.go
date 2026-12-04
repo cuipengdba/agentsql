@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -36,14 +37,15 @@ type MySQLBoundCatalog struct {
 // for a column-authorized request. The first fixed SELECT holds an MDL shared
 // read lock until Close, covering discovery, execution, and Fpost.
 type PreparedMySQLColumnSelect struct {
-	executor  *MySQLExecutor
-	conn      *sql.Conn
-	tx        *sql.Tx
-	inspector *MySQLColumnIdentityInspector
-	shape     parser.MySQLColumnSelectShape
-	sqlText   string
-	catalog   MySQLBoundCatalog
-	closed    bool
+	executor       *MySQLExecutor
+	conn           *sql.Conn
+	tx             *sql.Tx
+	inspector      *MySQLColumnIdentityInspector
+	outputs        []string
+	sqlText        string
+	catalogs       []MySQLBoundCatalog
+	requireMySQL84 bool
+	closed         bool
 }
 
 // MySQLColumnCatalogLease is a fixed-query, non-executable catalog lock for
@@ -82,21 +84,40 @@ func (lease *MySQLColumnCatalogLease) Close() error {
 
 func (executor *MySQLExecutor) PrepareMySQLColumnSelect(ctx context.Context, sqlText string,
 	shape parser.MySQLColumnSelectShape, inspector *MySQLColumnIdentityInspector,
+) (*PreparedMySQLColumnSelect, error) {
+	return executor.prepareMySQLColumnSelect(ctx, sqlText, []parser.MySQLColumnSelectShape{shape}, shape.Outputs, inspector)
+}
+
+func (executor *MySQLExecutor) PrepareMySQLColumnJoin(ctx context.Context, sqlText string,
+	shape parser.MySQLColumnJoinShape, inspector *MySQLColumnIdentityInspector,
+) (*PreparedMySQLColumnSelect, error) {
+	if len(shape.Outputs) == 0 || shape.Relations[0].Schema != shape.Relations[1].Schema ||
+		strings.EqualFold(shape.Relations[0].Table, shape.Relations[1].Table) {
+		return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_SCHEMA_UNPROVEN")
+	}
+	return executor.prepareMySQLColumnSelect(ctx, sqlText, shape.Relations[:], shape.Outputs, inspector)
+}
+
+func (executor *MySQLExecutor) prepareMySQLColumnSelect(ctx context.Context, sqlText string,
+	relations []parser.MySQLColumnSelectShape, outputs []string, inspector *MySQLColumnIdentityInspector,
 ) (_ *PreparedMySQLColumnSelect, returnedErr error) {
-	if executor == nil || executor.database == nil || !executor.readOnly || ctx == nil || inspector == nil ||
-		!mysqlColumnIdentityIdentifier(shape.Table) || shape.Schema != "" && !mysqlColumnIdentityIdentifier(shape.Schema) ||
-		len(shape.Uses) == 0 || sqlText == "" {
+	if executor == nil || executor.database == nil || !executor.readOnly || ctx == nil || inspector == nil || sqlText == "" {
 		return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_BINDER_UNAVAILABLE")
 	}
-	if shape.Schema == "" {
-		return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_SCHEMA_UNPROVEN")
+	for _, target := range relations {
+		if !mysqlColumnIdentityIdentifier(target.Table) || len(target.Uses) == 0 {
+			return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_BINDER_UNAVAILABLE")
+		}
+		if !mysqlColumnIdentityIdentifier(target.Schema) {
+			return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_SCHEMA_UNPROVEN")
+		}
 	}
 	connection, err := executor.database.Conn(ctx)
 	if err != nil {
 		return nil, mysqlDatabaseError(ctx, DBStageAcquire, "acquire MySQL column connection", err)
 	}
 	prepared := &PreparedMySQLColumnSelect{executor: executor, conn: connection, inspector: inspector,
-		shape: shape, sqlText: sqlText}
+		outputs: append([]string(nil), outputs...), sqlText: sqlText, requireMySQL84: len(relations) == 2}
 	defer func() {
 		if returnedErr != nil {
 			_ = prepared.Close(context.Background(), false)
@@ -107,31 +128,71 @@ func (executor *MySQLExecutor) PrepareMySQLColumnSelect(ctx context.Context, sql
 		return nil, mysqlDatabaseError(ctx, DBStageBeginTx, "begin MySQL read-only column transaction", err)
 	}
 	prepared.tx = tx
-	// A fresh pool and a fixed, fully-qualified query exclude an old temporary
-	// table from replacing the business object. This SELECT holds the MDL lock.
-	lockSQL := "SELECT 1 FROM " + quoteMySQLInspectorIdentifier(shape.Schema) + "." +
-		quoteMySQLInspectorIdentifier(shape.Table) + " LIMIT 0"
-	rows, err := tx.QueryContext(ctx, lockSQL)
-	if err != nil {
-		return nil, mysqlDatabaseError(ctx, DBStageQuery, "lock MySQL base table", err)
+	// A fresh pool excludes earlier temporary objects. Lock both tables on
+	// the same read-only transaction, in physical-name order.
+	lockOrder := append([]parser.MySQLColumnSelectShape(nil), relations...)
+	sort.Slice(lockOrder, func(i, j int) bool { return lockOrder[i].Table < lockOrder[j].Table })
+	for _, relation := range lockOrder {
+		lockSQL := "SELECT 1 FROM " + quoteMySQLInspectorIdentifier(relation.Schema) + "." +
+			quoteMySQLInspectorIdentifier(relation.Table) + " LIMIT 0"
+		rows, err := tx.QueryContext(ctx, lockSQL)
+		if err != nil {
+			return nil, mysqlDatabaseError(ctx, DBStageQuery, "lock MySQL base table", err)
+		}
+		if err := rows.Close(); err != nil {
+			return nil, mysqlDatabaseError(ctx, DBStageReadRows, "close MySQL lock query", err)
+		}
 	}
-	if err := rows.Close(); err != nil {
-		return nil, mysqlDatabaseError(ctx, DBStageReadRows, "close MySQL lock query", err)
+	for _, relation := range relations {
+		catalog, err := prepared.readCatalog(ctx, relation.Schema, relation.Table)
+		if err != nil {
+			return nil, err
+		}
+		prepared.catalogs = append(prepared.catalogs, catalog)
 	}
-	prepared.catalog, err = prepared.readCatalog(ctx)
-	if err != nil {
-		return nil, err
+	if len(prepared.catalogs) == 2 {
+		first, second := prepared.catalogs[0], prepared.catalogs[1]
+		if first.ServerUUID != second.ServerUUID || first.TableID == second.TableID {
+			return nil, NewCapabilityFailure("AUTH_MYSQL_COLUMN_INSTANCE_MISMATCH")
+		}
 	}
 	return prepared, nil
 }
 
 func (prepared *PreparedMySQLColumnSelect) Catalog() MySQLBoundCatalog {
-	if prepared == nil {
+	if prepared == nil || len(prepared.catalogs) == 0 {
 		return MySQLBoundCatalog{}
 	}
-	copyValue := prepared.catalog
-	copyValue.Columns = append([]MySQLBoundColumn(nil), prepared.catalog.Columns...)
-	return copyValue
+	return copyMySQLBoundCatalog(prepared.catalogs[0])
+}
+
+func (prepared *PreparedMySQLColumnSelect) Catalogs() []MySQLBoundCatalog {
+	if prepared == nil {
+		return nil
+	}
+	catalogs := make([]MySQLBoundCatalog, 0, len(prepared.catalogs))
+	for _, catalog := range prepared.catalogs {
+		catalogs = append(catalogs, copyMySQLBoundCatalog(catalog))
+	}
+	return catalogs
+}
+
+func copyMySQLBoundCatalog(catalog MySQLBoundCatalog) MySQLBoundCatalog {
+	catalog.Columns = append([]MySQLBoundColumn(nil), catalog.Columns...)
+	return catalog
+}
+
+// MySQLCatalogDigest preserves the single-table fingerprint contract and
+// seals both ordered table fingerprints for a joined query.
+func MySQLCatalogDigest(catalogs []MySQLBoundCatalog) string {
+	if len(catalogs) == 1 {
+		return catalogs[0].Fingerprint
+	}
+	if len(catalogs) != 2 {
+		return ""
+	}
+	digest := sha256.Sum256([]byte("mysql-column-join/v1\x00" + catalogs[0].Fingerprint + "\x00" + catalogs[1].Fingerprint))
+	return hex.EncodeToString(digest[:])
 }
 
 func (prepared *PreparedMySQLColumnSelect) Execute(ctx context.Context, rowLimit int) (model.QueryResult, error) {
@@ -152,11 +213,11 @@ func (prepared *PreparedMySQLColumnSelect) Execute(ctx context.Context, rowLimit
 	if err := timed.Err(); err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timed, DBStageReadRows, "read MySQL bound SELECT", err)
 	}
-	if len(result.Columns) != len(prepared.shape.Outputs) {
+	if len(result.Columns) != len(prepared.outputs) {
 		return model.QueryResult{}, NewCapabilityFailure("AUTH_MYSQL_COLUMN_OUTPUT_MISMATCH")
 	}
 	for index, column := range result.Columns {
-		if column != prepared.shape.Outputs[index] {
+		if column != prepared.outputs[index] {
 			return model.QueryResult{}, NewCapabilityFailure("AUTH_MYSQL_COLUMN_OUTPUT_MISMATCH")
 		}
 	}
@@ -168,14 +229,16 @@ func (prepared *PreparedMySQLColumnSelect) VerifyPost(ctx context.Context) (stri
 	if prepared == nil || prepared.closed || prepared.tx == nil {
 		return "", NewCapabilityFailure("AUTH_MYSQL_COLUMN_FPOST_UNAVAILABLE")
 	}
-	post, err := prepared.readCatalog(ctx)
-	if err != nil {
-		return "", err
+	for _, initial := range prepared.catalogs {
+		post, err := prepared.readCatalog(ctx, initial.Schema, initial.Table)
+		if err != nil {
+			return "", err
+		}
+		if post.Fingerprint != initial.Fingerprint {
+			return "", NewCapabilityFailure("AUTH_MYSQL_COLUMN_CATALOG_CHANGED")
+		}
 	}
-	if post.Fingerprint != prepared.catalog.Fingerprint {
-		return "", NewCapabilityFailure("AUTH_MYSQL_COLUMN_CATALOG_CHANGED")
-	}
-	return post.Fingerprint, nil
+	return MySQLCatalogDigest(prepared.catalogs), nil
 }
 
 func (prepared *PreparedMySQLColumnSelect) Close(_ context.Context, allowed bool) error {
@@ -200,17 +263,20 @@ func (prepared *PreparedMySQLColumnSelect) Close(_ context.Context, allowed bool
 	return nil
 }
 
-func (prepared *PreparedMySQLColumnSelect) readCatalog(ctx context.Context) (MySQLBoundCatalog, error) {
+func (prepared *PreparedMySQLColumnSelect) readCatalog(ctx context.Context, schema, table string) (MySQLBoundCatalog, error) {
 	if ctx == nil || prepared == nil || prepared.tx == nil {
 		return MySQLBoundCatalog{}, NewCapabilityFailure("AUTH_MYSQL_COLUMN_CATALOG_UNAVAILABLE")
 	}
 	var catalog MySQLBoundCatalog
-	catalog.Schema, catalog.Table = prepared.shape.Schema, prepared.shape.Table
+	catalog.Schema, catalog.Table = schema, table
 	var version string
 	var err error
 	catalog.ServerUUID, version, err = probeMySQLColumnBusiness(ctx, prepared.tx)
 	if err != nil {
 		return MySQLBoundCatalog{}, err
+	}
+	if prepared.requireMySQL84 && !strings.HasPrefix(version, "8.4.") {
+		return MySQLBoundCatalog{}, NewCapabilityFailure("AUTH_MYSQL_COLUMN_SERVER_UNSUPPORTED")
 	}
 	var tableType, engine string
 	if err := prepared.tx.QueryRowContext(ctx, `SELECT TABLE_TYPE, ENGINE FROM information_schema.TABLES

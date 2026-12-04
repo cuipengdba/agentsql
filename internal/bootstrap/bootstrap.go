@@ -196,7 +196,7 @@ func assembleWithExecutorProvider(
 		}
 	}()
 	if cfg.ColumnAuthorization.Enabled || cfg.ColumnAuthorization.DryRun {
-		mysqlRuntime := mysqlB2RuntimeOptions{enabled: cfg.ColumnAuthorization.MySQLSingleTableEnabled,
+		mysqlRuntime := mysqlB2RuntimeOptions{enabled: cfg.ColumnAuthorization.MySQLSingleTableEnabled, join: cfg.ColumnAuthorization.MySQLTwoTableEnabled,
 			accounts: cfg.ColumnAuthorization.MySQLMetadataAccounts}
 		var activationErr error
 		if cfg.ColumnAuthorization.DryRun {
