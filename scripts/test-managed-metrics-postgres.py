@@ -102,7 +102,14 @@ def execute():
         """
         run("exec", "-i", pg, "psql", "-U", "postgres", "-d", "metricdb", "-v", "ON_ERROR_STOP=1", stdin=pg_sql)
         native = ["--mount", f"type=bind,src={binary},dst=/native/agentsql,readonly", "--entrypoint", "/native/agentsql"]
-        gateway_cfg = str(Path("examples/docker/config.yaml").resolve())
+        # Exercise the supported table-policy installation with a synthetic
+        # reader and datasource. B2-native aggregate support has a separate
+        # acceptance path with real catalog enrollment and the native binder.
+        shipping_config = Path("examples/docker/config.yaml").read_text(encoding="utf-8")
+        b2_config = "column_authorization:\n  enabled: true\n"
+        assert shipping_config.count(b2_config) == 1
+        gateway_cfg = stage_config("gateway-table-policy.yaml", shipping_config.replace(
+            b2_config, "column_authorization:\n  enabled: false\n", 1))
         gateway = start_container(stack, "gateway", [
             "--network-alias", "gateway", "-p", "127.0.0.1:19748:7780", "--cpus", "1",
             "--tmpfs", "/var/lib/agentsql:rw,size=128m", "--mount", f"type=bind,src={gateway_cfg},dst=/fixture.yaml,readonly",
@@ -151,8 +158,8 @@ def execute():
                 call({"id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},
                      "clientInfo":{"name":"metric-fixture","version":"1"}}})
                 call({"method":"notifications/initialized"})
-                for number, sql in enumerate(("SELECT count(*) AS value FROM public.orders",
-                       'SELECT sum("amount") AS "value" FROM "public"."orders"'), 2):
+                for number, sql in enumerate(("SELECT pg_catalog.count(*) AS value FROM public.orders",
+                       'SELECT pg_catalog.sum("amount") AS "value" FROM "public"."orders"'), 2):
                     result = call({"id":number,"method":"tools/call","params":{"name":"query","arguments":{
                                    "datasource_id":ds["id"],"sql":sql}}})
                     payload = result.get("result", {})
