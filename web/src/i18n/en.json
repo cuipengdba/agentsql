@@ -70,6 +70,8 @@
   "证书主机名（可选，默认连接主机）": "Certificate hostname (optional, default connection host)",
   "执行错误": "execution error",
   "重置": "reset",
+  "应用筛选": "Apply filters",
+  "重置筛选": "Reset filters",
   "Agent 状态": "Agent status",
   "CA 证书文件（网关服务端绝对路径）": "CA certificate file (absolute path to gateway server)",
   "；拒绝策略": ";Rejection strategy",

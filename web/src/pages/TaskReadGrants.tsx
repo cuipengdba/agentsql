@@ -14,6 +14,7 @@ import {
 } from "@/api/taskReadGrants";
 import type { AdminView, AgentView, DatasourceView, TaskReadGrantInventoryStatus, TaskReadGrantRequestView, TaskReadGrantView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
+import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { apiErrorMessage, copyText, formatDateTime } from "./config/utils";
 
@@ -54,6 +55,7 @@ export function TaskReadGrants() {
 
 function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const [form] = Form.useForm<RequestFormValues>();
+  const locale = useLocaleStore((state) => state.locale);
   const [requests, setRequests] = useState<TaskReadGrantRequestView[]>([]);
   const [grants, setGrants] = useState<TaskReadGrantView[]>([]);
   const [principal, setPrincipal] = useState<AdminView | null>(null);
@@ -313,7 +315,20 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     <div className="cfg-table"><Table<TaskReadGrantRequestView> rowKey="id" columns={requestColumns} dataSource={requests} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_540 }} /></div>
     {canReview && <><Typography.Title level={4} style={{ marginTop: 28 }}>已签发授权</Typography.Title>
       <Typography.Paragraph type="secondary">此处显示最近一次刷新时的凭据状态。查询仍按当时的权限和策略校验。</Typography.Paragraph>
-      <div className="cfg-table"><Table<TaskReadGrantView> rowKey="id" columns={grantColumns} dataSource={grants} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_215 }} /></div></>}
+      <div className="cfg-table">
+        <Table<TaskReadGrantView>
+          rowKey="id"
+          columns={grantColumns}
+          dataSource={grants}
+          loading={loading}
+          locale={{
+            filterConfirm: localeText("应用筛选", "Apply filters", locale),
+            filterReset: localeText("重置筛选", "Reset filters", locale),
+          }}
+          pagination={{ pageSize: 20, showSizeChanger: false }}
+          scroll={{ x: 1_215 }}
+        />
+      </div></>}
 
     <Modal open={Boolean(reviewing)} title="核对任务授权申请" width={700} destroyOnClose maskClosable={false} onCancel={() => setReviewing(null)} footer={[
       <Button key="close" onClick={() => setReviewing(null)}>取消</Button>,
