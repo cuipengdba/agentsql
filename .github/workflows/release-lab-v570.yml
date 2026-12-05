@@ -43,9 +43,8 @@ jobs:
           test "$GITHUB_REF_NAME" = release-lab/hosted-offline-v570
           dir="$RUNNER_TEMP/agentsql-bundles"
           mkdir -m 0700 "$dir" "$dir/candidate" "$dir/prior"
-          gh release download lab-offline-v570-f64b138a --repo cuipengdba/agentsql \
-            --pattern "agentsql-v5.7.0-offline.tar.gz" --pattern "agentsql-v5.7.0-offline.tar.gz.sig.json" \
-            --dir "$dir/candidate"
+          gh api -H 'Accept: application/octet-stream' repos/cuipengdba/agentsql/releases/assets/835523241 >"$dir/candidate/agentsql-v5.7.0-offline.tar.gz"
+          gh api -H 'Accept: application/octet-stream' repos/cuipengdba/agentsql/releases/assets/835523240 >"$dir/candidate/agentsql-v5.7.0-offline.tar.gz.sig.json"
           gh release download v5.6.0 --repo cuipengdba/agentsql \
             --pattern "agentsql-v5.6.0-offline.tar.gz" --pattern "agentsql-v5.6.0-offline.tar.gz.sig.json" \
             --pattern "ed25519-release-public-key.json" --dir "$dir/prior"
