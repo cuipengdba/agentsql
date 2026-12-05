@@ -9,6 +9,10 @@ on:
     branches: [main, feature/v0.4]
   workflow_dispatch:
     inputs:
+      postgres_audit_evidence:
+        description: 'Run real split PostgreSQL storage acceptance for workspace audit evidence'
+        type: boolean
+        default: false
       postgres_grant_approval:
         description: 'Run live split PostgreSQL approval and audit acceptance'
         type: boolean
@@ -133,6 +137,12 @@ jobs:
         env:
           GOMAXPROCS: '2'
         run: go test -short -p 1 -timeout 20m ./... -count=1
+      - name: Verify PostgreSQL split audit evidence and reconciliation
+        if: ${{ inputs.postgres_audit_evidence == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/store -run '^TestAuditEvidencePostgresSplitWorkspaceReconciliation$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/audit-evidence.log"
+          grep -q '^--- PASS: TestAuditEvidencePostgresSplitWorkspaceReconciliation' "$RUNNER_TEMP/audit-evidence.log"
       - name: Verify split PostgreSQL two-reviewer grant approval
         if: ${{ inputs.postgres_grant_approval == true }}
         run: |

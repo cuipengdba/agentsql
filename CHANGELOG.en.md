@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.6.0]
+
+- [Audit evidence delivery](docs/en/v5.6.0-design.md) exports evidence for the current workspace and a completed time window, excluding raw SQL, query results, and credentials.
+- Sign checkpoints with an independent Ed25519 key and reconcile file digests, checkpoint links, and contiguous windows.
+
 ## [v5.5.0]
 
 - [Two-reviewer and time-bound grants](docs/en/v5.5.0-design.md) configure one or two distinct reviewers, a validity limit, and a usage limit per datasource.
