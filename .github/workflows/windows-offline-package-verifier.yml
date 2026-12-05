@@ -1,0 +1,58 @@
+name: Build scoped Windows offline package verifiers
+on:
+  push:
+    branches: [release-lab/windows-package-verifier-v59-v510]
+permissions:
+  contents: read
+jobs:
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: v5.9.0
+            source: a9f81a33adfe461ace03dac8138e9e2813a16990
+          - release: v5.10.0
+            source: aeed1ee76356aff5b04b59effefb81913686c043
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26.11'
+          cache: false
+          check-latest: false
+      - name: Cross-compile the exact Windows verifier used only for packaging
+        shell: bash
+        env:
+          SOURCE: ${{ matrix.source }}
+          RELEASE: ${{ matrix.release }}
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: 0
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          go version | grep -F 'go1.26.11'
+          out="$RUNNER_TEMP/verifier"
+          mkdir "$out"
+          exe="$out/exact-windows-offline-verifier.exe"
+          go build -trimpath -mod=readonly -buildvcs=true \
+            -ldflags "-X github.com/cuipengdba/agentsql/internal/version.Version=$RELEASE" \
+            -o "$exe" ./cmd/agentsqlctl
+          go version -m "$exe" >"$out/go-build-metadata.txt"
+          grep -F "vcs.revision=$SOURCE" "$out/go-build-metadata.txt"
+          grep -F "vcs.modified=false" "$out/go-build-metadata.txt"
+          (cd "$out"; sha256sum exact-windows-offline-verifier.exe go-build-metadata.txt >SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-offline-verifier-${{ matrix.release }}
+          path: ${{ runner.temp }}/verifier/
+          if-no-files-found: error
+          retention-days: 3
