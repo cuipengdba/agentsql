@@ -1,0 +1,111 @@
+name: Isolated native AgentSQL release packages
+
+on:
+  push:
+    branches:
+      - release-lab/hosted-native-v5-series
+
+permissions:
+  contents: read
+
+jobs:
+  build-native:
+    name: Native ${{ matrix.version }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v5.9.0
+            source: a9f81a33adfe461ace03dac8138e9e2813a16990
+            epoch: "1796423184"
+            arch: amd64
+            machine: x86_64
+            runner: ubuntu-24.04
+          - version: v5.9.0
+            source: a9f81a33adfe461ace03dac8138e9e2813a16990
+            epoch: "1796423184"
+            arch: arm64
+            machine: aarch64
+            runner: ubuntu-24.04-arm
+          - version: v5.10.0
+            source: aeed1ee76356aff5b04b59effefb81913686c043
+            epoch: "1796423185"
+            arch: amd64
+            machine: x86_64
+            runner: ubuntu-24.04
+          - version: v5.10.0
+            source: aeed1ee76356aff5b04b59effefb81913686c043
+            epoch: "1796423185"
+            arch: arm64
+            machine: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out the reviewed release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Prepare and verify official native Rocky package
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+          TARGET_SHA: ${{ matrix.source }}
+          ARCH: ${{ matrix.arch }}
+          TARGET_MACHINE: ${{ matrix.machine }}
+          SOURCE_DATE_EPOCH: ${{ matrix.epoch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$TARGET_MACHINE"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          go_cache="$RUNNER_TEMP/verified-go-tools"
+          mkdir -m 0700 "$go_cache"
+          curl --proto '=https' --tlsv1.2 --fail --location --retry 3 \
+            --output "$go_cache/go1.26.11.linux-$ARCH.tar.gz" \
+            "https://go.dev/dl/go1.26.11.linux-$ARCH.tar.gz"
+          image=rockylinux:8@sha256:9794037624aaa6212aeada1d28861ef5e0a935adaf93e4ef79837119f2a2d04c
+          printf 'NATIVE_BUILD_SOURCE=%s architecture=%s runner=%s\n' "$TARGET_SHA" "$ARCH" "$TARGET_MACHINE"
+          docker run --rm -i --platform "linux/$ARCH" \
+            -e ARCH -e VERSION -e SOURCE_DATE_EPOCH \
+            -e GO_VERSION=1.26.11 \
+            -e GOPROXY=https://proxy.golang.org,direct \
+            -e GO_RELEASE_CACHE=/verified-go \
+            -v "$go_cache:/verified-go:ro" \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            "$image" /bin/sh -seu <<'ROCKY'
+          sed -i -e 's|^mirrorlist=|#mirrorlist=|' \
+                 -e 's|^#baseurl=http://dl.rockylinux.org/\$contentdir/|baseurl=https://dl.rockylinux.org/pub/rocky/|' \
+                 /etc/yum.repos.d/Rocky-*.repo
+          sh /src/scripts/build-release-linux.sh
+          sh /src/scripts/package-release.sh
+          /usr/local/go/bin/go version -m \
+            "/src/bin/agentsql-linux-$ARCH" "/src/bin/agentsqlctl-linux-$ARCH" \
+            >"/src/dist/go-version-metadata-$ARCH.txt"
+          ROCKY
+          test -z "$(git status --porcelain --untracked-files=all)"
+          file="agentsql-$VERSION-linux-$ARCH.tar.gz"
+          artifacts="$RUNNER_TEMP/native-release"
+          mkdir -m 0700 "$artifacts"
+          (
+            cd dist
+            sha256sum -c "$file.sha256"
+          )
+          install -m 0644 "dist/$file" "dist/$file.sha256" "dist/go-version-metadata-$ARCH.txt" "$artifacts/"
+          install -m 0644 "bin/agentsql-linux-$ARCH" "bin/agentsqlctl-linux-$ARCH" "$artifacts/"
+          printf '{"source":"%s","version":"%s","architecture":"%s","nativeMachine":"%s","sourceDateEpoch":%s,"runId":%s,"runAttempt":%s}\n' \
+            "$TARGET_SHA" "$VERSION" "$ARCH" "$TARGET_MACHINE" "$SOURCE_DATE_EPOCH" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >"$artifacts/build-receipt.json"
+          (
+            cd "$artifacts"
+            sha256sum -- * > SHA256SUMS.hosted
+            sha256sum -c SHA256SUMS.hosted
+          )
+      - name: Preserve exact unsigned package and provenance evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ matrix.version }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/native-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
