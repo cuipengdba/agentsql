@@ -9,6 +9,10 @@ on:
     branches: [main, feature/v0.4]
   workflow_dispatch:
     inputs:
+      postgres_shared_query_budget:
+        description: 'Verify shared query admission on real PostgreSQL'
+        type: boolean
+        default: false
       mysql_column_join:
         description: 'Run the live MySQL 8.4.13 column authorization fixture'
         type: boolean
@@ -137,6 +141,13 @@ jobs:
         # Download the complete root module graph, including transitive
         # go.mod files that build/vet do not otherwise cache.
         run: go mod download
+      - name: Verify shared query budgets through two gateway processes
+        if: ${{ inputs.postgres_shared_query_budget == true }}
+        run: |
+          export AGENTSQL_GATEWAY_BINARY="$RUNNER_TEMP/gateway-shared-budget"
+          export AGENTSQL_GATEWAY_SOURCE="$GITHUB_SHA"
+          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.8.0-dev' -o "$AGENTSQL_GATEWAY_BINARY" ./cmd/agentsql
+          python3 scripts/test-gateway-query-budget-postgres.py
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'
@@ -144,6 +155,12 @@ jobs:
       - name: Verify live MySQL 8.4.13 column authorization
         if: ${{ inputs.mysql_column_join == true }}
         run: bash scripts/test-mysql-column-join.sh
+      - name: Verify PostgreSQL shared query budgets across connections
+        if: ${{ inputs.postgres_shared_query_budget == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/store -run '^TestPostgresGatewayQueryBudgetAcrossInstances$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/shared-query-budget.log"
+          grep -q '^--- PASS: TestPostgresGatewayQueryBudgetAcrossInstances' "$RUNNER_TEMP/shared-query-budget.log"
       - name: Verify PostgreSQL split audit evidence and reconciliation
         if: ${{ inputs.postgres_audit_evidence == true }}
         run: |

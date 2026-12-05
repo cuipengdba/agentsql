@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "b5fdb6bb9a45564226994d5f0919fb74e4f18e1a5a0515ef7e02dd8091f066c4"
+      "source_sha256": "00bc7436573e64c3aab6ab0c1f824ebff82fbcb731e4009d70aeebedbeb4bbe3"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "9b0d7c8290c7bcd830bd015b6abf33b3e08e0f47b47eb986db5a036897fc0980"
+      "source_sha256": "af2833b9e916a669026a0a5f35147ef817cfc684c6d664890ca6d23c78d7764a"
     },
     {
       "source": "ROADMAP.md",
@@ -1595,6 +1595,11 @@
       "source": "docs/v5.7.0-design.md",
       "english": "docs/en/v5.7.0-design.md",
       "source_sha256": "334374beda45b00b5797a9192b1e3c903ec1f951b47891a1fe9d111e5cf8b888"
+    },
+    {
+      "source": "docs/v5.8.0-design.md",
+      "english": "docs/en/v5.8.0-design.md",
+      "source_sha256": "3b61fc7b1d82717541b5fcc7ed08d0c2044f24707ab9fa82a88e1cd3ebe638ff"
     }
   ]
 }

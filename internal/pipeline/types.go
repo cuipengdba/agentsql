@@ -10,6 +10,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/engine"
 	"github.com/cuipengdba/agentsql/internal/mask"
 	"github.com/cuipengdba/agentsql/internal/model"
+	"github.com/cuipengdba/agentsql/internal/store"
 )
 
 const (
@@ -185,11 +186,12 @@ type Ports struct {
 type Option func(*pipelineOptions) error
 
 type pipelineOptions struct {
-	ruleLayers  engine.RuleLayers
-	observer    DecisionObserver
-	demo        config.DemoConfig
-	column      ColumnAuthorizationController
-	managedFile ManagedFileAccess
+	ruleLayers        engine.RuleLayers
+	observer          DecisionObserver
+	demo              config.DemoConfig
+	column            ColumnAuthorizationController
+	managedFile       ManagedFileAccess
+	sharedQueryBudget *store.GatewayRateBudgetRepository
 }
 
 func WithManagedFileAccess(access ManagedFileAccess) Option {

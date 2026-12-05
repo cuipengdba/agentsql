@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.8.0]
+
+- [多实例共享查询限额](docs/v5.8.0-design.md)为显式启用的 PostgreSQL 元数据部署统一计算同一工作空间和 Agent 的速率和并发。元数据不可用时拒绝受影响的请求，并报告就绪失败。
+
 ## [v5.7.0]
 
 - [MySQL 双表列授权](docs/v5.7.0-design.md)增加 MySQL 8.4.13 InnoDB 同库双基表等值内连接，可显式启用。

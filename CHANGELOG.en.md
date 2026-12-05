@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.8.0]
+
+- [Shared gateway query limits](docs/en/v5.8.0-design.md) coordinate per-workspace and per-Agent rate and concurrency limits when PostgreSQL admission is explicitly enabled. An unavailable metadata store blocks affected requests and fails readiness.
+
 ## [v5.7.0]
 
 - [Two-table MySQL column authorization](docs/en/v5.7.0-design.md) adds opt-in same-database equi-joins between two InnoDB base tables on MySQL 8.4.13.

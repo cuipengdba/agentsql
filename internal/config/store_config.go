@@ -29,10 +29,11 @@ var (
 // metadata/audit form. SQLitePath must remain compatible with programmatic
 // StoreConfig{SQLitePath: ...} construction.
 type StoreConfig struct {
-	SQLitePath  string               `yaml:"sqlite_path"`
-	Metadata    *MetadataStoreConfig `yaml:"metadata"`
-	Audit       *AuditStoreConfig    `yaml:"audit"`
-	AutoMigrate bool                 `yaml:"auto_migrate"`
+	SQLitePath        string               `yaml:"sqlite_path"`
+	Metadata          *MetadataStoreConfig `yaml:"metadata"`
+	Audit             *AuditStoreConfig    `yaml:"audit"`
+	AutoMigrate       bool                 `yaml:"auto_migrate"`
+	SharedQueryBudget bool                 `yaml:"shared_query_budget"`
 
 	legacySQLitePathSet bool
 	autoMigrateSet      bool
@@ -165,6 +166,9 @@ func ResolveStore(cfg *Config, lookup func(string) (string, bool)) (*ResolvedSto
 		MaxOpenConns:    metadata.MaxOpenConns,
 		MaxIdleConns:    metadata.MaxIdleConns,
 		ConnMaxLifetime: metadata.ConnMaxLifetime,
+	}
+	if cfg.Store.SharedQueryBudget && metadataDialect != store.DialectPostgres {
+		return nil, fmt.Errorf("validate store: shared_query_budget requires PostgreSQL metadata")
 	}
 	if err := validateResolvedMetadata(resolvedMetadata); err != nil {
 		return nil, err

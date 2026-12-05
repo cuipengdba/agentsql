@@ -26,16 +26,17 @@ import (
 
 // Pipeline is the immutable coordinator for one protected SQL flow.
 type Pipeline struct {
-	ports       Ports
-	secret      []byte
-	resolver    *policy.Resolver
-	engine      engine.Engine
-	limiter     rules.RateLimiter
-	layers      engine.RuleLayers
-	observer    DecisionObserver
-	demo        config.DemoConfig
-	column      ColumnAuthorizationController
-	managedFile ManagedFileAccess
+	ports             Ports
+	secret            []byte
+	resolver          *policy.Resolver
+	engine            engine.Engine
+	limiter           rules.RateLimiter
+	layers            engine.RuleLayers
+	observer          DecisionObserver
+	demo              config.DemoConfig
+	column            ColumnAuthorizationController
+	managedFile       ManagedFileAccess
+	sharedQueryBudget *store.GatewayRateBudgetRepository
 }
 
 // New validates all seven ports and constructs the shared guard components.
@@ -61,16 +62,17 @@ func New(ports Ports, secret []byte, options ...Option) (*Pipeline, error) {
 		return nil, fmt.Errorf("construct pipeline rule layers: %w", errors.Join(ErrInvalidOption, err))
 	}
 	return &Pipeline{
-		ports:       ports,
-		secret:      append([]byte(nil), secret...),
-		resolver:    policy.NewResolver(),
-		engine:      engine.Engine{},
-		limiter:     rules.NewDefaultTokenBucketLimiter(),
-		layers:      configuration.ruleLayers,
-		observer:    configuration.observer,
-		demo:        configuration.demo,
-		column:      configuration.column,
-		managedFile: configuration.managedFile,
+		ports:             ports,
+		secret:            append([]byte(nil), secret...),
+		resolver:          policy.NewResolver(),
+		engine:            engine.Engine{},
+		limiter:           rules.NewDefaultTokenBucketLimiter(),
+		layers:            configuration.ruleLayers,
+		observer:          configuration.observer,
+		demo:              configuration.demo,
+		column:            configuration.column,
+		managedFile:       configuration.managedFile,
+		sharedQueryBudget: configuration.sharedQueryBudget,
 	}, nil
 }
 
@@ -116,6 +118,9 @@ func (pipeline *Pipeline) process(
 			return err
 		}
 		run.agent = &agent
+		if !run.isDemo() && pipeline.sharedQueryBudget != nil {
+			run.reservation.shared = newSharedReservation(ctx, pipeline, agent)
+		}
 		if request.DelegatedUserID != "" {
 			if request.DelegatedTenantID != agent.TenantID ||
 				agent.TaskGrantID != "" && agent.TaskGrantIssuerUserID != request.DelegatedUserID {
