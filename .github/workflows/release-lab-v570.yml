@@ -1,0 +1,121 @@
+name: Isolated v5.7 signed offline acceptance
+
+on:
+  push:
+    branches:
+      - release-lab/hosted-offline-v570
+
+permissions:
+  contents: read
+
+jobs:
+  offline-systemd:
+    name: Signed offline v5.7 checks on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            machine: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            machine: aarch64
+            runner: ubuntu-24.04-arm
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      EXPECTED_MACHINE: ${{ matrix.machine }}
+      SOURCE: f64b138ac521489d34cb96a82236ba9f2d0e7d73
+      PREDECESSOR: 2212df1cc8f521476b2f886de845ced5b2be19c3
+    steps:
+      - name: Check out only the scoped acceptance workflow
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify the independent trusted key, signed current and prior offline bundles
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          test "$GITHUB_REF_NAME" = release-lab/hosted-offline-v570
+          dir="$RUNNER_TEMP/agentsql-bundles"
+          mkdir -m 0700 "$dir" "$dir/candidate" "$dir/prior"
+          gh release download lab-offline-v570-f64b138a --repo cuipengdba/agentsql \
+            --pattern "agentsql-v5.7.0-offline.tar.gz" --pattern "agentsql-v5.7.0-offline.tar.gz.sig.json" \
+            --dir "$dir/candidate"
+          gh release download v5.6.0 --repo cuipengdba/agentsql \
+            --pattern "agentsql-v5.6.0-offline.tar.gz" --pattern "agentsql-v5.6.0-offline.tar.gz.sig.json" \
+            --pattern "ed25519-release-public-key.json" --dir "$dir/prior"
+          printf '%s  %s\n' \
+            f22fa829b8bfdb9330ddd70a564d41eb5f43ea820950057952d5d3f61324be1b "$dir/candidate/agentsql-v5.7.0-offline.tar.gz" \
+            a2c764ca8fddb63768eed4b22e620f996528df3fec8875c31cd409df80bda414 "$dir/prior/agentsql-v5.6.0-offline.tar.gz" \
+            83d507dd59659aff490725184b2e65a5c1036181fc79c350028905df723a1542 "$dir/prior/ed25519-release-public-key.json" | sha256sum -c -
+          git fetch --no-tags origin "$SOURCE" --depth 1
+          git show "$SOURCE:scripts/verify-offline-archive.py" >"$dir/verify-offline-archive.py"
+          for pair in "candidate v5.7.0" "prior v5.6.0"; do
+            read -r scope version <<<"$pair"
+            current="$dir/$scope/agentsql-$version-offline.tar.gz"
+            python3 "$dir/verify-offline-archive.py" --archive "$current" --signature "$current.sig.json" \
+              --public-key "$dir/prior/ed25519-release-public-key.json" --extract-to "$dir/$scope/unpacked"
+          done
+          arc="$dir/candidate/unpacked/agentsql-v5.7.0-offline/assets/agentsql-v5.7.0-linux-$EXPECTED_ARCH.tar.gz"
+          tar -xOf "$arc" "agentsql-v5.7.0-linux-$EXPECTED_ARCH/agentsqlctl" >"$dir/candidate-ctl"
+          chmod 0755 "$dir/candidate-ctl"
+      - name: Run actual isolated systemd upgrade and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/agentsql-bundles"
+          logs="$RUNNER_TEMP/agentsql-acceptance"
+          mkdir -m 0700 "$logs"
+          src="$GITHUB_WORKSPACE/.github/release-lab/v570"
+          docker build --platform "linux/$EXPECTED_ARCH" --tag agentsql-hosted-debian12:fixture "$src"
+          test "$(docker image inspect --format '{{.Architecture}}' agentsql-hosted-debian12:fixture)" = "$EXPECTED_ARCH"
+          candidate="$dir/candidate/unpacked/agentsql-v5.7.0-offline"
+          previous="$dir/prior/unpacked/agentsql-v5.6.0-offline"
+          printf 'source=%s\nprevious=%s\narchitecture=%s\nrunner=%s\n' "$SOURCE" "$PREDECESSOR" "$EXPECTED_ARCH" "$(uname -m)" > "$logs/identity.txt"
+          sha256sum "$candidate/assets/SHA256SUMS" "$previous/assets/SHA256SUMS"
+          for scenario in upgrade rollback; do
+            name="agentsql-hosted-native-v570-$scenario"
+            id=$(docker create --pull never --name "$name" --platform "linux/$EXPECTED_ARCH" \
+              --network none --privileged --cgroupns host \
+              --tmpfs /run --tmpfs /run/lock \
+              --tmpfs /tmp:rw,exec,mode=1777,size=2048m \
+              --tmpfs /var/tmp:rw,exec,mode=1777,size=2048m \
+              --tmpfs /var/lib/agentsql:rw,exec,mode=0755,size=1024m \
+              -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+              -v /dev/null:/lib/systemd/system/systemd-binfmt.service:ro \
+              -v "$candidate:/bundle:ro" -v "$previous:/oldbundle:ro" \
+              -v "$previous/assets:/oldassets:ro" -v "$dir/candidate-ctl:/candidate-ctl:ro" \
+              -v "$dir/prior/ed25519-release-public-key.json:/trusted/key.json:ro" \
+              -v "$src/real-$scenario.sh:/test.sh:ro" agentsql-hosted-debian12:fixture)
+            trap 'docker stop --time 10 "$id" >/dev/null 2>&1 || true' EXIT
+            test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$id")" = none
+            docker start "$id" >/dev/null
+            ready=0
+            for attempt in $(seq 1 80); do
+              if test "$(docker exec "$id" systemctl show systemd-tmpfiles-setup.service --property=ActiveState --value 2>/dev/null || true)" = active; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            test "$ready" = 1
+            test "$(docker exec "$id" cat /proc/1/comm)" = systemd
+            test "$(docker exec "$id" uname -m)" = "$EXPECTED_MACHINE"
+            timeout 540 docker exec "$id" /bin/sh /test.sh | tee "$logs/$scenario.log"
+            grep -Fx "V570_EXACT_HEAD_REAL_SYSTEMD_$(echo "$scenario" | tr a-z A-Z)=PASS arch=$EXPECTED_ARCH network=none" "$logs/$scenario.log"
+            docker stop --time 10 "$id" >/dev/null
+            trap - EXIT
+          done
+      - name: Preserve per-scenario verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-v570-systemd-${{ matrix.arch }}
+          path: ${{ runner.temp }}/agentsql-acceptance/
+          if-no-files-found: warn
+          retention-days: 3
