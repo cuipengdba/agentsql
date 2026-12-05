@@ -2,7 +2,7 @@
 
 **Language:** [English](RELEASE_ROUTINE.md) | [Simplified Chinese](../RELEASE_ROUTINE.md)
 
-This process applies to functional versions and repaired versions. The version leader is responsible for the complete closed loop of design, implementation, verification, release, official website and Live Demo; the creation of GitHub Release cannot be regarded as the end of delivery. All results must indicate the commit SHA, environment, and untested boundaries.
+This process applies to feature and patch releases. The release owner is responsible for design, implementation, verification, release, the official website, and its static demos. Record the commit SHA, environment, and scope for every check.
 
 v1.1.0–v1.4.0 Create a formal GitHub Release version by version according to the phased rhythm determined by the product leader. The official website, Live Demo and GHCR `latest` remain v1.0.0; the acceptance of each version still requires the completion of independent upgrades, client, real database and accurate version asset verification. After v1.5.0 is completed, update these three default entrances at once and perform re-verification on the public network.
 
@@ -25,7 +25,7 @@ v1.1.0–v1.4.0 Create a formal GitHub Release version by version according to t
 2. Create official tags and GitHub Releases from this SHA, build and verify dual-schema assets, SHA256 manifests, and signatures; verify multi-schema digests and anonymous pulls of GHCR accurate tags.
    For an installable offline transport archive, sign the final `.tar.gz` separately with the production release key. Verify the entire archive with an independently obtained release public key and verifier before extraction or execution of any bundled script. Exercise disconnected installation, upgrade, and failed-start rollback on amd64 and arm64, including the required database extension and actual runtime role preflight. Development keys and assets from earlier versions only support script regression testing; they do not constitute release acceptance for this version.
 3. The official website copy, compatibility matrix, download command and PDF are aligned with the official Release; after deployment, read and check the version and resource links from the public network.
-4. Live Demo first backs up and completes migration, startup, synthetic scenarios and safety negative smoke testing in the isolated candidate environment, and then switches to the public network. Check `/healthz` version, login, allow and deny scenarios, masking and persistent auditing.
+4. Deploy the website's static demos. Verify the Chinese and English examples, browser-only interactions, legacy redirects, and 404 responses from former API paths. Test live Q&A, databases, migration, authorization, masking, and durable audit in an isolated self-hosted environment.
 5. After both the official website and demo are passed, `latest` is promoted to the accepted master image summary and pulled anonymously again; the Release text and acceptance record are completed with CI, assets/signatures, image summary, official website, demo, client and database evidence, and any unfinished items. Matters without evidence cannot be written as approved.
 
 If any of the release blocking items fails, keep the completed code and test records, and stop announcing that the version has been released; first restore the official website and demo to the previous verified version, and then fix the problem.

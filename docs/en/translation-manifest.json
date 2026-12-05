@@ -4,7 +4,7 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "a5b205c11b56115a07b466ebd968c2b91526b902c803adc0f17ac4c66dc65511"
+      "source_sha256": "4d426630f65d7822c53a748bdd8806447bdb490d8459cb2482d293e06a14a257"
     },
     {
       "source": "CHANGELOG.md",
@@ -474,7 +474,7 @@
     {
       "source": "docs/RELEASE_ROUTINE.md",
       "english": "docs/en/RELEASE_ROUTINE.md",
-      "source_sha256": "707daa4e639e7157c52f52e4667544c8bce5ba7c6ba5c11c75d8bb78ca4a7469"
+      "source_sha256": "3bce7c7dec0705f155ff6d327a7e01bf3627b9221f2be2d6b0455f2460e27e82"
     },
     {
       "source": "docs/runner-b80r-report.md",
@@ -904,7 +904,7 @@
     {
       "source": "website/deploy/README-DEPLOY.md",
       "english": "website/deploy/README-DEPLOY.en.md",
-      "source_sha256": "0d4911010fb3870cc2f401e2e66560bf82a9385cb6ca5d1d65f9ba25189d3be8"
+      "source_sha256": "750a1d6083d128f4ae7fac54e65576568dd5029a2322dd60111a20e4468efe19"
     },
     {
       "source": "deploy/kubernetes/README.md",

@@ -10,7 +10,7 @@ agentsql.cn {
 	import agentsql_static
 
 	@demo_console path /demo/console /demo/console/
-	redir @demo_console {$DEMO_PUBLIC_URL:https://demo.agentsql.cn/} 302
+	redir @demo_console https://agentsql.cn/demo/qa/ 302
 
 	@html path / /index.html /demo /demo/ /demo/index.html
 	header @html Cache-Control "no-cache"
@@ -36,9 +36,15 @@ www.agentsql.cn {
 	redir https://agentsql.cn{uri} 301
 }
 
-# 独立源让根路径型控制台保持完整，不对外暴露 7780/17880。
-# 此站点不启用 access log；上游必须只监听回环。
+# 旧演示域名只保留浏览器入口，API 路径返回 404。
 demo.agentsql.cn {
-	import agentsql_demo_proxy
+	import agentsql_security
 	header Strict-Transport-Security "max-age=300"
+	@former_api path /api /api/* /mcp /mcp/* /healthz /readyz /metrics
+	handle @former_api {
+		respond 404
+	}
+	handle {
+		redir https://agentsql.cn/demo/qa/ 302
+	}
 }

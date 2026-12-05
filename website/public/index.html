@@ -186,11 +186,11 @@
 
     <section id="demo" class="section section-muted">
       <div class="container">
-        <div class="section-heading"><p class="kicker">可复现演示</p><h2>演示与真实运行截图</h2><p>Live Demo 仅连接合成演示库，提供只读或受控剧本并定期重置；不得输入真实数据、凭据、令牌或其他秘密。线上问数仅展示模拟界面，未接入真实模型。</p><p class="quiet-line">这是非生产配置。请先阅读<a href="/demo/">演示安全须知</a>再进入控制台。</p></div>
-        <p><a class="button button-primary" href="/demo/">打开 Live Demo 入口</a> <a class="button button-secondary" href="/demo/qa/">体验模拟问数</a></p>
+        <div class="section-heading"><h2>模拟问数与产品截图</h2><p>选择预置问题，在浏览器内查看样例回答、表格、SQL 和权限提示。示例使用虚构数据，无需登录，云端没有接入模型、数据库或问数服务。</p></div>
+        <p><a class="button button-primary" href="/demo/qa/">体验模拟问数</a> <a class="button button-secondary" href="/demo/">了解演示范围</a></p>
         <div class="demo-overview media-frame">
-          <a href="/assets/screenshots/demo-scenarios.png" target="_blank" rel="noopener noreferrer" aria-label="在新标签查看 Live Demo 六个受控剧本卡片总览原图">
-            <img src="/assets/screenshots/demo-scenarios.png" width="924" height="872" loading="lazy" decoding="async" alt="Live Demo 六个受控剧本卡片总览">
+          <a href="/assets/screenshots/demo-scenarios.png" target="_blank" rel="noopener noreferrer" aria-label="在新标签查看本地演示的六个受控场景截图">
+            <img src="/assets/screenshots/demo-scenarios.png" width="924" height="872" loading="lazy" decoding="async" alt="本地运行的六个受控演示场景">
           </a>
         </div>
         <div class="demo-grid">
@@ -326,7 +326,7 @@ docker pull ghcr.io/cuipengdba/agentsql:v5.10.0
 <span class="comment"># 推荐使用仓库 quickstart 生成凭据并启动</span>
 curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.10.0/scripts/quickstart.sh -o quickstart.sh
 sh quickstart.sh --version v5.10.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
-          <article class="terminal-card"><div class="terminal-head"><span>Live Demo</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
+          <article class="terminal-card"><div class="terminal-head"><span>本地自建演示</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
 cp examples/docker/demo.env.example demo/demo.env
 
 <span class="comment"># 启动或重置演示环境</span>

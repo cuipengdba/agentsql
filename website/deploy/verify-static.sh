@@ -36,8 +36,8 @@ if [[ $local_only -eq 0 ]]; then
   [[ $status == 200 ]] && pass "首页返回 200" || fail "首页返回状态为 $status（期望 200）"
 
   status=$(fetch "$BASE_URL/demo/" demo_landing)
-  if [[ $status == 200 ]] && grep -q '仅合成数据' "$tmp_dir/demo_landing.body" && grep -q '禁止输入真实数据或秘密' "$tmp_dir/demo_landing.body"; then
-    pass "未登录可访问 /demo/ 安全落地页"
+  if [[ $status == 200 ]] && grep -q '仅使用合成数据' "$tmp_dir/demo_landing.body" && grep -q '禁止输入真实数据或秘密' "$tmp_dir/demo_landing.body"; then
+    pass "未登录可访问 /demo/ 静态演示入口"
   else
     fail "/demo/ 状态或安全须知不正确（状态 $status）"
   fi
@@ -59,10 +59,10 @@ if [[ $local_only -eq 0 ]]; then
   fi
 
   status=$(fetch "$BASE_URL/demo/console" demo_entry)
-  if [[ $status == 302 ]] && grep -Eiq '^location: *https?://' "$tmp_dir/demo_entry.headers"; then
-    pass "/demo/console 跳转到独立演示源"
+  if [[ $status == 302 ]] && grep -Eiq '^location:[[:space:]]*(https://agentsql\.cn)?/demo/qa/[[:space:]]*$' "$tmp_dir/demo_entry.headers"; then
+    pass "/demo/console 跳转到静态问数页"
   else
-    fail "/demo/console 未返回到独立演示源的 302（状态 $status）"
+    fail "/demo/console 未返回到静态问数页的 302（状态 $status）"
   fi
 
   status=$(fetch "$BASE_URL/not-found-for-static-check" missing)
@@ -90,6 +90,16 @@ if [[ $local_only -eq 0 ]]; then
     if grep -Eiq '^strict-transport-security: *max-age=300' "$tmp_dir/stage_b_https.headers"; then pass "HSTS 初始 max-age=300"; else fail "缺少阶段 B HSTS"; fi
     status=$(curl -sS -o /dev/null -w '%{http_code}' 'https://www.agentsql.cn/verify-www-path?source=stage-b' || true)
     [[ $status == 301 ]] && pass "www 使用 301 跳转到主域" || fail "www 返回 $status（期望 301）"
+    status=$(fetch 'https://demo.agentsql.cn/' former_demo)
+    if [[ $status == 302 ]] && grep -Eiq '^location:[[:space:]]*https://agentsql\.cn/demo/qa/[[:space:]]*$' "$tmp_dir/former_demo.headers"; then
+      pass "旧演示域名跳转到静态问数页"
+    else
+      fail "旧演示域名未跳转到静态问数页（状态 $status）"
+    fi
+    for path in /api/v1/auth/login /mcp /readyz; do
+      status=$(fetch "https://demo.agentsql.cn$path" former_api)
+      [[ $status == 404 ]] && pass "旧演示域名 $path 返回 404" || fail "旧演示域名 $path 返回 $status（期望 404）"
+    done
   else
     pass "阶段 A：跳过公网 HTTPS 与跳转检查"
   fi
@@ -98,8 +108,8 @@ else
 fi
 
 demo_page="$SITE_ROOT/demo/index.html"
-if [[ -f $demo_page ]] && grep -q '仅合成数据' "$demo_page" && grep -q '只读 / 受控演示' "$demo_page" && grep -q '定期重置' "$demo_page" && grep -q '非生产配置' "$demo_page" && grep -q '禁止输入真实数据或秘密' "$demo_page"; then
-  pass "Demo 落地页包含全部安全边界"
+if [[ -f $demo_page ]] && grep -q '静态问数演示' "$demo_page" && grep -q '仅使用合成数据' "$demo_page" && grep -q '浏览器内完成' "$demo_page" && grep -q '禁止输入真实数据或秘密' "$demo_page" && grep -q 'href="/demo/qa/"' "$demo_page"; then
+  pass "Demo 落地页明确标注静态演示并指向本地样例"
 else
   fail "Demo 落地页缺失或安全边界不完整"
 fi
@@ -139,7 +149,7 @@ fi
 origin_fail=0
 while IFS= read -r hit; do
   case "$hit" in
-    https://agentsql.cn/*|https://demo.agentsql.cn/*|https://github.com/*|https://raw.githubusercontent.com/*|https://gitee.com/dbaer/agentsql|https://beian.miit.gov.cn*|https://beian.mps.gov.cn*|http://127.0.0.1:*|mailto:*) ;;
+    https://agentsql.cn/*|https://github.com/*|https://raw.githubusercontent.com/*|https://gitee.com/dbaer/agentsql|https://beian.miit.gov.cn*|https://beian.mps.gov.cn*|http://127.0.0.1:*|mailto:*) ;;
     *) printf '      非白名单引用: %s\n' "$hit"; origin_fail=1 ;;
   esac
 done < <(grep -RhoE --include='*.html' --include='security.txt' 'https?://[^"<>()[:space:]]+|mailto:[^"<>()[:space:]]+' "$SITE_ROOT" 2>/dev/null | sort -u)
@@ -162,7 +172,6 @@ validate_reference() {
   fi
   case "$target" in
     data:*|mailto:*|tel:*) return ;;
-    /demo/console) return ;; # Caddy 动态入口，跳转到独立演示源。
     https://agentsql.cn/*) target=/${target#https://agentsql.cn/} ;;
     http://*|https://*) return ;;
     //*) printf '      协议相对引用不允许: %s\n' "$target"; reference_fail=1; return ;;

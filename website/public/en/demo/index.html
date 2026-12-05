@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentSQL Live Demo｜Security Instructions</title>
-  <meta name="description" content="AgentSQL Live Demo secure entrance: synthetic data only, read-only or controlled demo, periodic reset, no real data or secrets allowed.">
+  <title>AgentSQL | Static Demo</title>
+  <meta name="description" content="Browser-only AgentSQL Q&amp;A demo with preset fictional examples. No sign-in required.">
   <meta name="robots" content="noindex,nofollow">
   <link rel="canonical" href="https://agentsql.cn/en/demo/">
   <link rel="alternate" hreflang="zh-CN" href="https://agentsql.cn/demo/">
@@ -12,8 +12,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AgentSQL">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="AgentSQL Live Demo｜Security Instructions">
-  <meta property="og:description" content="Synthetic data only, read-only or controlled presentations, periodic resets; no entry of real data or secrets.">
+  <meta property="og:title" content="AgentSQL | Static Demo">
+  <meta property="og:description" content="Explore sample answers, SQL, tables, and permission messages entirely in your browser.">
   <meta property="og:url" content="https://agentsql.cn/en/demo/">
   <meta property="og:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta property="og:image:alt" content="AgentSQL (Zhidun): an MCP database security gateway for AI agents">
@@ -43,25 +43,14 @@
   <main id="main">
     <section class="hero section">
       <div class="container narrow">
-        <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> AgentSQL v5.10.0 · Live Demo Security Entry</div>
-        <h1>Confirm the boundaries first before entering the demo</h1>
-        <p class="hero-lead">This environment demonstrates the AgentSQL console and six preset security scenarios. It is not a production service and does not connect to real business databases. The Q&amp;A page shows browser-only simulated results. No live model runs in the public Demo; try native Go Q&amp;A in a local deployment.</p>
-        <div class="callout callout-warning" role="note">
-          <strong>Never enter real data or secrets:</strong>Please do not submit business SQL, personal information, database address, account password, API Key, access token, private key or other confidential content.
-        </div>
-        <ul class="boundary-grid" aria-label="Live Demo uses boundaries">
-          <li><strong>Synthetic data only</strong><span>The identities, orders, and audit records in the demo library are fictitious data.</span></li>
-          <li><strong>Read-only/controlled demo</strong><span>Only preset read-only or policy-restricted scenarios are available; this is not a general database entry point.</span></li>
-          <li><strong>reset periodically</strong><span>Data and presentation state are restored periodically and should not be relied upon to persist anything.</span></li>
-          <li><strong>non-production configuration</strong><span>Availability, capacity, retention, and security configurations do not represent production commitments or SLAs.</span></li>
-        </ul>
+        <h1>Static Q&amp;A demo</h1>
+        <p class="hero-lead">Select a preset question to see a sample answer, SQL, table, and permission messages. The demo runs entirely in your browser, using synthetic data. It requires neither sign-in nor a hosted Q&amp;A backend.</p>
+        <p class="quiet-line">Never enter real data or secrets. All results are preset fictional examples.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://demo.agentsql.cn/?lang=en">I understand, enter the demo</a>
-          <a class="button button-secondary" href="/en/demo/qa/">View simulated Q&amp;A</a>
-          <a class="button button-secondary" href="/en/">Return to official website</a>
+          <a class="button button-primary" href="/en/demo/qa/">Try simulated Q&amp;A</a>
+          <a class="button button-secondary" href="/en/#demo">View product screenshots</a>
         </div>
-        <p class="quiet-line">Public Q&amp;A is a simulation only: no model or database is connected. Preset answers, SQL and tables are fictional and do not represent live inference.</p>
-        <p class="quiet-line">The console comes from a separate single-gateway Demo at <code>https://agentsql.cn/demo/</code>. It uses synthetic PostgreSQL/MySQL data and does not demonstrate Oracle/SQL Server certificate and plan validation, ClickHouse query budgets, tenant filters in shared Milvus collections, MongoDB replica sets, or Redis/Valkey Sentinel topologies. See the <a href="https://github.com/cuipengdba/agentsql/releases/tag/v5.10.0" target="_blank" rel="noopener noreferrer">release notes</a> for the verified scope.</p>
+        <p class="quiet-line">To connect an authorized data source and model, follow the <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/GETTING_STARTED.md">self-hosted setup guide</a>.</p>
       </div>
     </section>
   </main>
