@@ -56,8 +56,9 @@ jobs:
             90b8bbfc494c2ae308df9ce237c1f1b57c0f0562e3ccb6abd446a75bc6f1f2a7 "$dir/agentsql-v5.6.0-chatbi-model.tar.gz" \
             83d507dd59659aff490725184b2e65a5c1036181fc79c350028905df723a1542 "$dir/ed25519-release-public-key.json" | sha256sum -c -
           tar -xzf "$dir/agentsql-v5.6.0-chatbi-model.tar.gz" -C "$dir"
-          dir="$dir/agentsql-v4.5.0-chatbi-model"
-          test -f "$dir/model.onnx" && test -f "$dir/pinned_embedding_model.json"
+          dir="$dir/agentsql-v5.6.0-chatbi-model"
+          test -f "$dir/model.onnx"
+          test -f "$dir/pinned_embedding_model.json"
           mv "$dir/pinned_embedding_model.json" "$RUNNER_TEMP/dependencies/pinned_embedding_model.json"
       - name: Run exact shipping production assembly with actual native build outputs
         shell: bash
@@ -72,7 +73,7 @@ jobs:
           output="$product/dist/release-prepare/$VERSION-hosted"
           pwsh -NoProfile -NonInteractive -File "$helpers/assemble.ps1" \
             -Release "$VERSION" -Repository "$product" -Output "$output" \
-            -ModelDirectory "$RUNNER_TEMP/dependencies/agentsql-v4.5.0-chatbi-model" \
+            -ModelDirectory "$RUNNER_TEMP/dependencies/agentsql-v5.6.0-chatbi-model" \
             -TrustedPublicKey "$RUNNER_TEMP/dependencies/ed25519-release-public-key.json" \
             -FixtureDirectory "$helpers" | tee "$RUNNER_TEMP/production.log"
           grep -Fx "HOSTED_PRODUCTION_PREPARE=PASS version=$VERSION source=$SOURCE" "$RUNNER_TEMP/production.log"
