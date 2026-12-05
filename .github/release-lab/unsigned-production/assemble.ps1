@@ -14,15 +14,18 @@ $context=Join-Path ([IO.Path]::GetDirectoryName($Output)) 'verified-native-image
 $rocky='rockylinux:8@sha256:9794037624aaa6212aeada1d28861ef5e0a935adaf93e4ef79837119f2a2d04c'
 $syft='anchore/syft@sha256:f94e5d9fce1f2278491a8e3a63bd5f6ddb81fdfdbb8bf7a1637565c1d5344357'
 if(-not $env:AGENTSQL_RELEASELAB_HOSTED_NATIVE){throw 'Exact native build receipts are required'}
+$agentsqlNativeAssemblyOutput=$Output
+$agentsqlNativeAssemblyRepo=$Repository
+$agentsqlNativeAssemblyContext=$context
 function Bind-NativeImageContext {
-    if(Test-Path -LiteralPath (Join-Path $context 'VERIFIED-INPUTS.json')){return}
+    if(Test-Path -LiteralPath (Join-Path $agentsqlNativeAssemblyContext 'VERIFIED-INPUTS.json')){return}
     $template=Join-Path $inputRoot 'Dockerfile'
     if((Get-FileHash -LiteralPath $template).Hash -cne 'D86C0D515CE771F18DAA8665B8458BF188F7611E8029FB84D5E9031AE9C4A372'){throw 'Reviewed native artifact-image template changed'}
-    & /usr/bin/python3 (Join-Path $inputRoot 'prepare-artifact-image-inputs.py') --assets (Join-Path $Output 'assets') --context $context --version $Release --unsigned-local-source $commit | Out-Host
+    & /usr/bin/python3 (Join-Path $inputRoot 'prepare-artifact-image-inputs.py') --assets (Join-Path $agentsqlNativeAssemblyOutput 'assets') --context $agentsqlNativeAssemblyContext --version $Release --unsigned-local-source $commit | Out-Host
     if($LASTEXITCODE -ne 0){throw 'Exact native inputs failed inner and outer hash verification'}
-    Copy-Item -LiteralPath $template -Destination (Join-Path $context 'Dockerfile')
-    Copy-Item -LiteralPath (Join-Path $Repository 'examples/docker/config.yaml') -Destination (Join-Path $context 'config.yaml')
-    Copy-Item -LiteralPath (Join-Path $Repository 'LICENSE') -Destination (Join-Path $context 'LICENSE')
+    Copy-Item -LiteralPath $template -Destination (Join-Path $agentsqlNativeAssemblyContext 'Dockerfile')
+    Copy-Item -LiteralPath (Join-Path $agentsqlNativeAssemblyRepo 'examples/docker/config.yaml') -Destination (Join-Path $agentsqlNativeAssemblyContext 'config.yaml')
+    Copy-Item -LiteralPath (Join-Path $agentsqlNativeAssemblyRepo 'LICENSE') -Destination (Join-Path $agentsqlNativeAssemblyContext 'LICENSE')
 }
 $hostedEvidence=[Collections.Generic.List[object]]::new()
 function Import-VerifiedHostedNativeRelease([string]$Arch) {
@@ -40,8 +43,8 @@ function Import-VerifiedHostedNativeRelease([string]$Arch) {
         if((Get-FileHash -LiteralPath (Join-Path $folder $name)).Hash.ToLowerInvariant() -cne $expected){throw 'Hosted file changed during import'}
     }
     $archive="agentsql-$version-linux-$Arch.tar.gz"
-    $dist=Join-Path $Repository 'dist'
-    $bin=Join-Path $Repository 'bin'
+    $dist=Join-Path $agentsqlNativeAssemblyRepo 'dist'
+    $bin=Join-Path $agentsqlNativeAssemblyRepo 'bin'
     New-Item -ItemType Directory -Force -Path $dist,$bin | Out-Null
     foreach($name in @($archive,"$archive.sha256","go-version-metadata-$Arch.txt")){
        Copy-Item -LiteralPath (Join-Path $folder $name) -Destination (Join-Path $dist $name)
@@ -51,7 +54,7 @@ function Import-VerifiedHostedNativeRelease([string]$Arch) {
        & chmod 0755 (Join-Path $bin $name)
        if($LASTEXITCODE -ne 0){throw 'Verified hosted native executable could not be staged'}
     }
-    Copy-Item -LiteralPath (Join-Path $Repository 'scripts/install.sh') -Destination (Join-Path $dist 'install.sh')
+    Copy-Item -LiteralPath (Join-Path $agentsqlNativeAssemblyRepo 'scripts/install.sh') -Destination (Join-Path $dist 'install.sh')
     $nativeEvidence=[ordered]@{architecture=$Arch;machine=$receipt.nativeMachine;actualBuildRun=$receipt.runId;
       runAttempt=$receipt.runAttempt;source=$commit;archiveName=$archive;
       archiveSHA256=(Get-FileHash -LiteralPath (Join-Path $dist $archive)).Hash.ToLowerInvariant()}
@@ -77,25 +80,25 @@ function docker {
         if($call -cnotcontains 'dir:/scan' -or $call -cnotcontains '--enrich=[]'){throw 'Unexpected pinned Syft scan scope'}
         $call=@('run','--network','none','--pull','never','--user',("$(id -u):$(id -g)"),'-e','SYFT_CHECK_FOR_APP_UPDATE=false') + @($call[1..($call.Count-1)])
     }
-    if($call[0] -ceq 'buildx' -and $call[1] -ceq 'build' -and $call[-1] -ceq $Repository){
+    if($call[0] -ceq 'buildx' -and $call[1] -ceq 'build' -and $call[-1] -ceq $agentsqlNativeAssemblyRepo){
         if($call -ccontains '--push'){throw 'Unsigned OCI preview publication is prohibited'}
         Bind-NativeImageContext
-        $call[-1]=$context
+        $call[-1]=$agentsqlNativeAssemblyContext
     }
     if($call[0] -ceq 'buildx' -and $call[1] -ceq 'bake'){
         $fileIndex=[Array]::IndexOf($call,'--file')
         if($fileIndex -lt 0){throw 'Expected scoped local auxiliary OCI bake file'}
         $path=[IO.Path]::GetFullPath($call[$fileIndex+1])
-        $evidence=Join-Path $Output 'evidence/images'
+        $evidence=Join-Path $agentsqlNativeAssemblyOutput 'evidence/images'
         if(-not $path.StartsWith($evidence+'/',[StringComparison]::Ordinal)){throw 'Auxiliary OCI output outside release evidence path'}
         $bake=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
         foreach($target in @($bake.target.demo,$bake.target.quickstart)){foreach($dest in $target.output){
             if(-not $dest.StartsWith('type=oci,dest=',[StringComparison]::Ordinal)){throw 'Expected local output only'}
         }}
         Bind-NativeImageContext
-        $bake.target.demo.context=$context
+        $bake.target.demo.context=$agentsqlNativeAssemblyContext
         [IO.File]::WriteAllText($path,($bake|ConvertTo-Json -Depth 12)+[char]10)
-        $call=@($call[0..1])+@("--allow=fs.read=$context","--allow=fs.read=$Repository/deploy/quickstart/gateway","--allow=fs.write=$evidence")+@($call[2..($call.Count-1)])
+        $call=@($call[0..1])+@("--allow=fs.read=$agentsqlNativeAssemblyContext","--allow=fs.read=$agentsqlNativeAssemblyRepo/deploy/quickstart/gateway","--allow=fs.write=$evidence")+@($call[2..($call.Count-1)])
     }
     & $dockerExe @call
     $global:LASTEXITCODE=$LASTEXITCODE
