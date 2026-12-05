@@ -75,7 +75,7 @@ function docker {
     }
     if($call[0] -ceq 'run' -and $call -ccontains $syft){
         if($call -cnotcontains 'dir:/scan' -or $call -cnotcontains '--enrich=[]'){throw 'Unexpected pinned Syft scan scope'}
-        $call=@('run','--network','none','--pull','never') + @($call[1..($call.Count-1)])
+        $call=@('run','--network','none','--pull','never','--user',("$(id -u):$(id -g)"),'-e','SYFT_CHECK_FOR_APP_UPDATE=false') + @($call[1..($call.Count-1)])
     }
     if($call[0] -ceq 'buildx' -and $call[1] -ceq 'build' -and $call[-1] -ceq $Repository){
         if($call -ccontains '--push'){throw 'Unsigned OCI preview publication is prohibited'}
