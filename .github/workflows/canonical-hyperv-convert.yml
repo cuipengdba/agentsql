@@ -1,0 +1,36 @@
+name: Convert verified Canonical cloud image to a private-lab VHDX
+on:
+  push:
+    branches: [release-lab/verified-hyperv-cloud-disk]
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Download Canonical image and convert to dynamic VHDX
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/release-disk"
+          mkdir -m 0700 "$root" "$root/output"
+          source=https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img
+          curl --fail --silent --show-error --retry 3 --max-time 360 -o "$root/official.img" "$source"
+          printf '%s  %s\n' 04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94 "$root/official.img" | sha256sum -c -
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get install -y --no-install-recommends qemu-utils >/dev/null
+          qemu-img info --output=json "$root/official.img"
+          qemu-img resize "$root/official.img" 32G
+          qemu-img convert -f qcow2 -O vhdx -o subformat=dynamic "$root/official.img" "$root/lab.vhdx"
+          qemu-img compare -f qcow2 -F vhdx "$root/official.img" "$root/lab.vhdx"
+          qemu-img info --output=json "$root/lab.vhdx" >"$root/output/virtual-disk.json"
+          gzip -1c -- "$root/lab.vhdx" >"$root/output/agentsql-ubuntu-lab.vhdx.gz"
+          (cd "$root/output"; sha256sum virtual-disk.json agentsql-ubuntu-lab.vhdx.gz >SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: canonical-noble-dynamic-vhdx
+          path: ${{ runner.temp }}/release-disk/output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
