@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.10.0]
+
+- [生产交付核验指南](docs/v5.10.0-production-verification.md) 部署检查核对配置、数据库迁移、Gateway 就绪和问数版本。共享 PostgreSQL 查询限额可按实例核对。
+
 ## [v5.9.0]
 
 - [离线预检与恢复指南](docs/v5.9.0-offline-recovery.md) 离线预检核对签名附件、宿主机与暂存空间。恢复演练覆盖配置、元数据和审计备份。

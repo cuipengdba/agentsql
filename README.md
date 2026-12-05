@@ -2,7 +2,7 @@
 
 **语言 / Language:** [简体中文](README.md) | [English](README.en.md)
 
-![Version v5.9.0](https://img.shields.io/badge/Version-v5.9.0-blue)
+![Version v5.10.0](https://img.shields.io/badge/Version-v5.10.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
-[官网](https://agentsql.cn/) · [体验 Demo](https://agentsql.cn/demo/) · [下载 v5.9.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.9.0) · [文档索引](docs/README.md)
+[官网](https://agentsql.cn/) · [体验 Demo](https://agentsql.cn/demo/) · [下载 v5.10.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.10.0) · [文档索引](docs/README.md)
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 
@@ -51,24 +51,25 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 | **工作空间与业务语义** | 实测不同权限成员的问数及历史隔离，业务术语、SQL 示例、表列备注和已登记关系影响选表与生成。 |
 | **多实例查询限额** | 选配共享 PostgreSQL 元数据，同一工作空间和 Agent 在各网关共享速率与并发限额。[配置说明](docs/v5.8.0-design.md) |
 | **部署与升级** | 签名 Linux amd64/arm64 安装包与多架构镜像。AMD64 和 QEMU ARM64 通过断网 systemd 新装、升级与回滚。 |
+| **生产交付核验指南** | 部署检查核对配置、数据库迁移、Gateway 就绪和问数版本。共享 PostgreSQL 查询限额可按实例核对。 [说明](docs/v5.10.0-production-verification.md) |
 | **离线预检与恢复指南** | 离线预检核对签名附件、宿主机与暂存空间。恢复演练覆盖配置、元数据和审计备份。 [说明](docs/v5.9.0-offline-recovery.md) |
 
 问数场景采用合成数据。公网 Demo 使用模拟模型与合成数据。[v5.0.0 权限中心指南](docs/v5.0.0-agent-access.md) · [v4.26.0 问数验收与边界](docs/v4.26.0-acceptance.md)
 
 ## 快速开始
 
-Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.9.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
+Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.10.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.9.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.10.0/install.sh
 # 先按已验签的清单核验 install.sh 的 SHA-256，再执行安装。
-sudo sh ./install.sh install --version v5.9.0
+sudo sh ./install.sh install --version v5.10.0
 ```
 
 Docker 使用多架构正式镜像；一键脚本仅绑定本机回环地址并创建持久卷：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.9.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.9.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.10.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.10.0
 ```
 
 网关控制台默认 `http://127.0.0.1:7780`，安装了问数组件后自有页面默认 `http://127.0.0.1:8000`。安装器生成持久管理员密码；非交互日志不输出，可由 root 在 `/etc/agentsql/agentsql.env` 查看。远程访问应使用 SSH 本地转发或受控 HTTPS 反向代理，不直接暴露管理端口。离线安装、密钥、备份和升级步骤见[部署指南](docs/DEPLOY.md)。

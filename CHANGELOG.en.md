@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.10.0]
+
+- [Production verification guide](docs/en/v5.10.0-production-verification.md) The deployment doctor checks configuration, migrations, gateway readiness, and Q&A version. It can require shared PostgreSQL query admission on each gateway.
+
 ## [v5.9.0]
 
 - [Offline preflight and recovery guide](docs/en/v5.9.0-offline-recovery.md) Offline preflight checks the signed inventory, host, and staging space. Rehearse recovery of configuration, metadata, and audit backups.
