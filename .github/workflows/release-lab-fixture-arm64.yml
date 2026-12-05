@@ -31,7 +31,7 @@ jobs:
           docker build --platform linux/arm64 -t "$tag" "$root"
           test "$(docker image inspect --format '{{.Architecture}}' "$tag")" = arm64
           docker run --rm --network none --entrypoint /usr/bin/python3 "$tag" --version
-          docker run --rm --network none --entrypoint /lib/systemd/systemd "$tag" --version
+          docker run --rm --network none --entrypoint /bin/sh "$tag" -ec 'test -x /lib/systemd/systemd; dpkg-query -W systemd-sysv; test "$(uname -m)" = aarch64'
           mkdir "$root/export"
           docker image save "$tag" | gzip -1 >"$root/export/arm64-systemd-docker.tar.gz"
           docker image inspect --format '{{.Id}}' "$tag" >"$root/export/image-id.txt"
