@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.9.0]
+
+- [离线预检与恢复指南](docs/v5.9.0-offline-recovery.md) 离线预检核对签名附件、宿主机与暂存空间。恢复演练覆盖配置、元数据和审计备份。
+
 ## [v5.8.0]
 
 - [多实例共享查询限额](docs/v5.8.0-design.md)为显式启用的 PostgreSQL 元数据部署统一计算同一工作空间和 Agent 的速率和并发。元数据不可用时拒绝受影响的请求，并报告就绪失败。

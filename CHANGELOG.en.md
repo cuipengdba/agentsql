@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.9.0]
+
+- [Offline preflight and recovery guide](docs/en/v5.9.0-offline-recovery.md) Offline preflight checks the signed inventory, host, and staging space. Rehearse recovery of configuration, metadata, and audit backups.
+
 ## [v5.8.0]
 
 - [Shared gateway query limits](docs/en/v5.8.0-design.md) coordinate per-workspace and per-Agent rate and concurrency limits when PostgreSQL admission is explicitly enabled. An unavailable metadata store blocks affected requests and fails readiness.
