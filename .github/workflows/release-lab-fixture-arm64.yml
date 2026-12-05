@@ -1,0 +1,46 @@
+name: Build isolated Debian 12 ARM64 systemd fixture
+
+on:
+  push:
+    branches:
+      - release-lab/hosted-fixture-arm64
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - name: Build the native ARM64 offline test image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          root="$RUNNER_TEMP/systemd-fixture"
+          mkdir -m 0700 "$root"
+          cat >"$root/Dockerfile" <<'DOCKERFILE'
+          FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+          ENV container=docker
+          RUN apt-get -o Acquire::Retries=3 update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd-sysv dbus python3 openssl curl ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
+          STOPSIGNAL SIGRTMIN+3
+          CMD ["/sbin/init"]
+          DOCKERFILE
+          tag=agentsql-dedicated-systemd:arm64
+          docker build --platform linux/arm64 -t "$tag" "$root"
+          test "$(docker image inspect --format '{{.Architecture}}' "$tag")" = arm64
+          docker run --rm --network none --entrypoint /usr/bin/python3 "$tag" --version
+          docker run --rm --network none --entrypoint /lib/systemd/systemd "$tag" --version
+          mkdir "$root/export"
+          docker image save "$tag" | gzip -1 >"$root/export/arm64-systemd-docker.tar.gz"
+          docker image inspect --format '{{.Id}}' "$tag" >"$root/export/image-id.txt"
+          (cd "$root/export" && sha256sum arm64-systemd-docker.tar.gz image-id.txt > SHA256SUMS)
+      - name: Upload verified fixture transport only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agentsql-debian12-systemd-arm64
+          path: ${{ runner.temp }}/systemd-fixture/export/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
