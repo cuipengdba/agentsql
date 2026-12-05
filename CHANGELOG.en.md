@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.7.0]
+
+- [Two-table MySQL column authorization](docs/en/v5.7.0-design.md) adds opt-in same-database equi-joins between two InnoDB base tables on MySQL 8.4.13.
+- The gateway checks each table identity and reference and output grants, masks values by source column, and records audit evidence.
+
 ## [v5.6.0]
 
 - [Audit evidence delivery](docs/en/v5.6.0-design.md) exports evidence for the current workspace and a completed time window, excluding raw SQL, query results, and credentials.

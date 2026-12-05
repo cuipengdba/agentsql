@@ -218,6 +218,7 @@ func (config Config) EffectiveMCP() MCPConfig {
 type ColumnAuthorizationConfig struct {
 	Enabled                 bool                            `yaml:"enabled"`
 	MySQLSingleTableEnabled bool                            `yaml:"mysql_single_table_enabled"`
+	MySQLTwoTableEnabled    bool                            `yaml:"mysql_two_table_enabled"`
 	MySQLMetadataAccounts   map[string]MySQLMetadataAccount `yaml:"mysql_metadata_accounts"`
 	DryRun                  bool                            `yaml:"dry_run"`
 	InstanceID              string                          `yaml:"instance_id"`
@@ -517,6 +518,9 @@ func (config Config) validateNonStore() error {
 	}
 	if config.ColumnAuthorization.MySQLSingleTableEnabled && !config.ColumnAuthorization.Enabled {
 		return fmt.Errorf("validate column_authorization: mysql_single_table_enabled requires enabled")
+	}
+	if config.ColumnAuthorization.MySQLTwoTableEnabled && !config.ColumnAuthorization.MySQLSingleTableEnabled {
+		return fmt.Errorf("validate column_authorization: mysql_two_table_enabled requires mysql_single_table_enabled")
 	}
 	for datasourceID, account := range config.ColumnAuthorization.MySQLMetadataAccounts {
 		if datasourceID == "" || strings.TrimSpace(datasourceID) != datasourceID || len(datasourceID) > 128 ||

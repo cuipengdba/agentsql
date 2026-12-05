@@ -82,6 +82,9 @@ func (run *pipelineRun) processColumnAuthorizedSelect(
 			return run.finish(ctx, &executor.AuthError{Reason: executor.ReasonColumnAuthUnavailable})
 		}
 		columnRequest.MySQLMetadataUsername, columnRequest.MySQLMetadataPassword = credentials.MySQLMetadataCredentials()
+		if capability, ok := snapshot.(interface{ MySQLTwoTableEnabled() bool }); ok {
+			columnRequest.MySQLTwoTableEnabled = capability.MySQLTwoTableEnabled()
+		}
 	}
 	columnContext := executor.WithColumnAuthorization(lockedContext, columnRequest)
 	statement, err := run.pipeline.ports.Executors.AuthorizedExecute(

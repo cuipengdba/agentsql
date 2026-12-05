@@ -85,6 +85,11 @@ func (snapshot *columnAuthorizationSnapshot) RevisionDigest() string  { return s
 func (snapshot *columnAuthorizationSnapshot) MySQLMetadataCredentials() (string, string) {
 	return snapshot.mysqlMetadataUsername, snapshot.mysqlMetadataPassword
 }
+func (snapshot *columnAuthorizationSnapshot) MySQLTwoTableEnabled() bool {
+	return snapshot.runtime != nil && snapshot.datasource.DBType == "mysql" &&
+		snapshot.runtime.snapshot().DatasourceModes[snapshot.datasource.ID] == "mysql-single-and-two-table"
+}
+
 func (snapshot *columnAuthorizationSnapshot) FinalCheck(ctx context.Context) error {
 	if snapshot.runtime == nil || !snapshot.runtime.allow(snapshot.datasource) {
 		return store.ErrFenceLost
@@ -143,6 +148,7 @@ func (provider *controlledReadColumnAuthorizationProvider) BeginColumnAuthorizat
 			return executor.ColumnAuthorizationRequest{}, nil, &executor.AuthError{Reason: executor.ReasonColumnAuthUnavailable}
 		}
 		request.MySQLMetadataUsername, request.MySQLMetadataPassword = bound.MySQLMetadataCredentials()
+		request.MySQLTwoTableEnabled = bound.MySQLTwoTableEnabled()
 	}
 	return request, snapshot.Close, nil
 }

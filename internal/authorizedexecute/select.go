@@ -49,6 +49,7 @@ type ColumnAuthorizationRequest struct {
 	Observe                   func(SelectPhase)
 	// These credentials are supplied by the local, per-datasource configuration
 	// and are used only by the fixed PROCESS-only TABLE_ID inspector.
+	MySQLTwoTableEnabled  bool
 	MySQLMetadataUsername string
 	MySQLMetadataPassword string
 }

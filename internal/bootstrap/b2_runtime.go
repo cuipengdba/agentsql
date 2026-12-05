@@ -69,6 +69,7 @@ type b2Runtime struct {
 
 type mysqlB2RuntimeOptions struct {
 	enabled  bool
+	join     bool
 	accounts map[string]config.MySQLMetadataAccount
 }
 
@@ -150,14 +151,14 @@ func evaluateB2Runtime(ctx context.Context, metadata *store.Store, gateway *exec
 				unsupported[datasource.ID] = B2ReasonBinderUnsupported
 				continue
 			}
-			digest, probeErr := gateway.ProbeMySQLSingleTableB2(ctx, datasource, secret, account.Username, password)
+			mode, digest, probeErr := gateway.ProbeMySQLColumnB2(ctx, datasource, secret, account.Username, password, mysqlOption.join)
 			if probeErr != nil {
 				unsupported[datasource.ID] = B2ReasonBinderProbeFailed
 				continue
 			}
 			readyMySQLCount++
-			modes[datasource.ID] = "mysql-single-table"
-			capabilityDigests = append(capabilityDigests, strings.Join([]string{datasource.ID, "mysql-single-table", digest}, "\x00"))
+			modes[datasource.ID] = mode
+			capabilityDigests = append(capabilityDigests, strings.Join([]string{datasource.ID, mode, digest}, "\x00"))
 			if err := gateway.ProbeReservation(datasource.ID); err != nil {
 				manager.status = B2Status{State: B2StateDegraded, Reason: B2ReasonReservationUnavailable, Protocol: 2,
 					UnsupportedDatasources: unsupported, DatasourceModes: modes}

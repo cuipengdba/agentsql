@@ -2,6 +2,11 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.7.0]
+
+- [MySQL 双表列授权](docs/v5.7.0-design.md)增加 MySQL 8.4.13 InnoDB 同库双基表等值内连接，可显式启用。
+- 独立核对两表对象身份及列的引用、输出权限，按列来源脱敏并记录审计。
+
 ## [v5.6.0]
 
 - [审计证据交付](docs/v5.6.0-design.md)支持按当前工作空间和已结束的时间段导出证据包，过滤原始 SQL、结果和凭据。
