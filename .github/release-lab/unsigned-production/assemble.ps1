@@ -24,7 +24,7 @@ function Bind-NativeImageContext {
     Copy-Item -LiteralPath (Join-Path $Repository 'examples/docker/config.yaml') -Destination (Join-Path $context 'config.yaml')
     Copy-Item -LiteralPath (Join-Path $Repository 'LICENSE') -Destination (Join-Path $context 'LICENSE')
 }
-$script:hostedEvidence=@()
+$hostedEvidence=[Collections.Generic.List[object]]::new()
 function Import-VerifiedHostedNativeRelease([string]$Arch) {
     $folder=Join-Path $env:AGENTSQL_RELEASELAB_HOSTED_NATIVE "native-$Release-$Arch"
     $receipt=Get-Content -LiteralPath (Join-Path $folder 'build-receipt.json') -Raw|ConvertFrom-Json
@@ -55,7 +55,7 @@ function Import-VerifiedHostedNativeRelease([string]$Arch) {
     $nativeEvidence=[ordered]@{architecture=$Arch;machine=$receipt.nativeMachine;actualBuildRun=$receipt.runId;
       runAttempt=$receipt.runAttempt;source=$commit;archiveName=$archive;
       archiveSHA256=(Get-FileHash -LiteralPath (Join-Path $dist $archive)).Hash.ToLowerInvariant()}
-    $script:hostedEvidence+= $nativeEvidence
+    $hostedEvidence.Add($nativeEvidence)
     Write-Host "VERIFIED_HOSTED_NATIVE_STAGE_IMPORTED version=$version source=$commit arch=$Arch run=47487319359"
 }
 
@@ -114,7 +114,7 @@ if($env:AGENTSQL_RELEASELAB_HOSTED_NATIVE){
     if($hostedEvidence.Count -ne 2){throw 'Both real native hosted builds must be imported'}
     $file=Join-Path $Output 'assets/provenance.json'
     $doc=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json -AsHashtable
-    $doc.builder.nativeBuilds=@($hostedEvidence)
+    $doc.builder.nativeBuilds=$hostedEvidence.ToArray()
     $doc.builder.nativeWorkflow='https://github.com/cuipengdba/agentsql/actions/runs/47487319359'
     [IO.File]::WriteAllText($file,($doc|ConvertTo-Json -Depth 16)+[char]10,[Text.UTF8Encoding]::new($false))
     . (Join-Path $Repository 'scripts/release-provenance.ps1')
