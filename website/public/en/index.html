@@ -186,11 +186,11 @@
 
     <section id="demo" class="section section-muted">
       <div class="container">
-        <div class="section-heading"><p class="kicker">Reproducible demonstration</p><h2>Demonstration and actual running screenshots</h2><p>Live Demo only connects to the synthetic demo library, provides read-only or controlled playbooks and resets periodically; no real data, credentials, tokens or other secrets may be entered. Public Q&amp;A is a simulation only; no live model is connected.</p><p class="quiet-line">This is a non-production configuration. Read the <a href="/en/demo/">demo safety notice</a> before entering the console.</p></div>
-        <p><a class="button button-primary" href="/en/demo/">Open the Live Demo entrance</a> <a class="button button-secondary" href="/en/demo/qa/">Try simulated Q&amp;A</a></p>
+        <div class="section-heading"><h2>Simulated Q&amp;A and product screenshots</h2><p>Select a preset question to see a sample answer, table, SQL, and permission messages in your browser. The samples use fictional data and require no sign-in, model, database, or hosted Q&amp;A service.</p></div>
+        <p><a class="button button-primary" href="/en/demo/qa/">Try simulated Q&amp;A</a> <a class="button button-secondary" href="/en/demo/">About the demo</a></p>
         <div class="demo-overview media-frame">
-          <a href="/assets/screenshots/demo-scenarios.png" target="_blank" rel="noopener noreferrer" aria-label="View the original image of Live Demo&#x27;s six controlled script cards overview in a new tab">
-            <img src="/assets/screenshots/demo-scenarios.png" width="924" height="872" loading="lazy" decoding="async" alt="Live Demo Overview of Six Controlled Script Cards">
+          <a href="/assets/screenshots/demo-scenarios.png" target="_blank" rel="noopener noreferrer" aria-label="Open the screenshot of six controlled scenarios from a local deployment">
+            <img src="/assets/screenshots/demo-scenarios.png" width="924" height="872" loading="lazy" decoding="async" alt="Six controlled scenarios in a local deployment">
           </a>
         </div>
         <div class="demo-grid">
@@ -326,7 +326,7 @@ docker pull ghcr.io/cuipengdba/agentsql:v5.10.0
 <span class="comment"># Use the repository quickstart to generate credentials and start the demo</span>
 curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.10.0/scripts/quickstart.sh -o quickstart.sh
 sh quickstart.sh --version v5.10.0</code></pre><div class="terminal-foot">Default only binds <code>127.0.0.1:7780</code></div></article>
-          <article class="terminal-card"><div class="terminal-head"><span>Live Demo</span><span>synthetic data</span></div><pre><code><span class="comment"># Copy the demo environment example and replace the placeholder credentials</span>
+          <article class="terminal-card"><div class="terminal-head"><span>Self-hosted demo</span><span>synthetic data</span></div><pre><code><span class="comment"># Copy the demo environment example and replace the placeholder credentials</span>
 cp examples/docker/demo.env.example demo/demo.env
 
 <span class="comment"># Start or reset the demo environment</span>

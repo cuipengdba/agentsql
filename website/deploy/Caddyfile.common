@@ -37,17 +37,3 @@
 		file_server
 	}
 }
-
-# 控制台构建固定使用根路径 /assets、/api/v1 和 BrowserRouter，不能安全地
-# handle_path 到 /demo 子路径。演示控制台因此使用独立源，并只反代回环上游。
-# 本片段刻意不启用 Caddy access log，避免记录认证头、查询串或请求秘密；
-# reverse_proxy 本身也不记录请求正文。
-(agentsql_demo_proxy) {
-	import agentsql_security
-	encode zstd gzip
-	header {
-		Cache-Control "no-store"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-	}
-	reverse_proxy {$DEMO_UPSTREAM:127.0.0.1:17880}
-}

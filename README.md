@@ -10,7 +10,7 @@
 
 AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
-[官网](https://agentsql.cn/) · [体验 Demo](https://agentsql.cn/demo/) · [下载 v5.10.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.10.0) · [文档索引](docs/README.md)
+[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v5.10.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.10.0) · [文档索引](docs/README.md)
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 

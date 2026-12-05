@@ -83,19 +83,16 @@ curl -I http://127.0.0.1:8080/
 bash ./deploy/verify-static.sh http://127.0.0.1:8080 stage-a
 ```
 
-`/demo/` is a static secure landing page that can be read without logging in. The current console does not support base-path: `internal/webui/dist/index.html` uses absolute `/assets/...`, `base` for `web/vite.config.ts` is `/`, routes use `createBrowserRouter` without `basename`, and API clients are fixed to `/api/v1`. So don't do string replacement on the HTML body, and don't put the console directly `handle_path` to `/demo`.
-
-Phase A uses an independent loopback source: `/demo/console` of the master station jumps to `http://127.0.0.1:8081/`, and 8081 then back-generates `DEMO_UPSTREAM`. The default value is `127.0.0.1:17880`, which can be overridden with an environment variable before starting Caddy. Both Caddy monitors and Compose's 17880, 5432, 3306 must only be bound to `127.0.0.1`:
+`/demo/` is the static demo landing page. The preset Q&A examples at `/demo/qa/` run in the browser. Phase A only uses Caddy on `127.0.0.1:8080`:
 
 ```bash
-export DEMO_UPSTREAM=127.0.0.1:17880
-ss -tlnp | grep -E ':(8080|8081|7780|17880|5432|3306)\b'
+ss -tlnp | grep -E ':8080\b'
 curl -I http://127.0.0.1:8080/demo/
 curl -I http://127.0.0.1:8080/demo/console
-curl -I http://127.0.0.1:8081/
+curl -I http://127.0.0.1:8080/demo/qa/
 ```
 
-Only loopback monitoring is expected; `/demo/` returns 200, `/demo/console` returns 302 of 8081, and 8081 returns to the console via inversion. The demo console still uses itself to log in, and bypassing authentication is prohibited. After logging in, run the six preset scripts one by one in the "Practice Field", confirm that the page banner states that the data will be reset, and confirm that the data sources are only two synthesis libraries: `ds-demo-pg` and `ds-demo-mysql`.
+Verify that port 8080 listens on loopback, both static pages return 200, and the legacy `/demo/console` route redirects to `/demo/qa/`. Select a preset question and confirm that the sample result renders in the browser.
 
 `--stage` is a required parameter and the script will not guess the current stage. The Phase A first pass creates `/var/www/agentsql/releases/<UTC时间戳>/`, copies only the `public/` whitelist content, updates `current` to a root-owned symlink, installs the Phase A configuration and systemd drop-in, performs static verification, SELinux tagging, Caddy configuration verification and reload-or-restart.
 
@@ -117,18 +114,11 @@ Keep the tunnel connected and open `http://127.0.0.1:8080/` in your local browse
 
 ## 4. Phase B: Switching after filing
 
-### `/demo` with standalone console source
+### Static demo and legacy addresses
 
-In stage-b, `https://agentsql.cn/demo/` continues to be provided statically by the main site, `/demo/console` jumps to `DEMO_PUBLIC_URL` (default `https://demo.agentsql.cn/`); the independent `demo.agentsql.cn` site then inverts to `DEMO_UPSTREAM` (default `127.0.0.1:17880`). In this way, the console maintains root path semantics, and the official website entrance does not rely on the temporary host name. The configuration file is only for preparation. This Unit is prohibited from modifying DNS or deploying stage-b; the registration, DNS and certificate conditions of `demo.agentsql.cn` must be confirmed separately before the official switch.
+The main site serves `https://agentsql.cn/demo/` and `https://agentsql.cn/en/demo/` as static pages. The old `/demo/console` route and `https://demo.agentsql.cn/` redirect to the static Q&A page. The former API, MCP, and health-check paths return 404.
 
-The demo source does not enable Caddy access log to avoid secretly writing Authorization, Cookie, query string or other requests into the official website access log; Caddy will not record the request body. The upstream application's own logging policy still needs to be checked separately in the release review. The demo source retains the security response header, the HSTS initial value is still `max-age=300`, and the inline styles required by the console are only released in the standalone demo source CSP.
-
-It is not allowed to open security groups or firewalld rules for 7780, 17880, 5432, 3306 for demo. The only public network entrance should be Caddy's 80/443; `DEMO_UPSTREAM` must be the loopback address. The formal deployment environment can be set explicitly:
-
-```bash
-export DEMO_UPSTREAM=127.0.0.1:17880
-export DEMO_PUBLIC_URL=https://demo.agentsql.cn/
-```
+The official demo only requires Caddy. Use an isolated self-hosted environment to test live Q&A, databases, and the gateway.
 
 `www.agentsql.cn` uses 301 to jump to `https://agentsql.cn{uri}`, retaining the original path and query string. It and both HTTPS sites use the initial `Strict-Transport-Security: max-age=300`, which must not be stretched or joined at this stage to `includeSubDomains` / `preload`.
 
@@ -163,7 +153,7 @@ Complete the following checklist in order:
    bash ./deploy/verify-static.sh https://agentsql.cn stage-b
    ```
 
-   Also check `https://www.agentsql.cn/path?check=1` for a 301 reserved URI, and `/demo/`, `/demo/console` with standalone demo sources. Before the release date, `public/index.html` and `public/demo/index.html` must remain `noindex,nofollow`, and `public/robots.txt` must remain `Disallow: /`. The release date switch is located in these three files; it can only be changed to `index,follow` / `Allow: /` after the final Release, filing, DNS, certificate and demonstration isolation are all passed.
+   Verify that `https://www.agentsql.cn/path?check=1` returns 301 and preserves the URI. Check the static demo, old entry-point redirects, and 404 responses from former API paths. Keep the preview site unindexed until the release, filing, DNS, certificates, and demo isolation have been verified.
 
 8. After verification, confirm that the 8080 listening in stage A has disappeared; if relevant firewall or security group rules have been temporarily added, they should be deleted. HSTS initially only uses `max-age=300`. After stable operation and confirmation that all resources can be obtained via HTTPS and there is no emergency rollback requirement, HSTS will be evaluated and gradually improved; `includeSubDomains` or `preload` is not currently enabled.
 
