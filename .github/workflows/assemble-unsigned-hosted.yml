@@ -1,0 +1,93 @@
+name: Assemble unsigned AgentSQL production candidates
+on:
+  push:
+    branches:
+      - release-lab/hosted-unsigned-v59-v510
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    name: Assemble ${{ matrix.version }} exact production candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v5.9.0
+            source: a9f81a33adfe461ace03dac8138e9e2813a16990
+          - version: v5.10.0
+            source: aeed1ee76356aff5b04b59effefb81913686c043
+    steps:
+      - name: Checkout scoped fixture
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Enable isolated ARM64 build runtime
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
+        with:
+          platforms: arm64
+      - name: Reconfirm native build run and download verified public dependencies
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+          SOURCE: ${{ matrix.source }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = release-lab/hosted-unsigned-v59-v510
+          mkdir -p "$RUNNER_TEMP/native" "$RUNNER_TEMP/dependencies" "$RUNNER_TEMP/exact"
+          origin=https://github.com/cuipengdba/agentsql.git
+          git -C "$RUNNER_TEMP/exact" init -q
+          git -C "$RUNNER_TEMP/exact" remote add origin "$origin"
+          git -C "$RUNNER_TEMP/exact" fetch --no-tags --depth=1 origin "$SOURCE"
+          git -C "$RUNNER_TEMP/exact" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$SOURCE"
+          gh run view 47487319359 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; r=json.load(sys.stdin); assert r == {'headSha':'157a7a38d5990c28fc0ab3092dbae38e446dc3ab','conclusion':'success'}"
+          for arch in amd64 arm64; do
+            name="native-$VERSION-$arch"
+            gh run download 47487319359 --repo cuipengdba/agentsql --name "$name" --dir "$RUNNER_TEMP/native/$name"
+            (cd "$RUNNER_TEMP/native/$name" && sha256sum -c SHA256SUMS.hosted)
+          done
+          dir="$RUNNER_TEMP/dependencies"
+          gh release download v5.6.0 --repo cuipengdba/agentsql --pattern 'agentsql-v5.6.0-chatbi-model.tar.gz' --pattern 'ed25519-release-public-key.json' --dir "$dir"
+          printf '%s  %s\n' \
+            90b8bbfc494c2ae308df9ce237c1f1b57c0f0562e3ccb6abd446a75bc6f1f2a7 "$dir/agentsql-v5.6.0-chatbi-model.tar.gz" \
+            83d507dd59659aff490725184b2e65a5c1036181fc79c350028905df723a1542 "$dir/ed25519-release-public-key.json" | sha256sum -c -
+          tar -xzf "$dir/agentsql-v5.6.0-chatbi-model.tar.gz" -C "$dir"
+          dir="$dir/agentsql-v4.5.0-chatbi-model"
+          test -f "$dir/model.onnx" && test -f "$dir/pinned_embedding_model.json"
+          mv "$dir/pinned_embedding_model.json" "$RUNNER_TEMP/dependencies/pinned_embedding_model.json"
+      - name: Run exact shipping production assembly with actual native build outputs
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          export AGENTSQL_RELEASELAB_HOSTED_NATIVE="$RUNNER_TEMP/native"
+          product="$RUNNER_TEMP/exact"
+          helpers="$GITHUB_WORKSPACE/.github/release-lab/unsigned-production"
+          output="$product/dist/release-prepare/$VERSION-hosted"
+          pwsh -NoProfile -NonInteractive -File "$helpers/assemble.ps1" \
+            -Release "$VERSION" -Repository "$product" -Output "$output" \
+            -ModelDirectory "$RUNNER_TEMP/dependencies/agentsql-v4.5.0-chatbi-model" \
+            -TrustedPublicKey "$RUNNER_TEMP/dependencies/ed25519-release-public-key.json" \
+            -FixtureDirectory "$helpers" | tee "$RUNNER_TEMP/production.log"
+          grep -Fx "HOSTED_PRODUCTION_PREPARE=PASS version=$VERSION source=$SOURCE" "$RUNNER_TEMP/production.log"
+          test "$(find "$output/assets" -maxdepth 1 -type f | wc -l)" = 13
+          test "$(find "$output/evidence/images" -maxdepth 1 -name '*-oci.tar' | wc -l)" = 3
+          test -z "$(git -C "$product" status --porcelain --untracked-files=all)"
+          install -d "$RUNNER_TEMP/assembled"
+          cp -a "$output/assets" "$output/evidence" "$RUNNER_TEMP/assembled/"
+          cp "$RUNNER_TEMP/production.log" "$RUNNER_TEMP/assembled/"
+          (cd "$RUNNER_TEMP/assembled" && find . -type f ! -name SHA256SUMS.hosted -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS.hosted)
+      - name: Store the unsigned production candidate for manual signing gates
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-production-${{ matrix.version }}
+          path: ${{ runner.temp }}/assembled/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
