@@ -1,8 +1,8 @@
-# AgentSQL Live Demo on ECS (Aliyun Linux 3)
+# AgentSQL isolated demo stack (Aliyun Linux 3)
 
 **语言 / Language:** [简体中文](README.md) | [English](README.en.md)
 
-This directory deploys the public **Live Demo** as a Docker Compose stack:
+This directory provides a private Docker Compose stack for release acceptance:
 a PostgreSQL instance (with the `agentsql_binder` native extension), a MySQL
 instance, and the AgentSQL gateway. The demo control plane is deliberately
 fixed — both datasources and the B2 column policies are part of the demo
@@ -46,9 +46,9 @@ curl -s http://127.0.0.1:17880/readyz
 
 ## TLS / reverse proxy
 
-The gateway is bound to loopback only. Caddy terminates TLS on
-`demo.agentsql.cn` and proxies to `127.0.0.1:17880`. The matching Caddy
-configuration is in `website/deploy/Caddyfile.stage-b`.
+Keep the gateway bound to loopback. The official website serves a separate
+[static Q&A demo](https://agentsql.cn/en/demo/qa/) from preset content. The old
+demo hostname redirects visitors to the static page.
 
 ## Reset
 

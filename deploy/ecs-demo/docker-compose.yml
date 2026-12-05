@@ -1,4 +1,4 @@
-# AgentSQL Live Demo — full dual-datasource stack (PostgreSQL + MySQL).
+# AgentSQL isolated demo stack (PostgreSQL + MySQL).
 #
 # The demo control plane enforces a fixed contract: both datasources must be
 # present, and the PostgreSQL B2 column policies require the shipped
@@ -7,7 +7,7 @@
 # binder image published to GHCR.
 #
 # Memory footprint is tuned for a 2 vCPU / ~1.8 GB host. The gateway is bound
-# to loopback and is fronted by Caddy on demo.agentsql.cn.
+# to loopback for private release acceptance.
 #
 # Deploy:
 #   cp .env.example .env   # then edit every REPLACE value
@@ -134,7 +134,7 @@ services:
       - gw-data:/var/lib/agentsql
       - ./config.demo.yaml:/etc/agentsql/config.demo.yaml:ro
     ports:
-      # Loopback only; Caddy terminates TLS on demo.agentsql.cn and proxies here.
+      # Loopback only for isolated acceptance.
       # Override GATEWAY_HOST_PORT for local testing to avoid port conflicts.
       - "127.0.0.1:${GATEWAY_HOST_PORT:-17880}:7780"
     depends_on:
