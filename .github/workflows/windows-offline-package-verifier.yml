@@ -43,9 +43,39 @@ jobs:
           out="$RUNNER_TEMP/verifier"
           mkdir "$out"
           exe="$out/exact-windows-offline-verifier.exe"
+          git check-ignore dist/release-verifier-command/main.go
+          mkdir -p dist/release-verifier-command
+          cp cmd/agentsqlctl/release.go dist/release-verifier-command/release.go
+          cat >dist/release-verifier-command/main.go <<'GOMAIN'
+          package main
+          
+          import (
+              "fmt"
+              "os"
+          
+              "github.com/cuipengdba/agentsql/internal/version"
+              "github.com/spf13/cobra"
+          )
+          
+          func main() {
+              root := &cobra.Command{Use: "agentsqlctl", SilenceUsage: true}
+              root.AddCommand(newReleaseCommand())
+              root.AddCommand(&cobra.Command{
+                  Use: "version",
+                  Args: cobra.NoArgs,
+                  Run: func(cmd *cobra.Command, _ []string) {
+                      fmt.Fprintln(cmd.OutOrStdout(), version.Version)
+                  },
+              })
+              if err := root.Execute(); err != nil {
+                  os.Exit(1)
+              }
+          }
+          GOMAIN
+          cmp cmd/agentsqlctl/release.go dist/release-verifier-command/release.go
           go build -trimpath -mod=readonly -buildvcs=true \
             -ldflags "-X github.com/cuipengdba/agentsql/internal/version.Version=$RELEASE" \
-            -o "$exe" ./cmd/agentsqlctl
+            -o "$exe" ./dist/release-verifier-command
           go version -m "$exe" >"$out/go-build-metadata.txt"
           grep -F "vcs.revision=$SOURCE" "$out/go-build-metadata.txt"
           grep -F "vcs.modified=false" "$out/go-build-metadata.txt"
