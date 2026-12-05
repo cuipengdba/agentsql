@@ -27,7 +27,7 @@ func TestSQLBotSQLiteUpgradeFromV302(t *testing.T) {
 			require.NoError(t, MigrateMetadata(ctx, db, DialectSQLite, separate))
 			current, latest, err := MetadataMigrationVersions(ctx, db, DialectSQLite, separate)
 			require.NoError(t, err)
-			expected := previous + 6 // Subsequent metadata revisions now include the Agent access ceiling.
+			expected := previous + 7 // Subsequent metadata revisions include the task grant review policy.
 			if !separate {
 				expected++ // v3.5 adds the combined-store audit stream migration.
 			}
@@ -49,8 +49,8 @@ func TestSQLBotChildBindingMigrationFromV410PreservesRoot(t *testing.T) {
 		previous, current int
 		separate          bool
 	}{
-		{name: "combined", directory: "migrations/sqlite", previous: 27, current: 30},
-		{name: "separate", directory: "migrations/metadata/sqlite", previous: 25, current: 28, separate: true},
+		{name: "combined", directory: "migrations/sqlite", previous: 27, current: 31},
+		{name: "separate", directory: "migrations/metadata/sqlite", previous: 25, current: 29, separate: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -74,6 +74,7 @@ func TestSQLBotChildBindingMigrationFromV410PreservesRoot(t *testing.T) {
 			require.Equal(t, int64(3), revision)
 			require.NoError(t, RollbackMetadataMigration(ctx, db, DialectSQLite, test.separate, test.current))
 			require.NoError(t, RollbackMetadataMigration(ctx, db, DialectSQLite, test.separate, test.current-1))
+			require.NoError(t, RollbackMetadataMigration(ctx, db, DialectSQLite, test.separate, test.current-2))
 			require.NotContains(t, tableColumnNames(t, db, "sqlbot_bindings"), "parent_binding_id")
 		})
 	}
@@ -117,7 +118,7 @@ func TestSQLBotPostgres18UpgradePersistenceAndAuditRollbackE2E(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			current, latest, err := MetadataMigrationVersions(ctx, s.metaDB, DialectPostgres, separate)
 			require.NoError(t, err)
-			expected := previous + 6 // Subsequent metadata revisions now include the Agent access ceiling.
+			expected := previous + 7 // Subsequent metadata revisions include the task grant review policy.
 			if !separate {
 				expected++ // v3.5 adds the combined-store audit stream migration.
 			}

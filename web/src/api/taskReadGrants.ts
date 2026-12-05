@@ -1,5 +1,15 @@
 import { request } from "./client";
-import type { TaskReadGrantRequestInput, TaskReadGrantRequestView, TaskReadGrantView } from "./types";
+import type { TaskReadGrantRequestInput, TaskReadGrantRequestView, TaskReadGrantReviewPolicy, TaskReadGrantView } from "./types";
+
+type ReviewPolicyInput = Pick<TaskReadGrantReviewPolicy, "revision" | "required_approvals" | "max_validity_seconds" | "max_uses">;
+
+export function taskReadGrantReviewPolicy(datasourceID: string): Promise<TaskReadGrantReviewPolicy> {
+  return request<TaskReadGrantReviewPolicy>({ method: "GET", url: `/task-read-grant-review-policies/${encodeURIComponent(datasourceID)}` });
+}
+
+export function saveTaskReadGrantReviewPolicy(datasourceID: string, input: ReviewPolicyInput): Promise<TaskReadGrantReviewPolicy> {
+  return request<TaskReadGrantReviewPolicy>({ method: "PUT", url: `/task-read-grant-review-policies/${encodeURIComponent(datasourceID)}`, data: input });
+}
 
 export function listTaskReadGrants(agentID?: string): Promise<TaskReadGrantView[]> {
   return request<TaskReadGrantView[]>({ method: "GET", url: "/task-read-grants", params: { agent_id: agentID } });

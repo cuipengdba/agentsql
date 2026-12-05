@@ -26,29 +26,37 @@ type taskReadGrantRequestInput struct {
 }
 
 type taskReadGrantRequestView struct {
-	ID              string     `json:"id"`
-	TenantID        string     `json:"tenant_id"`
-	RequesterUserID string     `json:"requester_user_id"`
-	AgentID         string     `json:"agent_id"`
-	DatasourceID    string     `json:"datasource_id"`
-	SQLSHA256       string     `json:"sql_sha256"`
-	MaxUses         *int64     `json:"max_uses,omitempty"`
-	SQL             string     `json:"sql,omitempty"`
-	ExpiresAt       time.Time  `json:"expires_at"`
-	Status          string     `json:"status"`
-	ReviewerUserID  *string    `json:"reviewer_user_id,omitempty"`
-	ReviewedAt      *time.Time `json:"reviewed_at,omitempty"`
-	IssuedAt        *time.Time `json:"issued_at,omitempty"`
-	GrantID         *string    `json:"grant_id,omitempty"`
-	GrantRevokedAt  *time.Time `json:"grant_revoked_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ID                   string                          `json:"id"`
+	TenantID             string                          `json:"tenant_id"`
+	RequesterUserID      string                          `json:"requester_user_id"`
+	AgentID              string                          `json:"agent_id"`
+	DatasourceID         string                          `json:"datasource_id"`
+	SQLSHA256            string                          `json:"sql_sha256"`
+	ReviewPolicyRevision int64                           `json:"review_policy_revision"`
+	ReviewPolicyChanged  bool                            `json:"review_policy_changed"`
+	RequiredApprovals    int                             `json:"required_approvals"`
+	CompletedApprovals   int                             `json:"completed_approvals"`
+	ReviewTimeline       []model.TaskReadGrantReviewStep `json:"review_timeline,omitempty"`
+	MaxUses              *int64                          `json:"max_uses,omitempty"`
+	SQL                  string                          `json:"sql,omitempty"`
+	ExpiresAt            time.Time                       `json:"expires_at"`
+	Status               string                          `json:"status"`
+	ReviewerUserID       *string                         `json:"reviewer_user_id,omitempty"`
+	ReviewedAt           *time.Time                      `json:"reviewed_at,omitempty"`
+	IssuedAt             *time.Time                      `json:"issued_at,omitempty"`
+	GrantID              *string                         `json:"grant_id,omitempty"`
+	GrantRevokedAt       *time.Time                      `json:"grant_revoked_at,omitempty"`
+	CreatedAt            time.Time                       `json:"created_at"`
 }
 
 func taskReadGrantRequestToView(request model.TaskReadGrantRequest) taskReadGrantRequestView {
 	return taskReadGrantRequestView{
 		ID: request.ID, TenantID: request.TenantID, RequesterUserID: request.RequesterUserID,
 		AgentID: request.AgentID, DatasourceID: request.DatasourceID, SQLSHA256: request.SQLSHA256,
-		MaxUses: request.MaxUses, ExpiresAt: request.ExpiresAt, Status: request.Status,
+		ReviewPolicyRevision: request.ReviewPolicyRevision, RequiredApprovals: request.RequiredApprovals,
+		ReviewPolicyChanged: request.ReviewPolicyChanged,
+		CompletedApprovals:  request.CompletedApprovals,
+		MaxUses:             request.MaxUses, ExpiresAt: request.ExpiresAt, Status: request.Status,
 		ReviewerUserID: request.ReviewerUserID, ReviewedAt: request.ReviewedAt,
 		IssuedAt: request.IssuedAt, GrantID: request.GrantID,
 		GrantRevokedAt: request.GrantRevokedAt, CreatedAt: request.CreatedAt,
@@ -180,6 +188,12 @@ func (handler *Handler) taskReadGrantRequestsGet(writer http.ResponseWriter, req
 		return
 	}
 	view := taskReadGrantRequestToView(item)
+	view.ReviewTimeline, err = handler.deps.Runtime.Store.TaskReadGrantRequests().ReviewTimeline(request.Context(), item.ID)
+	if err != nil {
+		handler.internal(writer, err)
+		return
+	}
+	writer.Header().Set("Cache-Control", "no-store")
 	if principal.Has(rbac.PermissionStrategyManage) && item.RequesterUserID != principal.UserID {
 		view.SQL, err = openTaskGrantSQL(handler.tokenKey, item.SQLCiphertext)
 		if err != nil {
@@ -191,7 +205,6 @@ func (handler *Handler) taskReadGrantRequestsGet(writer http.ResponseWriter, req
 			handler.internal(writer, errors.New("task grant SQL integrity mismatch"))
 			return
 		}
-		writer.Header().Set("Cache-Control", "no-store")
 	}
 	handler.ok(writer, view)
 }
@@ -236,7 +249,7 @@ func (handler *Handler) reviewTaskReadGrantRequest(writer http.ResponseWriter, r
 	}
 	item, err := handler.deps.Runtime.Store.TaskReadGrantRequests().Review(request.Context(), request.PathValue("id"), principal.UserID, approve)
 	if errors.Is(err, store.ErrTaskReadGrantRequestConflict) {
-		handler.fail(writer, http.StatusConflict, "request is not pending or reviewer is requester")
+		handler.fail(writer, http.StatusConflict, "request cannot be reviewed under the current approval policy")
 		return
 	}
 	if err != nil {
@@ -244,6 +257,52 @@ func (handler *Handler) reviewTaskReadGrantRequest(writer http.ResponseWriter, r
 		return
 	}
 	handler.ok(writer, taskReadGrantRequestToView(item))
+}
+
+func (handler *Handler) taskReadGrantReviewPolicy(writer http.ResponseWriter, request *http.Request) {
+	principal, ok := handler.taskReadGrantRequestPrincipal(writer, request)
+	if !ok {
+		return
+	}
+	if !principal.Has(rbac.PermissionRoleManage) || !principal.Has(rbac.PermissionStrategyManage) {
+		handler.fail(writer, http.StatusForbidden, "forbidden")
+		return
+	}
+	datasourceID := request.PathValue("datasource")
+	repository := handler.deps.Runtime.Store.TaskReadGrantRequests()
+	var policy model.TaskReadGrantReviewPolicy
+	var err error
+	if request.Method == http.MethodGet {
+		policy, err = repository.ReviewPolicy(request.Context(), datasourceID)
+	} else {
+		var input struct {
+			Revision           *int64 `json:"revision"`
+			RequiredApprovals  int    `json:"required_approvals"`
+			MaxValiditySeconds int64  `json:"max_validity_seconds"`
+			MaxUses            int64  `json:"max_uses"`
+		}
+		if decodeJSON(writer, request, &input) != nil || input.Revision == nil {
+			handler.fail(writer, http.StatusBadRequest, "invalid review policy or missing revision")
+			return
+		}
+		policy, err = repository.SaveReviewPolicy(request.Context(), model.TaskReadGrantReviewPolicy{
+			DatasourceID: datasourceID, Revision: *input.Revision, RequiredApprovals: input.RequiredApprovals,
+			MaxValiditySeconds: input.MaxValiditySeconds, MaxUses: input.MaxUses,
+		}, principal.UserID)
+	}
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		handler.notFound(writer)
+	case errors.Is(err, store.ErrTaskReadGrantRequestInvalid):
+		handler.fail(writer, http.StatusUnprocessableEntity, "invalid review policy")
+	case errors.Is(err, store.ErrTaskReadGrantRequestConflict):
+		handler.fail(writer, http.StatusConflict, "review policy revision changed")
+	case err != nil:
+		handler.internal(writer, err)
+	default:
+		writer.Header().Set("Cache-Control", "no-store")
+		handler.ok(writer, policy)
+	}
 }
 
 func (handler *Handler) taskReadGrantRequestsIssue(writer http.ResponseWriter, request *http.Request) {

@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.5.0]
+
+- [Two-reviewer and time-bound grants](docs/en/v5.5.0-design.md) configure one or two distinct reviewers, a validity limit, and a usage limit per datasource.
+- Approvals bind the request digest and policy revision. Self-approval, duplicate review, issuance with an inactive reviewer, and issuance against a stale policy are rejected.
+
 ## [v5.4.0]
 
 - [Metric definitions](docs/en/v5.4.0-design.md) support drafts, publication, and restoration for PostgreSQL single-table aggregates. Queries record the executed version and gateway audit ID.

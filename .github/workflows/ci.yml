@@ -9,6 +9,10 @@ on:
     branches: [main, feature/v0.4]
   workflow_dispatch:
     inputs:
+      postgres_grant_approval:
+        description: 'Run live split PostgreSQL approval and audit acceptance'
+        type: boolean
+        default: false
       managed_metrics_postgres:
         description: 'Verify governed metrics against an isolated PostgreSQL and gateway'
         type: boolean
@@ -129,6 +133,12 @@ jobs:
         env:
           GOMAXPROCS: '2'
         run: go test -short -p 1 -timeout 20m ./... -count=1
+      - name: Verify split PostgreSQL two-reviewer grant approval
+        if: ${{ inputs.postgres_grant_approval == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/store -run '^TestTaskReadGrantRequestPostgresSplitAuditE2E$' -count=1 -timeout 10m | tee "$RUNNER_TEMP/grant-approval.log"
+          grep -q '^--- PASS: TestTaskReadGrantRequestPostgresSplitAuditE2E' "$RUNNER_TEMP/grant-approval.log"
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
@@ -167,6 +177,13 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Verify embedded console matches web source
+        run: |
+          if [[ -n "$(git status --porcelain --untracked-files=all -- ../internal/webui/dist)" ]]; then
+            git status --short -- ../internal/webui/dist
+            echo 'Regenerate the embedded console with npm ci and npm run build from web.'
+            exit 1
+          fi
 
   govulncheck:
     runs-on: ubuntu-latest

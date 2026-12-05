@@ -120,6 +120,16 @@ export interface TaskReadGrantRequestView {
   agent_id: string;
   datasource_id: string;
   sql_sha256: string;
+  review_policy_revision: number;
+  review_policy_changed: boolean;
+  required_approvals: number;
+  completed_approvals: number;
+  review_timeline?: {
+    step: number;
+    reviewer_user_id: string;
+    decision: "approved" | "rejected";
+    created_at: string;
+  }[];
   max_uses?: number | null;
   sql?: string;
   expires_at: string;
@@ -130,6 +140,16 @@ export interface TaskReadGrantRequestView {
   grant_id?: string | null;
   grant_revoked_at?: string | null;
   created_at: string;
+}
+
+export interface TaskReadGrantReviewPolicy {
+  datasource_id: string;
+  revision: number;
+  required_approvals: 1 | 2;
+  max_validity_seconds: number;
+  max_uses: number;
+  updated_by?: string;
+  updated_at?: string;
 }
 
 export interface DatasourceView {

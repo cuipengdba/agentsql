@@ -25,10 +25,10 @@ func TestTaskReadGrantRequestPostgresSplitAuditE2E(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, opened.Close()) })
 	current, latest, err := MetadataMigrationVersions(ctx, opened.metaDB, DialectPostgres, true)
 	require.NoError(t, err)
-	require.Equal(t, 28, current)
+	require.Equal(t, 29, current)
 	require.Equal(t, current, latest)
 	agent, datasource := createPolicyDependencies(t, opened)
-	for _, id := range []string{"pg-requester", "pg-reviewer"} {
+	for _, id := range []string{"pg-requester", "pg-reviewer", "pg-second-reviewer"} {
 		_, err := opened.RBAC().CreateUser(ctx, model.User{
 			ID: id, TenantID: DefaultTenantID, Username: id, DisplayName: id,
 			PasswordHash: "opaque-test-hash", Status: "active",
@@ -41,16 +41,67 @@ func TestTaskReadGrantRequestPostgresSplitAuditE2E(t *testing.T) {
 		ID: "pg-request-one", TenantID: DefaultTenantID, RequesterUserID: "pg-requester",
 		AgentID: agent.ID, DatasourceID: datasource.ID, SQLSHA256: hex.EncodeToString(sqlDigest[:]),
 		SQLCiphertext: "encrypted-sql-test-value", IdempotencyKey: "pg-request-key-one",
-		ExpiresAt: time.Now().Add(time.Hour), MaxUses: &maxUses,
+		ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Microsecond).Add(789 * time.Nanosecond), MaxUses: &maxUses,
 	}
 	repository := opened.TaskReadGrantRequests()
+	legacy := input
+	legacy.ID, legacy.IdempotencyKey = "pg-request-legacy", "pg-request-key-legacy"
+	legacyCreated, err := repository.Create(ctx, legacy)
+	require.NoError(t, err)
+	require.Equal(t, taskRequestDigest(legacy), legacyCreated.RequestDigest)
+	legacyRetry, err := repository.Create(ctx, legacy)
+	require.NoError(t, err)
+	require.Equal(t, legacyCreated.ID, legacyRetry.ID)
+	legacyApproved, err := repository.Review(ctx, legacyCreated.ID, "pg-reviewer", true)
+	require.NoError(t, err)
+	require.Equal(t, "approved", legacyApproved.Status)
+
+	policy, err := repository.SaveReviewPolicy(ctx, model.TaskReadGrantReviewPolicy{
+		DatasourceID: datasource.ID, RequiredApprovals: 2, MaxValiditySeconds: 7200, MaxUses: 2,
+	}, "pg-reviewer")
+	require.NoError(t, err)
+	require.EqualValues(t, 1, policy.Revision)
 	created, err := repository.Create(ctx, input)
 	require.NoError(t, err)
+	require.True(t, created.ExpiresAt.Equal(input.ExpiresAt.Truncate(time.Microsecond)))
+	repeated, err := repository.Create(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, created.ID, repeated.ID)
+	changed := input
+	changed.ExpiresAt = input.ExpiresAt.Add(time.Second)
+	_, err = repository.Create(ctx, changed)
+	require.ErrorIs(t, err, ErrTaskReadGrantRequestConflict)
 	_, err = repository.Review(ctx, created.ID, input.RequesterUserID, true)
 	require.ErrorIs(t, err, ErrTaskReadGrantRequestConflict)
-	_, err = repository.Review(ctx, created.ID, "pg-reviewer", true)
+	partiallyApproved, err := repository.Review(ctx, created.ID, "pg-reviewer", true)
 	require.NoError(t, err)
+	require.Equal(t, "pending", partiallyApproved.Status)
+	require.Equal(t, 1, partiallyApproved.CompletedApprovals)
 	_, hash, err := GenerateAPIKey()
+	require.NoError(t, err)
+	_, err = repository.Issue(ctx, legacyCreated.ID, legacy.RequesterUserID, "pg-task-legacy-grant", hash)
+	require.ErrorIs(t, err, ErrTaskReadGrantRequestConflict)
+	_, err = repository.Issue(ctx, created.ID, input.RequesterUserID, "pg-task-grant", hash)
+	require.ErrorIs(t, err, ErrTaskReadGrantRequestConflict)
+	results := make(chan error, 2)
+	for iteration := 0; iteration < 2; iteration++ {
+		go func() {
+			_, err := repository.Review(ctx, created.ID, "pg-second-reviewer", true)
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if first == nil {
+		require.ErrorIs(t, second, ErrTaskReadGrantRequestConflict)
+	} else {
+		require.NoError(t, second)
+		require.ErrorIs(t, first, ErrTaskReadGrantRequestConflict)
+	}
+	_, err = opened.metaDB.ExecContext(ctx, `UPDATE users SET status='disabled' WHERE id='pg-reviewer'`)
+	require.NoError(t, err)
+	_, err = repository.Issue(ctx, created.ID, input.RequesterUserID, "pg-task-grant", hash)
+	require.ErrorIs(t, err, ErrTaskReadGrantRequestConflict)
+	_, err = opened.metaDB.ExecContext(ctx, `UPDATE users SET status='active' WHERE id='pg-reviewer'`)
 	require.NoError(t, err)
 	issued, err := repository.Issue(ctx, created.ID, input.RequesterUserID, "pg-task-grant", hash)
 	require.NoError(t, err)
@@ -75,7 +126,7 @@ func TestTaskReadGrantRequestPostgresSplitAuditE2E(t *testing.T) {
 	require.Equal(t, "exhausted", items[0].InventoryStatus)
 	pending, _, err := opened.Outbox().PendingStats(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 3, pending, "request, approval, and issue must each enqueue one audit event")
+	require.Equal(t, 7, pending, "legacy request and review, policy change, request, both approvals, and issue each enqueue one audit event")
 	tenantCtx, err := WithTenant(ctx, DefaultTenantID)
 	require.NoError(t, err)
 	tenantPending, retrying, oldestAge, err := opened.Outbox().TenantPendingStats(tenantCtx)

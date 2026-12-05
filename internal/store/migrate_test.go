@@ -124,31 +124,33 @@ func TestMigrateIsIdempotentAndMatchesFrozenSchema(t *testing.T) {
 			"event_uuid", "action", "actor_type", "actor_id", "details_json", "created_at",
 			"attempts", "claimed_by", "claimed_at", "last_error", "next_attempt_at", "delivered_at", "tenant_id",
 		},
-		"admin_access_revocations": {"jti", "expires_at", "revoked_at"},
-		"admin_refresh_families":   {"family_id", "tenant_id", "user_id", "username", "expires_at", "revoked_at", "created_at"},
-		"admin_refresh_tokens":     {"token_hash", "family_id", "expires_at", "state", "replaced_by_hash", "created_at", "used_at", "revoked_at"},
-		"auth_identities":          {"tenant_id", "user_id", "provider", "subject", "created_at", "updated_at"},
-		"auth_login_challenges":    {"challenge_hash", "tenant_id", "user_id", "username", "expires_at", "used_at", "created_at"},
-		"login_attempt_budgets":    {"key_hash", "started_at", "attempts"},
-		"oidc_auth_requests":       {"state_hash", "nonce", "pkce_verifier", "return_to", "expires_at", "used_at", "created_at"},
-		"tenants":                  {"id", "name", "status", "created_at", "updated_at", "agent_access_mode", "agent_access_revision"},
-		"users":                    {"id", "tenant_id", "username", "display_name", "password_hash", "status", "auth_provider", "external_subject", "created_at", "updated_at"},
-		"task_read_grants":         {"id", "tenant_id", "issuer_user_id", "agent_id", "datasource_id", "sql_sha256", "key_hash", "expires_at", "revoked_at", "created_at", "max_uses", "used_count"},
-		"task_read_grant_requests": {"id", "tenant_id", "requester_user_id", "agent_id", "datasource_id", "sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key", "expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at", "grant_id", "created_at", "max_uses"},
-		"user_mfa":                 {"tenant_id", "user_id", "secret_ciphertext", "status", "last_counter", "created_at", "updated_at"},
-		"user_mfa_recovery_codes":  {"tenant_id", "user_id", "code_hash", "used_at", "created_at"},
-		"permissions":              {"code", "description"},
-		"roles":                    {"id", "tenant_id", "name", "description", "builtin", "created_at", "updated_at"},
-		"user_roles":               {"tenant_id", "user_id", "role_id"},
-		"role_permissions":         {"tenant_id", "role_id", "permission_code"},
-		"role_inheritance":         {"tenant_id", "role_id", "parent_role_id"},
-		"b5_sessions":              {"session_id", "agent_id", "tenant_id", "principal_id", "owner_instance_id", "owner_epoch", "continuation_schema_id", "continuation_schema_version", "continuation_key_ciphertext", "continuation_hmac_digest", "sticky_route", "status", "idle_expires_at", "absolute_expires_at", "created_at", "updated_at", "revision"},
-		"b5_transactions":          {"transaction_id", "session_id", "datasource_id", "status", "phase", "plan_digest", "approval_id", "owner_epoch", "idle_deadline", "wall_deadline", "statement_deadline", "backend_pid", "backend_secret_digest", "backend_started_at", "connection_generation", "lease_generation", "statement_count", "transaction_seq", "previous_tx_event_digest", "created_at", "updated_at", "revision", "tenant_id"},
-		"b5_dml_grants":            {"grant_id", "policy_id", "policy_revision", "principal_id", "datasource_id", "effect", "grant_element", "action", "database_oid", "relation_oid", "relation_kind", "schema_name", "relation_name", "catalog_fingerprint", "write_target_kind", "column_attnum", "column_name", "column_type_oid", "column_type_modifier", "column_collation_oid", "reference_kind", "proof_schema_id", "proof_schema_version", "proof_digest", "created_at", "updated_at", "revision", "tenant_id"},
-		"b5_result_receipts":       {"session_id", "request_id", "event_uuid", "attempt_generation", "schema_id", "schema_version", "business_event_digest", "wal_append_receipt_digest", "reported_durability", "append_confirmation", "reconciliation", "delivery_status", "created_at", "updated_at", "revision", "tenant_id"},
-		"b5_tx_events":             {"transaction_id", "transaction_seq", "event_uuid", "event_type", "event_schema_id", "event_schema_version", "previous_tx_event_digest", "event_digest", "canonical_event", "terminal_evidence_text", "disposition_proof_text", "audit_log_id", "created_at", "tenant_id"},
-		"mcp_stream_event_cursors": {"session_id", "stream_id", "next_event_index", "updated_at"},
-		"mcp_stream_events":        {"session_id", "stream_id", "event_index", "data", "created_at"},
+		"admin_access_revocations":        {"jti", "expires_at", "revoked_at"},
+		"admin_refresh_families":          {"family_id", "tenant_id", "user_id", "username", "expires_at", "revoked_at", "created_at"},
+		"admin_refresh_tokens":            {"token_hash", "family_id", "expires_at", "state", "replaced_by_hash", "created_at", "used_at", "revoked_at"},
+		"auth_identities":                 {"tenant_id", "user_id", "provider", "subject", "created_at", "updated_at"},
+		"auth_login_challenges":           {"challenge_hash", "tenant_id", "user_id", "username", "expires_at", "used_at", "created_at"},
+		"login_attempt_budgets":           {"key_hash", "started_at", "attempts"},
+		"oidc_auth_requests":              {"state_hash", "nonce", "pkce_verifier", "return_to", "expires_at", "used_at", "created_at"},
+		"tenants":                         {"id", "name", "status", "created_at", "updated_at", "agent_access_mode", "agent_access_revision"},
+		"users":                           {"id", "tenant_id", "username", "display_name", "password_hash", "status", "auth_provider", "external_subject", "created_at", "updated_at"},
+		"task_read_grants":                {"id", "tenant_id", "issuer_user_id", "agent_id", "datasource_id", "sql_sha256", "key_hash", "expires_at", "revoked_at", "created_at", "max_uses", "used_count"},
+		"task_read_grant_requests":        {"id", "tenant_id", "requester_user_id", "agent_id", "datasource_id", "sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key", "expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at", "grant_id", "created_at", "max_uses", "review_policy_revision", "required_approvals"},
+		"task_read_grant_review_policies": {"tenant_id", "datasource_id", "revision", "required_approvals", "max_validity_seconds", "max_uses", "updated_by", "updated_at"},
+		"task_read_grant_review_steps":    {"tenant_id", "request_id", "step", "reviewer_user_id", "request_digest", "decision", "created_at"},
+		"user_mfa":                        {"tenant_id", "user_id", "secret_ciphertext", "status", "last_counter", "created_at", "updated_at"},
+		"user_mfa_recovery_codes":         {"tenant_id", "user_id", "code_hash", "used_at", "created_at"},
+		"permissions":                     {"code", "description"},
+		"roles":                           {"id", "tenant_id", "name", "description", "builtin", "created_at", "updated_at"},
+		"user_roles":                      {"tenant_id", "user_id", "role_id"},
+		"role_permissions":                {"tenant_id", "role_id", "permission_code"},
+		"role_inheritance":                {"tenant_id", "role_id", "parent_role_id"},
+		"b5_sessions":                     {"session_id", "agent_id", "tenant_id", "principal_id", "owner_instance_id", "owner_epoch", "continuation_schema_id", "continuation_schema_version", "continuation_key_ciphertext", "continuation_hmac_digest", "sticky_route", "status", "idle_expires_at", "absolute_expires_at", "created_at", "updated_at", "revision"},
+		"b5_transactions":                 {"transaction_id", "session_id", "datasource_id", "status", "phase", "plan_digest", "approval_id", "owner_epoch", "idle_deadline", "wall_deadline", "statement_deadline", "backend_pid", "backend_secret_digest", "backend_started_at", "connection_generation", "lease_generation", "statement_count", "transaction_seq", "previous_tx_event_digest", "created_at", "updated_at", "revision", "tenant_id"},
+		"b5_dml_grants":                   {"grant_id", "policy_id", "policy_revision", "principal_id", "datasource_id", "effect", "grant_element", "action", "database_oid", "relation_oid", "relation_kind", "schema_name", "relation_name", "catalog_fingerprint", "write_target_kind", "column_attnum", "column_name", "column_type_oid", "column_type_modifier", "column_collation_oid", "reference_kind", "proof_schema_id", "proof_schema_version", "proof_digest", "created_at", "updated_at", "revision", "tenant_id"},
+		"b5_result_receipts":              {"session_id", "request_id", "event_uuid", "attempt_generation", "schema_id", "schema_version", "business_event_digest", "wal_append_receipt_digest", "reported_durability", "append_confirmation", "reconciliation", "delivery_status", "created_at", "updated_at", "revision", "tenant_id"},
+		"b5_tx_events":                    {"transaction_id", "transaction_seq", "event_uuid", "event_type", "event_schema_id", "event_schema_version", "previous_tx_event_digest", "event_digest", "canonical_event", "terminal_evidence_text", "disposition_proof_text", "audit_log_id", "created_at", "tenant_id"},
+		"mcp_stream_event_cursors":        {"session_id", "stream_id", "next_event_index", "updated_at"},
+		"mcp_stream_events":               {"session_id", "stream_id", "event_index", "data", "created_at"},
 	}
 
 	actualTables := businessTableNames(t, opened.metaDB)
@@ -241,6 +243,7 @@ func TestMigrateIsIdempotentAndMatchesFrozenSchema(t *testing.T) {
 		"ux_redaction_key_versions_active",
 		"ux_task_grant_agents_tenant",
 		"ux_task_grant_datasources_tenant",
+		"ux_task_read_grant_request_tenant_id",
 		"ux_task_read_grant_requests_idempotency",
 	}, businessIndexNames(t, opened.metaDB))
 	for _, index := range []string{"ux_redaction_key_versions_active", "ux_audit_logs_event_uuid"} {
@@ -284,8 +287,8 @@ func TestSQLiteAuditErrorCodeMigrationFromV5(t *testing.T) {
 	require.NoError(t, Migrate(ctx, database, DialectSQLite))
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, false)
 	require.NoError(t, err)
-	require.Equal(t, 30, current)
-	require.Equal(t, 30, latest)
+	require.Equal(t, 31, current)
+	require.Equal(t, 31, latest)
 	require.Contains(t, tableColumnNames(t, database, "audit_logs"), "error_code")
 
 	var legacyCode sql.NullString
@@ -349,7 +352,7 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 	require.NoError(t, MigrateMetadata(ctx, database, DialectSQLite, true))
 	require.Equal(t, []string{
 		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens", "agents", "approvals", "auth_identities", "auth_login_challenges", "b5_dml_grants", "b5_result_receipts", "b5_sessions", "b5_transactions", "b5_tx_events", "chain_state", "chain_verification", "control_plane_compat", "datasources", "login_attempt_budgets", "managed_file_imports", "managed_file_tables", "management_audit_outbox", "mask_rules",
-		"mcp_stream_event_cursors", "mcp_stream_events", "notification_channels", "notification_delivery_cursors", "notification_settings", "oidc_auth_requests", "permissions", "policies", "policy_bundle_baselines", "policy_bundle_proposals", "policy_column_permission_staging", "policy_column_permissions", "redaction_key_versions", "relation_policy_bindings", "role_inheritance", "role_permissions", "roles", "rules", "runtime_instances", "sqlbot_bindings", "task_read_grant_requests", "task_read_grants", "tenants", "user_mfa", "user_mfa_recovery_codes", "user_roles", "users",
+		"mcp_stream_event_cursors", "mcp_stream_events", "notification_channels", "notification_delivery_cursors", "notification_settings", "oidc_auth_requests", "permissions", "policies", "policy_bundle_baselines", "policy_bundle_proposals", "policy_column_permission_staging", "policy_column_permissions", "redaction_key_versions", "relation_policy_bindings", "role_inheritance", "role_permissions", "roles", "rules", "runtime_instances", "sqlbot_bindings", "task_read_grant_requests", "task_read_grant_review_policies", "task_read_grant_review_steps", "task_read_grants", "tenants", "user_mfa", "user_mfa_recovery_codes", "user_roles", "users",
 	}, businessTableNames(t, database))
 	require.Equal(t, []string{
 		"idx_admin_access_revocations_expiry", "idx_admin_refresh_families_expiry", "idx_admin_refresh_tokens_family",
@@ -357,7 +360,7 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 		"idx_chain_state_tenant", "idx_chain_verification_tenant", "idx_datasources_tenant", "idx_login_attempt_budgets_started", "idx_managed_file_imports_open", "idx_managed_file_imports_owner", "idx_management_audit_outbox_tenant", "idx_mask_rules_tenant",
 		"idx_mcp_stream_event_cursors_updated_at", "idx_mcp_stream_events_created_at", "idx_mcp_stream_events_session",
 		"idx_notification_channels_tenant", "idx_notification_delivery_due", "idx_notification_settings_tenant", "idx_oidc_requests_expiry", "idx_policies_agent_ds", "idx_policies_tenant", "idx_policy_bundle_proposals_tenant", "idx_policy_column_permission_staging_tenant", "idx_policy_column_permissions_policy", "idx_policy_column_permissions_tenant", "idx_redaction_key_versions_tenant", "idx_relation_policy_bindings_datasource", "idx_relation_policy_bindings_tenant", "idx_role_permissions_role", "idx_roles_tenant", "idx_rules_tenant", "idx_runtime_instances_lease", "idx_sqlbot_bindings_agent", "idx_sqlbot_bindings_parent", "idx_sqlbot_bindings_tenant", "idx_task_read_grant_requests_tenant_status", "idx_task_read_grants_agent", "idx_task_read_grants_tenant", "idx_user_roles_user", "idx_users_tenant",
-		"ux_managed_file_import_active_owner", "ux_managed_file_import_request", "ux_managed_file_tables_policy", "ux_mask_rules_scope_column", "ux_redaction_key_versions_active", "ux_task_grant_agents_tenant", "ux_task_grant_datasources_tenant", "ux_task_read_grant_requests_idempotency",
+		"ux_managed_file_import_active_owner", "ux_managed_file_import_request", "ux_managed_file_tables_policy", "ux_mask_rules_scope_column", "ux_redaction_key_versions_active", "ux_task_grant_agents_tenant", "ux_task_grant_datasources_tenant", "ux_task_read_grant_request_tenant_id", "ux_task_read_grant_requests_idempotency",
 	}, businessIndexNames(t, database))
 
 	rows, err := database.QueryContext(ctx, "PRAGMA foreign_key_list(approvals)")
@@ -368,8 +371,8 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, true)
 	require.NoError(t, err)
-	require.Equal(t, 28, current)
-	require.Equal(t, 28, latest)
+	require.Equal(t, 29, current)
+	require.Equal(t, 29, latest)
 	require.NoError(t, VerifyMetadataSchema(ctx, database, DialectSQLite, true))
 }
 
@@ -404,9 +407,9 @@ VALUES('legacy','ds-1','users',' Email ','email','mask')`)
 			var current, enabled int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 30, current)
+				require.Equal(t, 31, current)
 			} else {
-				require.Equal(t, 28, current)
+				require.Equal(t, 29, current)
 			}
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT enabled FROM mask_rules WHERE id='legacy'").Scan(&enabled))
 			require.Equal(t, 1, enabled)
@@ -471,9 +474,9 @@ VALUES('legacy-v3','ds-1','users','phone','phone','mask',1)`)
 			var current int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 30, current)
+				require.Equal(t, 31, current)
 			} else {
-				require.Equal(t, 28, current)
+				require.Equal(t, 29, current)
 			}
 			require.Equal(t, []string{
 				"id", "datasource_id", "table_name", "column_name", "sensitive_type", "algo",

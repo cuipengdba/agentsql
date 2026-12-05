@@ -51,6 +51,76 @@ func taskGrantRequestBody(t *testing.T, fixture *adminFixture, sqlText string, e
 	return string(encoded)
 }
 
+func TestTaskReadGrantRequiresDistinctApproversAndCurrentPolicy(t *testing.T) {
+	fixture := newAdminFixture(t)
+	reviewerPermissions := []string{rbac.PermissionStrategyManage, rbac.PermissionQueryExecute}
+	first := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "tier-first", reviewerPermissions)
+	second := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "tier-second", reviewerPermissions)
+	outsider := taskGrantTestToken(t, fixture, "tier-other", "tier-outsider",
+		[]string{rbac.PermissionRoleManage, rbac.PermissionStrategyManage, rbac.PermissionQueryExecute})
+	policyPath := "/api/v1/task-read-grant-review-policies/" + fixture.datasource.ID
+	policy := `{"revision":0,"required_approvals":2,"max_validity_seconds":7200,"max_uses":2}`
+	status, raw := fixture.request(http.MethodGet, policyPath, fixture.adminToken, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	require.Contains(t, raw, `"required_approvals":1`)
+	status, _ = fixture.request(http.MethodPut, policyPath, first, policy)
+	require.Equal(t, http.StatusForbidden, status)
+	status, _ = fixture.request(http.MethodPut, policyPath, outsider, policy)
+	require.Equal(t, http.StatusNotFound, status)
+	status, raw = fixture.request(http.MethodPut, policyPath, fixture.adminToken, policy)
+	require.Equal(t, http.StatusOK, status, raw)
+	status, _ = fixture.request(http.MethodPut, policyPath, fixture.adminToken, policy)
+	require.Equal(t, http.StatusConflict, status)
+
+	query := "SELECT id FROM public.orders LIMIT 1"
+	status, _ = fixture.request(http.MethodPost, "/api/v1/task-read-grant-requests", fixture.adminToken,
+		taskGrantRequestBody(t, fixture, query, time.Now().Add(3*time.Hour), "too-long-tier"))
+	require.Equal(t, http.StatusUnprocessableEntity, status)
+	id := submitTaskGrantRequest(t, fixture, fixture.adminToken, query, "two-stage-tier")
+	path := "/api/v1/task-read-grant-requests/" + id
+	status, _ = fixture.request(http.MethodPost, path+"/approve", fixture.adminToken, "")
+	require.Equal(t, http.StatusConflict, status)
+	status, raw = fixture.request(http.MethodPost, path+"/approve", first, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	require.Contains(t, raw, `"completed_approvals":1`)
+	require.Contains(t, raw, `"status":"pending"`)
+	status, _ = fixture.request(http.MethodPost, path+"/approve", first, "")
+	require.Equal(t, http.StatusConflict, status)
+	status, raw = fixture.request(http.MethodPost, path+"/issue", fixture.adminToken, "")
+	require.Equal(t, http.StatusConflict, status)
+	require.NotContains(t, raw, "api_key")
+	status, raw = fixture.request(http.MethodPost, path+"/approve", second, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	require.Contains(t, raw, `"completed_approvals":2`)
+	require.Contains(t, raw, `"status":"approved"`)
+	status, raw = fixture.request(http.MethodGet, path, fixture.adminToken, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	var detail struct {
+		Data taskReadGrantRequestView `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &detail))
+	require.Len(t, detail.Data.ReviewTimeline, 2)
+	require.Equal(t, "user-tier-first", detail.Data.ReviewTimeline[0].ReviewerUserID)
+	require.Equal(t, "user-tier-second", detail.Data.ReviewTimeline[1].ReviewerUserID)
+	require.Empty(t, detail.Data.SQL)
+	status, raw = fixture.request(http.MethodPost, path+"/issue", fixture.adminToken, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	require.Contains(t, raw, `"api_key"`)
+
+	staleID := submitTaskGrantRequest(t, fixture, fixture.adminToken, query, "stale-tier-review")
+	stalePath := "/api/v1/task-read-grant-requests/" + staleID
+	status, raw = fixture.request(http.MethodPost, stalePath+"/approve", first, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	status, raw = fixture.request(http.MethodPut, policyPath, fixture.adminToken,
+		`{"revision":1,"required_approvals":1,"max_validity_seconds":7200,"max_uses":1}`)
+	require.Equal(t, http.StatusOK, status, raw)
+	status, _ = fixture.request(http.MethodPost, stalePath+"/approve", second, "")
+	require.Equal(t, http.StatusConflict, status)
+	status, raw = fixture.request(http.MethodGet, stalePath, fixture.adminToken, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	require.Contains(t, raw, `"review_policy_changed":true`)
+}
+
 func submitTaskGrantRequest(t *testing.T, fixture *adminFixture, token, sqlText, key string) string {
 	t.Helper()
 	status, raw := fixture.request(http.MethodPost, "/api/v1/task-read-grant-requests", token,
