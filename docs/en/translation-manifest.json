@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "7d8d264bc49deb103d8de4b4b754604fa1f70d9eabbcedc5bed50d0a4ce18471"
+      "source_sha256": "a89256cc79e398da78c59c1329397d03ac2bf675e0810aeb5da630556d7e07ea"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "42b801ee8401f557e31c1c9374ee85504ab5e6b3edc6298b996c9eb9abb49063"
+      "source_sha256": "cdd41ad3f49831bd69027c00364b0ac8942e0c052a5a10448f46ef6058f3a821"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "aefe21c1f2747d5bc69977b2e202aa381f133a23826cb50a821565849e0c738e"
+      "source_sha256": "907aeab5fde9bc495ed67ed267dd2397c4884b15511b631a906d13c46a5af285"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1615,6 +1615,11 @@
       "source": "docs/v5.11.0-multi-instance-verification.md",
       "english": "docs/en/v5.11.0-multi-instance-verification.md",
       "source_sha256": "ea9ce5984d0a39f9f5617f205bbc2d345b61d477b69c33fc0a8582f0cd44e351"
+    },
+    {
+      "source": "docs/v5.12.0-canary-comparison.md",
+      "english": "docs/en/v5.12.0-canary-comparison.md",
+      "source_sha256": "be9c4937aba77b6fa191f0ab8c4aba2ec8077df98c3fa56fe88862636e4347c5"
     }
   ]
 }
