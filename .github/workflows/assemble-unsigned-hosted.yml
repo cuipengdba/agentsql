@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - version: v5.11.0
-            source: 1495e4c8470920ecda0c2afb37a046e63cd5d94a
+            source: d274e173b77e7f27aaded7c1fd47b43dd916ea9f
     steps:
       - name: Checkout scoped fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -42,10 +42,10 @@ jobs:
           git -C "$RUNNER_TEMP/exact" fetch --no-tags --depth=1 origin "$SOURCE"
           git -C "$RUNNER_TEMP/exact" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$SOURCE"
-          gh run view 47622487095 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; r=json.load(sys.stdin); assert r == {'headSha':'59004136c9c9f20b790a40f131fab8a523cf604e','conclusion':'success'}"
+          gh run view 47634903576 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; r=json.load(sys.stdin); assert r == {'headSha':'a902c9ba9fe90bf6c8e0b5366a348ae683598d76','conclusion':'success'}"
           for arch in amd64 arm64; do
             name="native-$VERSION-$arch"
-            gh run download 47622487095 --repo cuipengdba/agentsql --name "$name" --dir "$RUNNER_TEMP/native/$name"
+            gh run download 47634903576 --repo cuipengdba/agentsql --name "$name" --dir "$RUNNER_TEMP/native/$name"
             (cd "$RUNNER_TEMP/native/$name" && sha256sum -c SHA256SUMS.hosted)
           done
           dir="$RUNNER_TEMP/dependencies"
