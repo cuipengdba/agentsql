@@ -714,7 +714,6 @@ restore_replacement_files() {
   rrf_ok=0
   if [ "$OLD_AGENTSQL_PRESENT" -eq 1 ]; then
     if [ -e "$BIN_DIR/.agentsql.backup.$$" ]; then
-      rm -f "$BIN_DIR/agentsql" || rrf_ok=1
       mv "$BIN_DIR/.agentsql.backup.$$" "$BIN_DIR/agentsql" || rrf_ok=1
     fi
   else
@@ -722,7 +721,6 @@ restore_replacement_files() {
   fi
   if [ "$OLD_CTL_PRESENT" -eq 1 ]; then
     if [ -e "$BIN_DIR/.agentsqlctl.backup.$$" ]; then
-      rm -f "$BIN_DIR/agentsqlctl" || rrf_ok=1
       mv "$BIN_DIR/.agentsqlctl.backup.$$" "$BIN_DIR/agentsqlctl" || rrf_ok=1
     fi
   else
@@ -730,7 +728,6 @@ restore_replacement_files() {
   fi
   if [ "$OLD_UNIT_PRESENT" -eq 1 ]; then
     if [ -e "/etc/systemd/system/.agentsql.service.backup.$$" ]; then
-      rm -f "$UNIT_PATH" || rrf_ok=1
       mv "/etc/systemd/system/.agentsql.service.backup.$$" "$UNIT_PATH" || rrf_ok=1
     fi
   else
@@ -787,32 +784,18 @@ restore_backup_file() {
   rbf_source=$1
   rbf_target=$2
   rbf_stage="${rbf_target}.rollback.$$"
-  cp -p "$rbf_source" "$rbf_stage" || return 1
-  mv "$rbf_stage" "$rbf_target" || return 1
+  if cp -p "$rbf_source" "$rbf_stage" && mv "$rbf_stage" "$rbf_target"; then
+    return 0
+  fi
+  rm -f "$rbf_stage" || true
+  return 1
 }
 
 restore_upgrade_payload() {
   [ -n "$UPGRADE_BACKUP_DIR" ] || return 1
-  rup_stage="$TMP_DIR/rollback"
-  mkdir -p "$rup_stage"
-  for rup_name in agentsql agentsqlctl; do
-    if [ -f "$UPGRADE_BACKUP_DIR/$rup_name" ]; then
-      restore_backup_file "$UPGRADE_BACKUP_DIR/$rup_name" "$BIN_DIR/$rup_name" || return 1
-    else
-      rm -f "$BIN_DIR/$rup_name" || return 1
-    fi
-  done
-  if [ -f "$UPGRADE_BACKUP_DIR/agentsql.service" ]; then
-    restore_backup_file "$UPGRADE_BACKUP_DIR/agentsql.service" "$UNIT_PATH" || return 1
-  else
-    rm -f "$UNIT_PATH" || return 1
-  fi
-  if [ "$OLD_YASHAN_LIB_PRESENT" -eq 1 ] && [ -d "$YASHAN_LIB_PARENT/.yashandb.backup.$$" ]; then
-    rm -rf "$YASHAN_LIB_DIR" || return 1
-    mv "$YASHAN_LIB_PARENT/.yashandb.backup.$$" "$YASHAN_LIB_DIR" || return 1
-  else
-    rm -rf "$YASHAN_LIB_DIR" "$YASHAN_LIB_PARENT/.yashandb.backup.$$" || return 1
-  fi
+  # The transaction already moved the previous executables and unit aside on
+  # their own filesystems. Restore them without staging another binary copy.
+  restore_replacement_files || return 1
   if [ "$BACKUP_CONFIG_PRESENT" -eq 1 ]; then
     restore_backup_file "$UPGRADE_BACKUP_DIR/config.yaml" "$CONFIG_PATH" || return 1
   else
@@ -840,17 +823,34 @@ restore_upgrade_payload() {
 
 rollback_transaction() {
   rbt_ok=0
+  TX_ACTIVE=0
+  SERVICE_GUARD=0
   if systemd_available; then
-    systemctl stop agentsql >/dev/null 2>&1 || true
+    if ! systemctl stop agentsql >/dev/null 2>&1 || systemctl is-active --quiet agentsql; then
+      warn "AgentSQL could not be stopped for rollback. Preserve the backups for manual recovery."
+      return 1
+    fi
   fi
   if [ "$TX_KIND" = upgrade ] && [ -n "$UPGRADE_BACKUP_DIR" ]; then
     restore_upgrade_payload || rbt_ok=1
-    rm -f "$BIN_DIR/.agentsql.backup.$$" "$BIN_DIR/.agentsqlctl.backup.$$" "/etc/systemd/system/.agentsql.service.backup.$$"
-    rm -rf "$YASHAN_LIB_PARENT/.yashandb.backup.$$"
   else
     restore_replacement_files || rbt_ok=1
   fi
   restore_install_state || rbt_ok=1
+  rbt_old_version=
+  if [ "$rbt_ok" -eq 0 ] && [ "$OLD_ACTIVE" -eq 1 ] && [ "$EXTERNAL_DB_MODE" -eq 0 ]; then
+    rbt_old_version=$("$BIN_DIR/agentsql" --version 2>/dev/null || true)
+    if [ -z "$rbt_old_version" ] || { [ "$TX_KIND" = upgrade ] && [ "$rbt_old_version" != "$CURRENT_VERSION" ]; }; then
+      rbt_ok=1
+    fi
+  fi
+  if [ "$rbt_ok" -ne 0 ]; then
+    if systemd_available; then
+      systemctl disable agentsql >/dev/null 2>&1 || warn "Could not disable automatic AgentSQL startup."
+    fi
+    warn "Automatic rollback did not finish. AgentSQL remains stopped. Preserve the backups for manual recovery."
+    return 1
+  fi
   if [ "$TX_KIND" = upgrade ] && [ "$EXTERNAL_DB_MODE" -eq 1 ]; then
     if systemd_available; then
       systemctl daemon-reload || rbt_ok=1
@@ -861,14 +861,11 @@ rollback_transaction() {
   else
     restore_service_state || rbt_ok=1
   fi
-  TX_ACTIVE=0
-  SERVICE_GUARD=0
   if [ "$rbt_ok" -ne 0 ]; then
     return 1
   fi
   if [ "$OLD_ACTIVE" -eq 1 ]; then
-    rbt_old_version=$("$BIN_DIR/agentsql" --version 2>/dev/null || true)
-    if [ -n "$rbt_old_version" ] && health_check_version "$rbt_old_version"; then
+    if health_check_version "$rbt_old_version"; then
       say "Previous AgentSQL version was restored and is healthy."
       return 0
     fi
