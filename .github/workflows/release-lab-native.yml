@@ -17,27 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: v5.9.0
-            source: a9f81a33adfe461ace03dac8138e9e2813a16990
-            epoch: "1796423184"
+          - version: v5.11.0
+            source: 1495e4c8470920ecda0c2afb37a046e63cd5d94a
+            epoch: "1796541646"
             arch: amd64
             machine: x86_64
             runner: ubuntu-24.04
-          - version: v5.9.0
-            source: a9f81a33adfe461ace03dac8138e9e2813a16990
-            epoch: "1796423184"
-            arch: arm64
-            machine: aarch64
-            runner: ubuntu-24.04-arm
-          - version: v5.10.0
-            source: aeed1ee76356aff5b04b59effefb81913686c043
-            epoch: "1796423185"
-            arch: amd64
-            machine: x86_64
-            runner: ubuntu-24.04
-          - version: v5.10.0
-            source: aeed1ee76356aff5b04b59effefb81913686c043
-            epoch: "1796423185"
+          - version: v5.11.0
+            source: 1495e4c8470920ecda0c2afb37a046e63cd5d94a
+            epoch: "1796541646"
             arch: arm64
             machine: aarch64
             runner: ubuntu-24.04-arm
