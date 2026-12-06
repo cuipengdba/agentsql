@@ -1,6 +1,6 @@
 # AgentSQL 文档
 
-当前发布版本：**v4.26.0**。以[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)和[三种使用方式](PRODUCT_MODES.md)为当前产品范围入口；部分详细手册保留原有版本化段落，不能据此扩大 v4.26.0 的已验范围。历史报告保留原始时间与结论。
+当前发布版本为 **v5.11.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.11.0)、[三种使用方式](PRODUCT_MODES.md)和[多实例部署核验](v5.11.0-multi-instance-verification.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
@@ -21,10 +21,10 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v4.26.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)、[设计与边界](v4.26.0-design.md)、[逐项验收与固定评分](v4.26.0-acceptance.md) |
+| 当前版本说明 | [v5.11.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.11.0)、[多实例部署核验](v5.11.0-multi-instance-verification.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 
 ## 历史记录
 
-文件名含 `v0.*`、`v1.*`、`v2.*`、`v3.*`、`v4.*` 的发布说明、验收、设计和性能记录适用于对应版本。它们用于追溯，不是当前安装或运维入口。较早报告中的本地路径、版本和未完成状态是当时记录；当前状态以正式 Release 与现行指南为准。
+文件名含版本号的发布说明、验收、设计和性能记录适用于对应版本。安装和运维请参照上方的当前指南。较早报告中的本地路径、版本和未完成状态是当时记录。

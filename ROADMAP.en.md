@@ -130,6 +130,25 @@ v5.0.0 shipped the workspace access ceiling, temporary grants, revocation, and a
 
 After the [release checks](docs/en/RELEASE_ROUTINE.md) pass, update the official website, publish the GitHub release, and update Gitee as the mirror for mainland China. Compare commits, tags, and release notes across both repositories and check the public website and demo. Verify mirrored downloads and link to the original GitHub downloads for assets exceeding Gitee's quota.
 
+## v5.11.0 to v5.20.0 development plan
+
+v5.10.0 shipped production deployment checks for configuration, database migrations, and the version and status of selected Gateway and Q&A services. The next cycle extends repeatable checks to multi-instance operation, authorization changes, and recovery. The table records development targets. Supported database, client, and topology scopes follow the evidence for each release.
+
+| Release | Deliverable | Acceptance |
+| --- | --- | --- |
+| v5.11.0 | **Multi-instance deployment verification**. Check several explicitly listed Gateway and Q&A instances in one run, report each target's checks, and compute a single deployment result. | Verify two gateways and Q&A together. A stale, unready, or misconfigured target blocks the command while other targets retain individual results. Single-instance reports stay compatible. |
+| v5.12.0 | **Canary comparison**. Save sanitized deployment reports and compare version, readiness, and quota settings before and after a canary. Produce a JSON diff for delivery pipelines. | Verify identical runs, unexpected target changes, missing checks, and invalid report files. Archive and reread the output. |
+| v5.13.0 | **Cross-node revocation verification**. Give operators repeatable workspace tests for Agent grant changes, existing sessions, and temporary authorization on multiple nodes. | Use real PostgreSQL and two gateways to verify allowed requests before revocation, denials afterward, durable audit ownership, and recovery. |
+| v5.14.0 | **Agent credential rotation**. Add replacement, disablement, expiration, and an audit timeline for dedicated Agent credentials, with inspectable rollout state. | Verify old and new keys follow the configured window, disabled credentials are denied, listing and logging hide credentials, and cross-workspace rotation is denied. |
+| v5.15.0 | **Governed Q&A regression cases**. Save synthetic questions, metric revisions, grants, and expected outcomes for batch replay in isolation. | With PostgreSQL and a real local model, verify allow, deny, masking, revisions, and revocation. Distinguish model failures from authorization outcomes. |
+| v5.16.0 | **Audit archive reconciliation**. Reconcile signed v5.6.0 evidence bundles across workspace archive windows and report gaps, duplicates, and signature status. | Verify signatures independently. Detect missing, overlapping, and reordered evidence. Reject invalid signatures and mixed workspaces. Keep raw results and credentials out of the archive. |
+| v5.17.0 | **Shared quota operations**. Summarize usage, waiting, and denials by workspace, Agent, and instance, with authorized audit references. | Verify counts, isolation, lease expiry, and dependency interruption with concurrent gateways. Summaries expose only the selected workspace and contain no query results. |
+| v5.18.0 | **Real-database coverage for governed SQL**. Prioritize a defined group of PostgreSQL multi-table aggregates and metric queries. Report uncertain column lineage explicitly. | With a fixed PostgreSQL version and driver, verify column grants, masking, revocation, audit, and fail-closed behavior for each query shape before updating the support matrix. |
+| v5.19.0 | **Offline recovery rehearsal tooling**. Provide repeatable isolated restore preflight, reconciliation, and evidence for matched metadata and audit backups. | Run against selected isolated targets. Test matching and mismatched backups, missing signatures, restored authorization, audit, and rollback. |
+| v5.20.0 | **Delivery baseline for three deployment modes**. Document and verify standalone MCP Gateway, standalone Q&A, and combined deployments. | Verify pinned clients and databases, signed dual-architecture offline installation, upgrade and rollback, and anonymous distribution. Keep public Q&A examples static and synthetic. |
+
+Follow the [release procedure](docs/en/RELEASE_ROUTINE.md) for each version and synchronize GitHub, Gitee, and the website after release. Public Q&A uses static examples. Verify real databases, local models, and permissions in isolated self-hosted environments.
+
 ## Follow-up direction
 
 | direction | Start condition |

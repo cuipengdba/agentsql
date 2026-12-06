@@ -2,6 +2,11 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.11.0]
+
+- [多实例部署核验](docs/v5.11.0-multi-instance-verification.md) 支持重复指定 Gateway 和问数服务地址，逐实例检查版本、状态和 Gateway 就绪情况。开启共享限额检查时，每个 Gateway 必须报告 PostgreSQL 共享模式。
+- 多实例报告使用顺序编号区分目标。接口异常或版本不一致会阻断，仍报告其他实例的检查结果。
+
 ## [v5.10.0]
 
 - [生产交付核验指南](docs/v5.10.0-production-verification.md) 部署检查核对配置、数据库迁移、Gateway 就绪和问数版本。共享 PostgreSQL 查询限额可按实例核对。

@@ -17,6 +17,7 @@ import (
 
 type doctorCheck struct {
 	Name    string `json:"name"`
+	Target  string `json:"target,omitempty"`
 	Status  string `json:"status"`
 	Driver  string `json:"driver,omitempty"`
 	Current *int   `json:"current,omitempty"`
@@ -39,7 +40,8 @@ func (failure doctorFailure) Error() string {
 func (failure doctorFailure) ExitCode() int { return failure.code }
 
 func newDoctorCommand() *cobra.Command {
-	var configPath, format, gatewayURL, chatbiURL, expectedRelease string
+	var configPath, format, expectedRelease string
+	var gatewayURLs, chatbiURLs []string
 	var timeout time.Duration
 	var requireSharedQueryBudget bool
 	command := &cobra.Command{
@@ -53,7 +55,7 @@ func newDoctorCommand() *cobra.Command {
 			if format != "json" && format != "text" {
 				return errors.New("doctor format must be json or text")
 			}
-			targets, err := doctorLiveTargets(gatewayURL, chatbiURL, expectedRelease, requireSharedQueryBudget)
+			targets, err := doctorLiveTargets(gatewayURLs, chatbiURLs, expectedRelease, requireSharedQueryBudget)
 			if err != nil {
 				return err
 			}
@@ -76,10 +78,10 @@ func newDoctorCommand() *cobra.Command {
 	}
 	command.Flags().StringVarP(&configPath, "config", "c", defaultConfigPath, "path to the YAML configuration file")
 	command.Flags().StringVar(&format, "format", "json", "report format: json or text")
-	command.Flags().StringVar(&gatewayURL, "gateway-url", "", "Gateway HTTP origin for health and readiness checks")
-	command.Flags().StringVar(&chatbiURL, "chatbi-url", "", "Q&A service HTTP origin for the health check")
+	command.Flags().StringArrayVar(&gatewayURLs, "gateway-url", nil, "Gateway HTTP origin for health and readiness checks (repeatable)")
+	command.Flags().StringArrayVar(&chatbiURLs, "chatbi-url", nil, "Q&A service HTTP origin for the health check (repeatable)")
 	command.Flags().StringVar(&expectedRelease, "expected-version", "", "expected formal service version when checking live endpoints")
-	command.Flags().BoolVar(&requireSharedQueryBudget, "require-shared-query-budget", false, "require PostgreSQL shared query admission on the selected Gateway")
+	command.Flags().BoolVar(&requireSharedQueryBudget, "require-shared-query-budget", false, "require PostgreSQL shared query admission on every selected Gateway")
 	command.Flags().DurationVar(&timeout, "timeout", 10*time.Second, "read-only preflight timeout")
 	return command
 }
@@ -185,6 +187,11 @@ func writeDoctorReport(writer io.Writer, report doctorReport, format string) err
 	for _, check := range report.Checks {
 		if _, err := fmt.Fprintf(writer, "check name=%s status=%s driver=%s", check.Name, check.Status, check.Driver); err != nil {
 			return err
+		}
+		if check.Target != "" {
+			if _, err := fmt.Fprintf(writer, " target=%s", check.Target); err != nil {
+				return err
+			}
 		}
 		if check.Current != nil && check.Latest != nil {
 			if _, err := fmt.Fprintf(writer, " current=%d latest=%d", *check.Current, *check.Latest); err != nil {
