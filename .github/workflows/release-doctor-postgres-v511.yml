@@ -37,7 +37,7 @@ jobs:
           tar -xzf "$old/agentsql-v5.11.0-linux-amd64.tar.gz" -C "$old"
           export AGENTSQL_OLD_GATEWAY_BINARY="$old/agentsql-v5.11.0-linux-amd64/agentsql"
           python3 "$GITHUB_WORKSPACE/.github/release-lab/real-multi-instance-5110.py" | tee "$RUNNER_TEMP/agentsql-doctor-live.log"
-          grep -Fx V5120_EXACT_CANARY_TWO_REAL_POSTGRES_GATEWAYS=PASS "$RUNNER_TEMP/agentsql-doctor-live.log"
+          grep -Fx 'V5120_EXACT_CANARY_TWO_REAL_POSTGRES_GATEWAYS=PASS outage=true quota=true missing=true malformed=true' "$RUNNER_TEMP/agentsql-doctor-live.log"
       - name: Retain actual CLI result log
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
