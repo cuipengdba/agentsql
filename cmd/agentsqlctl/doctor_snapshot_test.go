@@ -44,7 +44,9 @@ func TestDoctorCanaryCaptureAndCompare(t *testing.T) {
 			}
 			budget := "postgres_shared"
 			if canary && changedBudget.Load() {
-				budget = "local"
+				// An actual Gateway omits the mode in process-local operation.
+				_, _ = fmt.Fprintf(w, `{"status":"ready","internal":%q}`, secret)
+				return
 			}
 			_, _ = fmt.Fprintf(w, `{"status":"ready","gateway_query_budget":%q,"internal":%q}`, budget, secret)
 		}))
@@ -113,6 +115,13 @@ func TestDoctorCanaryCaptureAndCompare(t *testing.T) {
 	require.Contains(t, runDoctorComparison(t, 1, baseline, down, allow...).Issues, doctorComparisonIssue{"gateway_health", target, "after", "blocked"})
 	require.Equal(t, "blocked", runDoctorComparison(t, 1, down, down).Status)
 	require.Contains(t, runDoctorComparison(t, 1, baseline, save("removed", 0, first.URL)).Issues, doctorComparisonIssue{"gateway_health", target, "after", "missing_check"})
+
+	unavailable.Store(false)
+	localConfig := []string{"doctor", "--config", config, "--gateway-url", second.URL, "--expected-version", next}
+	changedBudget.Store(true)
+	local := filepath.Join(dir, "local.json")
+	require.Zero(t, run(append(localConfig, "--snapshot", local), io.Discard, io.Discard))
+	require.Equal(t, "unchanged", runDoctorComparison(t, 0, local, local).Status)
 
 	t.Setenv("AGENTSQL_DOCTOR_SNAPSHOT_KEY", strings.Repeat("fe", 32))
 	otherKey := save("other-key", 0, first.URL)

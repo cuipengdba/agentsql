@@ -192,8 +192,12 @@ func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doct
 	}
 	if target.path == "/readyz" {
 		switch probe.GatewayQueryBudget {
-		case "local", "postgres_shared":
-			observation.budget = probe.GatewayQueryBudget
+		case "", "local":
+			// The published readiness endpoint omits this optional field
+			// in local mode. It never satisfies a shared admission check.
+			observation.budget = "local"
+		case "postgres_shared":
+			observation.budget = "postgres_shared"
 		default:
 			observation.budget = "unreported"
 		}
