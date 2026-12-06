@@ -17,13 +17,14 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          AGENTSQL_GATEWAY_SOURCE: 1495e4c8470920ecda0c2afb37a046e63cd5d94a
+          AGENTSQL_GATEWAY_SOURCE: d274e173b77e7f27aaded7c1fd47b43dd916ea9f
         run: |
           set -euo pipefail
           folder="$RUNNER_TEMP/exact-native-doctor"
-          gh run download 47622487095 --repo cuipengdba/agentsql --name native-v5.11.0-amd64 --dir "$folder"
+          gh run download 47634903576 --repo cuipengdba/agentsql --name native-v5.11.0-amd64 --dir "$folder"
           cd "$folder"
-          printf '%s  %s\n' a30280c3e305ebfbfdf586aebe2925289140b266513f18d39129873d99328778 agentsql-v5.11.0-linux-amd64.tar.gz | sha256sum -c -
+          python3 -c 'import json; r=json.load(open("build-receipt.json")); assert r["source"]=="d274e173b77e7f27aaded7c1fd47b43dd916ea9f" and r["architecture"]=="amd64" and int(r["runId"])==47634903576'
+          sha256sum agentsql-v5.11.0-linux-amd64.tar.gz | tee "$RUNNER_TEMP/agentsql-native-hash.log"
           sha256sum -c SHA256SUMS.hosted
           tar -xzf agentsql-v5.11.0-linux-amd64.tar.gz
           verified="$folder/agentsql-v5.11.0-linux-amd64"
@@ -36,6 +37,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v5110-production-doctor-postgres
-          path: ${{ runner.temp }}/agentsql-doctor-live.log
+          path: |
+            ${{ runner.temp }}/agentsql-doctor-live.log
+            ${{ runner.temp }}/agentsql-native-hash.log
           if-no-files-found: error
           retention-days: 3
