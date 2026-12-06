@@ -104,3 +104,5 @@ sha256sum -c /tmp/rollback-before
 cmp /tmp/original.env /etc/agentsql/chatbi.env
 grep -q 'previous files and service state restored' /tmp/rollback.log
 echo 'PASS: offline fresh install, private credentials, idempotent repair, real unprivileged login, fresh and upgrade startup rollback.'
+
+sh "$SOURCE/scripts/test-installer-rollback.sh" "$SOURCE"
