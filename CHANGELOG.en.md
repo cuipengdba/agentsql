@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.11.0]
+
+- [Multi-instance deployment verification](docs/en/v5.11.0-multi-instance-verification.md) accepts repeated Gateway and Q&A service origins and checks version, status, and Gateway readiness per instance. When shared admission is required, every Gateway must report PostgreSQL shared mode.
+- Multi-instance reports use ordinal target labels. Unavailable endpoints or version mismatches block acceptance, and the report still includes results for the other instances.
+
 ## [v5.10.0]
 
 - [Production verification guide](docs/en/v5.10.0-production-verification.md) The deployment doctor checks configuration, migrations, gateway readiness, and Q&A version. It can require shared PostgreSQL query admission on each gateway.

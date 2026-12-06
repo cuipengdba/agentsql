@@ -4,16 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
+	"sync"
+)
+
+const (
+	maxDoctorLiveOrigins = 32
+	maxDoctorLiveProbes  = 4
 )
 
 var formalDoctorVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type doctorLiveTarget struct {
 	name    string
+	label   string
 	base    url.URL
 	path    string
 	status  string
@@ -22,11 +31,22 @@ type doctorLiveTarget struct {
 	budget  string
 }
 
-func doctorLiveTargets(gateway, chatbi, release string, requireSharedQueryBudget bool) ([]doctorLiveTarget, error) {
-	if requireSharedQueryBudget && gateway == "" {
+func doctorLiveTargets(gatewayURLs, chatbiURLs []string, release string, requireSharedQueryBudget bool) ([]doctorLiveTarget, error) {
+	if len(gatewayURLs)+len(chatbiURLs) > maxDoctorLiveOrigins {
+		return nil, fmt.Errorf("doctor accepts at most %d live origins", maxDoctorLiveOrigins)
+	}
+	gateways, err := doctorLiveOrigins(gatewayURLs, "gateway")
+	if err != nil {
+		return nil, err
+	}
+	chatbis, err := doctorLiveOrigins(chatbiURLs, "chatbi")
+	if err != nil {
+		return nil, err
+	}
+	if requireSharedQueryBudget && len(gateways) == 0 {
 		return nil, errors.New("doctor shared query budget check requires --gateway-url")
 	}
-	if gateway == "" && chatbi == "" {
+	if len(gateways)+len(chatbis) == 0 {
 		if release != "" {
 			return nil, errors.New("doctor version check requires a live endpoint")
 		}
@@ -35,28 +55,59 @@ func doctorLiveTargets(gateway, chatbi, release string, requireSharedQueryBudget
 	if !formalDoctorVersion.MatchString(release) {
 		return nil, errors.New("doctor live checks require --expected-version vMAJOR.MINOR.PATCH")
 	}
-	var targets []doctorLiveTarget
-	if gateway != "" {
-		base, err := doctorLiveOrigin(gateway)
-		if err != nil {
-			return nil, err
+	multiple := len(gateways) > 1 || len(chatbis) > 1
+	targets := make([]doctorLiveTarget, 0, 2*len(gateways)+len(chatbis))
+	for i, base := range gateways {
+		var label string
+		if multiple {
+			label = fmt.Sprintf("gateway-%d", i+1)
 		}
-		readiness := doctorLiveTarget{name: "gateway_readiness", base: base, path: "/readyz", status: "ready"}
+		readiness := doctorLiveTarget{name: "gateway_readiness", label: label, base: base, path: "/readyz", status: "ready"}
 		if requireSharedQueryBudget {
 			readiness.budget = "postgres_shared"
 		}
 		targets = append(targets,
-			doctorLiveTarget{name: "gateway_health", base: base, path: "/healthz", status: "ok", version: release},
+			doctorLiveTarget{name: "gateway_health", label: label, base: base, path: "/healthz", status: "ok", version: release},
 			readiness)
 	}
-	if chatbi != "" {
-		base, err := doctorLiveOrigin(chatbi)
-		if err != nil {
-			return nil, err
+	for i, base := range chatbis {
+		var label string
+		if multiple {
+			label = fmt.Sprintf("chatbi-%d", i+1)
 		}
-		targets = append(targets, doctorLiveTarget{name: "chatbi_health", base: base, path: "/healthz", status: "ok", version: release, service: "chatbi"})
+		targets = append(targets, doctorLiveTarget{name: "chatbi_health", label: label, base: base, path: "/healthz", status: "ok", version: release, service: "chatbi"})
 	}
 	return targets, nil
+}
+
+func doctorLiveOrigins(rawOrigins []string, service string) ([]url.URL, error) {
+	// Keep the single-value flag's historical treatment of an empty value.
+	if len(rawOrigins) == 1 && rawOrigins[0] == "" {
+		return nil, nil
+	}
+	origins := make([]url.URL, 0, len(rawOrigins))
+	type originKey struct{ scheme, host, port string }
+	seen := make(map[originKey]struct{}, len(rawOrigins))
+	for i, raw := range rawOrigins {
+		base, err := doctorLiveOrigin(raw)
+		if err != nil {
+			return nil, fmt.Errorf("doctor %s origin %d: %w", service, i+1, err)
+		}
+		port := base.Port()
+		if port == "" {
+			port = "80"
+			if base.Scheme == "https" {
+				port = "443"
+			}
+		}
+		key := originKey{base.Scheme, strings.ToLower(base.Hostname()), port}
+		if _, exists := seen[key]; exists {
+			return nil, fmt.Errorf("doctor %s origin %d duplicates an earlier origin", service, i+1)
+		}
+		seen[key] = struct{}{}
+		origins = append(origins, base)
+	}
+	return origins, nil
 }
 
 func doctorLiveOrigin(raw string) (url.URL, error) {
@@ -70,18 +121,32 @@ func doctorLiveOrigin(raw string) (url.URL, error) {
 }
 
 func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []doctorLiveTarget) {
+	if len(targets) == 0 {
+		return
+	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for _, target := range targets {
-		check := doctorCheck{Name: target.name, Status: "blocked"}
-		err := checkDoctorLiveTarget(ctx, client, target)
-		if err == nil {
-			check.Status = "ready"
-		} else {
-			check.Action = err.Error()
+	results := make([]doctorCheck, len(targets))
+	slots := make(chan struct{}, maxDoctorLiveProbes)
+	var running sync.WaitGroup
+	for i, target := range targets {
+		slots <- struct{}{}
+		running.Go(func() {
+			defer func() { <-slots }()
+			check := doctorCheck{Name: target.name, Target: target.label, Status: "ready"}
+			if err := checkDoctorLiveTarget(ctx, client, target); err != nil {
+				check.Status = "blocked"
+				check.Action = err.Error()
+			}
+			results[i] = check
+		})
+	}
+	running.Wait()
+	for _, check := range results {
+		if check.Status == "blocked" {
 			report.Status = "blocked"
 		}
-		report.Checks = append(report.Checks, check)
 	}
+	report.Checks = append(report.Checks, results...)
 }
 
 func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doctorLiveTarget) error {

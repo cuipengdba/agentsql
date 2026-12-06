@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "4d426630f65d7822c53a748bdd8806447bdb490d8459cb2482d293e06a14a257"
+      "source_sha256": "7d8d264bc49deb103d8de4b4b754604fa1f70d9eabbcedc5bed50d0a4ce18471"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "1d99ae75a5a85a2341620a9197c6daaa56b33a9a604b18a47ad8954b33a00761"
+      "source_sha256": "42b801ee8401f557e31c1c9374ee85504ab5e6b3edc6298b996c9eb9abb49063"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "6f4a326b606c1fd860e5b0d91ab374b5c5647827573ccf9317a2509c157043d4"
+      "source_sha256": "a48c04ebff596058f37d9b121815d4b282b5601af7e1649dfe13fa0e212052c8"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "4f543526a62a4e5a934362df0e8c37dc86b5873fa5bac6fcc899efc8f1b80140"
+      "source_sha256": "aefe21c1f2747d5bc69977b2e202aa381f133a23826cb50a821565849e0c738e"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1610,6 +1610,11 @@
       "source": "docs/v5.10.0-production-verification.md",
       "english": "docs/en/v5.10.0-production-verification.md",
       "source_sha256": "605775f8e2c5307a7ebb333fb52cab98b8a439818b310a9b628e342a897d9494"
+    },
+    {
+      "source": "docs/v5.11.0-multi-instance-verification.md",
+      "english": "docs/en/v5.11.0-multi-instance-verification.md",
+      "source_sha256": "ea9ce5984d0a39f9f5617f205bbc2d345b61d477b69c33fc0a8582f0cd44e351"
     }
   ]
 }
