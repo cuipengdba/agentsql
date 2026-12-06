@@ -126,12 +126,13 @@ func doctorLiveOrigin(raw string) (url.URL, error) {
 	return *base, nil
 }
 
-func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []doctorLiveTarget) {
+func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []doctorLiveTarget) []doctorLiveObservation {
 	if len(targets) == 0 {
-		return
+		return nil
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	results := make([]doctorCheck, len(targets))
+	observations := make([]doctorLiveObservation, len(targets))
 	slots := make(chan struct{}, maxDoctorLiveProbes)
 	var running sync.WaitGroup
 	for i, target := range targets {
@@ -140,7 +141,7 @@ func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []
 			defer func() { <-slots }()
 			check := doctorCheck{Name: target.name, Target: target.label, Status: "ready"}
 			observation, err := checkDoctorLiveTarget(ctx, client, target)
-			check.live = observation
+			observations[i] = observation
 			if err != nil {
 				check.Status = "blocked"
 				check.Action = err.Error()
@@ -155,6 +156,7 @@ func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []
 		}
 	}
 	report.Checks = append(report.Checks, results...)
+	return observations
 }
 
 func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doctorLiveTarget) (doctorLiveObservation, error) {

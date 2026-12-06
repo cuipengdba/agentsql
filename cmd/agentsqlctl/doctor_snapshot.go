@@ -78,7 +78,7 @@ func doctorSnapshotID(key []byte, domain, value string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func captureDoctorSnapshot(report doctorReport, targets []doctorLiveTarget, key []byte, expectedVersion string, requireShared bool) doctorSnapshot {
+func captureDoctorSnapshot(report doctorReport, targets []doctorLiveTarget, observations []doctorLiveObservation, key []byte, expectedVersion string, requireShared bool) doctorSnapshot {
 	snapshot := doctorSnapshot{
 		Schema: doctorSnapshotSchema, KeyID: doctorSnapshotID(key, "key", ""),
 		ExpectedVersion: expectedVersion, RequireSharedQueryBudget: &requireShared,
@@ -90,7 +90,7 @@ func captureDoctorSnapshot(report doctorReport, targets []doctorLiveTarget, key 
 		})
 	}
 	for i, target := range targets {
-		check := report.Checks[localCount+i]
+		observation := observations[i]
 		role, _, _ := strings.Cut(target.name, "_")
 		port := target.base.Port()
 		if port == "" {
@@ -100,13 +100,13 @@ func captureDoctorSnapshot(report doctorReport, targets []doctorLiveTarget, key 
 			}
 		}
 		origin := target.base.Scheme + "://" + net.JoinHostPort(strings.ToLower(target.base.Hostname()), port)
-		status := check.live.status
-		if target.version != "" && check.live.version == "" {
+		status := observation.status
+		if target.version != "" && observation.version == "" {
 			status = "blocked"
 		}
 		snapshot.Checks = append(snapshot.Checks, doctorSnapshotCheck{
-			Name: check.Name, Target: doctorSnapshotID(key, role, origin),
-			Status: status, Version: check.live.version, Budget: check.live.budget,
+			Name: target.name, Target: doctorSnapshotID(key, role, origin),
+			Status: status, Version: observation.version, Budget: observation.budget,
 		})
 	}
 	slices.SortFunc(snapshot.Checks, func(a, b doctorSnapshotCheck) int { return orderDoctorChecks(a.id(), b.id()) })

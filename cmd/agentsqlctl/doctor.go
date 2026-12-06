@@ -23,7 +23,6 @@ type doctorCheck struct {
 	Current *int   `json:"current,omitempty"`
 	Latest  *int   `json:"latest,omitempty"`
 	Action  string `json:"action,omitempty"`
-	live    doctorLiveObservation
 }
 
 type doctorReport struct {
@@ -74,9 +73,9 @@ func newDoctorCommand() *cobra.Command {
 			ctx, cancel := context.WithTimeout(command.Context(), timeout)
 			defer cancel()
 			report := inspectDeployment(ctx, configPath)
-			inspectLiveDeployment(ctx, &report, targets)
+			observations := inspectLiveDeployment(ctx, &report, targets)
 			if snapshotKey != nil {
-				snapshot := captureDoctorSnapshot(report, targets, snapshotKey, expectedRelease, requireSharedQueryBudget)
+				snapshot := captureDoctorSnapshot(report, targets, observations, snapshotKey, expectedRelease, requireSharedQueryBudget)
 				if err := writeDoctorSnapshot(snapshotPath, snapshot); err != nil {
 					return err
 				}
