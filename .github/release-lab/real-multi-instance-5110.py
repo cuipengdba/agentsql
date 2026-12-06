@@ -155,7 +155,7 @@ def sql_admin(container, sql):
                   "-Atq", "-v", "ON_ERROR_STOP=1", stdin=sql).stdout.strip()
 
 
-def wait_ready(base, process=None):
+def wait_ready(base, process=None, budget="postgres_shared"):
     last_probe = {}
 
     def ready():
@@ -164,7 +164,7 @@ def wait_ready(base, process=None):
         status, _, body = call(base, "/readyz")
         state = json.loads(body)
         last_probe.update(http=status, budget=state.get("gateway_query_budget"), b2=state.get("b2", {}).get("state"))
-        return status == 200 and last_probe["budget"] == "postgres_shared"
+        return status == 200 and last_probe["budget"] == budget
 
     try:
         wait("shared-budget HTTP readiness", ready, timeout=240)
@@ -173,7 +173,8 @@ def wait_ready(base, process=None):
 
 
 def run():
-    binary = str(Path(os.environ["AGENTSQL_GATEWAY_BINARY"]).resolve(strict=True))
+    candidate_binary = str(Path(os.environ["AGENTSQL_GATEWAY_BINARY"]).resolve(strict=True))
+    old_binary = str(Path(os.environ["AGENTSQL_OLD_GATEWAY_BINARY"]).resolve(strict=True))
     expected_source = os.environ["AGENTSQL_GATEWAY_SOURCE"]
     secret = secrets.token_hex(16)
     passwords = [secrets.token_hex(20) for _ in range(4)]
@@ -202,8 +203,8 @@ def run():
             "AGENTSQL_STORE_METADATA_DSN": f"postgres://postgres:{meta_password}@127.0.0.1:{metadata_port}/postgres?sslmode=disable",
         }
 
-        def start_gateway(index):
-            port = reserve_port()
+        def start_gateway(index, binary, version, port=None, shared=True):
+            port = port or reserve_port()
             config = directory / f"gateway-{index}.yaml"
             config.write_text(f"""
 server:
@@ -214,7 +215,7 @@ store:
     driver: postgres
     max_open_conns: 16
   auto_migrate: true
-  shared_query_budget: true
+  shared_query_budget: {str(shared).lower()}
 column_authorization:
   enabled: false
 mcp:
@@ -235,7 +236,7 @@ theme:
             stack.callback(stop_process, proc)
             base = f"http://127.0.0.1:{port}"
             try:
-                wait_ready(base, proc)
+                wait_ready(base, proc, "postgres_shared" if shared else None)
             except AssertionError:
                 detail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-7:])
                 for fixture_secret in [*passwords, secret]:
@@ -243,10 +244,10 @@ theme:
                 print(f"GATEWAY_STARTUP_DIAGNOSTIC index={index}\n{detail[-1800:]}", flush=True)
                 raise
             assert proc.poll() is None
-            assert document(base, "/healthz")["version"] == "v5.11.0"
-            return base
+            assert document(base, "/healthz")["version"] == version
+            return base, proc
 
-        first = start_gateway(1)
+        first, _ = start_gateway(1, old_binary, "v5.11.0")
         token = document(first, "/api/v1/auth/login", {
             "username": "budget-admin", "password": admin_password,
         })["token"]
@@ -270,7 +271,8 @@ theme:
 
         key = add_agent("shared-budget", "fixture", "orders")
         separate = add_agent("independent-budget", "independent-fixture", "secondary")
-        second = start_gateway(2)
+        second_port = reserve_port()
+        second, second_process = start_gateway(2, old_binary, "v5.11.0", second_port)
         assert first != second
         for address in (first, second):
             require_allowed(MCP(address, key).query(), 17)
@@ -278,32 +280,68 @@ theme:
         assert buckets == "1", f"Both gateways must reserve under one shared agent scope: {buckets}"
         print("TWO_EXACT_GATEWAY_PROCESSES_READY", flush=True)
         ctl = str(Path(os.environ["AGENTSQL_DOCTOR_BIN"]).resolve(strict=True))
-        expected = "v5.11.0"
+        capture_env = {**env, "AGENTSQL_DOCTOR_SNAPSHOT_KEY": secrets.token_hex(32)}
         doctor = [ctl, "doctor", "--config", str(directory / "gateway-1.yaml"),
-                  "--gateway-url", first, "--gateway-url", second,
-                  "--expected-version", expected, "--require-shared-query-budget"]
-        ready = subprocess.run(doctor, env=env, capture_output=True, check=False, text=True, timeout=40)
-        assert ready.returncode == 0, "Production doctor failed against two real shared Gateway processes"
-        report = json.loads(ready.stdout)
-        assert report["read_only"] and report["status"] == "ready"
-        by_target = {(check["target"], check["name"]): check["status"]
-                     for check in report["checks"] if "target" in check}
-        assert by_target == {(target, check): "ready"
-                             for target in ("gateway-1", "gateway-2")
-                             for check in ("gateway_health", "gateway_readiness")}
-        stale = doctor.copy()
-        stale[stale.index(expected)] = "v5.10.0"
-        wrong = subprocess.run(stale, env=env, capture_output=True, check=False, text=True, timeout=40)
-        assert wrong.returncode == 1
-        report = json.loads(wrong.stdout)
-        assert report["status"] == "blocked"
-        for check in report["checks"]:
-            if "target" in check:
-                assert check["status"] == ("blocked" if check["name"] == "gateway_health" else "ready")
-        assert first not in wrong.stdout and second not in wrong.stdout
-        print("V5110_EXACT_DOCTOR_TWO_REAL_POSTGRES_GATEWAYS=PASS", flush=True)
+                  "--expected-version", "v5.11.0", "--require-shared-query-budget"]
 
-        return
+        def capture(name, gateways, rc):
+            path = directory / (name + ".json")
+            args = doctor + ["--snapshot", str(path)]
+            for gateway in gateways:
+                args.extend(["--gateway-url", gateway])
+            result = subprocess.run(args, env=capture_env, capture_output=True, check=False, text=True, timeout=40)
+            assert result.returncode == rc, (name, result.returncode, result.stderr)
+            raw = path.read_text(encoding="utf-8")
+            for private in (first, second, *passwords, secret, str(directory), capture_env["AGENTSQL_DOCTOR_SNAPSHOT_KEY"]):
+                assert private not in raw, "Snapshot retained a private fixture value"
+            return path, json.loads(raw)
+
+        def compare(left, right, rc, *allowed):
+            args = [ctl, "doctor", "compare", "--before", str(left), "--after", str(right), *allowed]
+            result = subprocess.run(args, env=env, capture_output=True, check=False, text=True, timeout=15)
+            assert result.returncode == rc, (result.returncode, result.stderr)
+            return json.loads(result.stdout)
+
+        baseline, old = capture("baseline", [first, second], 0)
+        reordered, _ = capture("reordered", [second, first], 0)
+        assert baseline.read_bytes() == reordered.read_bytes()
+        assert compare(baseline, reordered, 0)["status"] == "unchanged"
+        _, single = capture("single-canary", [second], 0)
+        target, = (row["target"] for row in single["checks"] if row["name"] == "gateway_health")
+        shared, = (row for row in old["checks"] if row["name"] == "gateway_readiness" and row["target"] == target)
+        assert shared["query_budget"] == "postgres_shared"
+        print("V5120_REAL_POSTGRES_CANARY_BASELINE=PASS unchanged=true reordered=true", flush=True)
+
+        stop_process(second_process)
+        upgraded_origin, upgraded_process = start_gateway(2, candidate_binary, "v5.12.0", second_port)
+        assert upgraded_origin == second
+        require_allowed(MCP(upgraded_origin, key).query(), 17)
+        candidate, _ = capture("candidate", [first, second], 1)
+        unapproved = compare(baseline, candidate, 1)
+        assert unapproved["status"] == "blocked" and len(unapproved["changes"]) == 1
+        assert unapproved["changes"][0]["target"] == target
+        allowed = ("--allow-version", "v5.12.0", "--allow-target", target)
+        permitted = compare(baseline, candidate, 0, *allowed)
+        assert permitted["status"] == "expected" and len(permitted["changes"]) == 1
+        assert permitted["changes"][0]["allowed"] and not permitted["issues"]
+        print("V5120_REAL_POSTGRES_CANARY_UPGRADE=PASS selected_only=true", flush=True)
+
+        stop_process(upgraded_process)
+        off, _ = capture("offline", [first, second], 1)
+        assert any(issue["reason"] == "blocked" and issue["target"] == target
+                   for issue in compare(baseline, off, 1, *allowed)["issues"])
+        removed, _ = capture("removed", [first], 0)
+        assert any(issue["reason"] == "missing_check" and issue["target"] == target
+                   for issue in compare(baseline, removed, 1, *allowed)["issues"])
+        local, _ = start_gateway(2, candidate_binary, "v5.12.0", second_port, shared=False)
+        assert local == second
+        quota, _ = capture("quota", [first, second], 1)
+        assert any(issue["reason"] == "shared_query_budget_required" and issue["target"] == target
+                   for issue in compare(baseline, quota, 1, *allowed)["issues"])
+        damaged = directory / "malformed.json"
+        damaged.write_text('{"schema_version":', encoding="utf-8")
+        assert compare(baseline, damaged, 2)["error"] == "invalid_after"
+        print("V5120_EXACT_CANARY_TWO_REAL_POSTGRES_GATEWAYS=PASS outage=true quota=true missing=true malformed=true", flush=True)
 
 
 if __name__ == "__main__":
