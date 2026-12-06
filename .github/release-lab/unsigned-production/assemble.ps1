@@ -1,10 +1,10 @@
 [CmdletBinding()]
-param([ValidateSet('v5.11.0')][string]$Release,[string]$Repository,[string]$Output,[string]$ModelDirectory,[string]$TrustedPublicKey,[string]$FixtureDirectory)
+param([ValidateSet('v5.12.0')][string]$Release,[string]$Repository,[string]$Output,[string]$ModelDirectory,[string]$TrustedPublicKey,[string]$FixtureDirectory)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-$commits=@{'v5.11.0'='d274e173b77e7f27aaded7c1fd47b43dd916ea9f'}
-$epochs=@{'v5.11.0'='1796550319'}
-$branches=@{'v5.11.0'='agentsql-v5110'}
+$commits=@{'v5.12.0'='1a7d28c510cccc9eeed9f20f1540e6f1ac9e4dbd'}
+$epochs=@{'v5.12.0'='1796598851'}
+$branches=@{'v5.12.0'='agentsql-v5110'}
 $commit=$commits[$Release]
 if((& git -C $Repository rev-parse HEAD).Trim() -cne $commit -or @(& git -C $Repository status --porcelain --untracked-files=all).Count){throw 'Exact source checkout is dirty or differs'}
 $dockerExe='/usr/bin/docker'
@@ -33,7 +33,7 @@ function Import-VerifiedHostedNativeRelease([string]$Arch) {
     $receipt=Get-Content -LiteralPath (Join-Path $folder 'build-receipt.json') -Raw|ConvertFrom-Json
     $version=$Release
     if($receipt.source -cne $commit -or $receipt.version -cne $version -or $receipt.architecture -cne $Arch -or
-       $receipt.runId -ne 47634903576 -or [string]$receipt.sourceDateEpoch -cne $epochs[$version]){throw 'Hosted native result differs from the production source and epoch'}
+       $receipt.runId -ne 47715008144 -or [string]$receipt.sourceDateEpoch -cne $epochs[$version]){throw 'Hosted native result differs from the production source and epoch'}
     $checks=@(Get-Content -LiteralPath (Join-Path $folder 'SHA256SUMS.hosted'))
     if($checks.Count -ne 6){throw 'Unexpected hosted file set'}
     foreach($check in $checks){
@@ -59,7 +59,7 @@ function Import-VerifiedHostedNativeRelease([string]$Arch) {
       runAttempt=$receipt.runAttempt;source=$commit;archiveName=$archive;
       archiveSHA256=(Get-FileHash -LiteralPath (Join-Path $dist $archive)).Hash.ToLowerInvariant()}
     $hostedEvidence.Add($nativeEvidence)
-    Write-Host "VERIFIED_HOSTED_NATIVE_STAGE_IMPORTED version=$version source=$commit arch=$Arch run=47634903576"
+    Write-Host "VERIFIED_HOSTED_NATIVE_STAGE_IMPORTED version=$version source=$commit arch=$Arch run=47715008144"
 }
 
 function docker {
@@ -118,7 +118,7 @@ if($env:AGENTSQL_RELEASELAB_HOSTED_NATIVE){
     $file=Join-Path $Output 'assets/provenance.json'
     $doc=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json -AsHashtable
     $doc.builder.nativeBuilds=$hostedEvidence.ToArray()
-    $doc.builder.nativeWorkflow='https://github.com/cuipengdba/agentsql/actions/runs/47634903576'
+    $doc.builder.nativeWorkflow='https://github.com/cuipengdba/agentsql/actions/runs/47715008144'
     [IO.File]::WriteAllText($file,($doc|ConvertTo-Json -Depth 16)+[char]10,[Text.UTF8Encoding]::new($false))
     . (Join-Path $Repository 'scripts/release-provenance.ps1')
     Assert-ReleaseProvenance -Directory (Join-Path $Output 'assets') -Repository $Repository -ReleaseVersion $Release -ExpectedCommit $commit -Mode Production
