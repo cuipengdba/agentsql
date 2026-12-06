@@ -3,7 +3,7 @@ param([ValidateSet('v5.12.0')][string]$Release,[string]$Repository,[string]$Outp
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $commits=@{'v5.12.0'='8afbf44e550dcd2340a726d516f5e9823fb9b9b9'}
-$epochs=@{'v5.12.0'='1796550319'}
+$epochs=@{'v5.12.0'='1796597152'}
 $branches=@{'v5.12.0'='agentsql-v5110'}
 $commit=$commits[$Release]
 if((& git -C $Repository rev-parse HEAD).Trim() -cne $commit -or @(& git -C $Repository status --porcelain --untracked-files=all).Count){throw 'Exact source checkout is dirty or differs'}
