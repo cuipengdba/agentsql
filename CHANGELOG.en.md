@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.12.0]
+
+- [Canary comparison](docs/en/v5.12.0-canary-comparison.md) archives sanitized checks and outputs a JSON diff for versions, readiness, and query admission. Allow upgrades on explicitly selected targets and block unexpected changes, missing checks, and invalid snapshots.
+
 ## [v5.11.0]
 
 - [Multi-instance deployment verification](docs/en/v5.11.0-multi-instance-verification.md) accepts repeated Gateway and Q&A service origins and checks version, status, and Gateway readiness per instance. When shared admission is required, every Gateway must report PostgreSQL shared mode.

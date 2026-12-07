@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.12.0]
+
+- [灰度前后核验](docs/v5.12.0-canary-comparison.md) 支持保存脱敏的部署检查快照，输出版本、就绪和限额的 JSON 差异。显式指定可升级节点，未预期变化、缺项和异常快照阻断发布。
+
 ## [v5.11.0]
 
 - [多实例部署核验](docs/v5.11.0-multi-instance-verification.md) 支持重复指定 Gateway 和问数服务地址，逐实例检查版本、状态和 Gateway 就绪情况。开启共享限额检查时，每个 Gateway 必须报告 PostgreSQL 共享模式。

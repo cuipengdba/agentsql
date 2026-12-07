@@ -40,7 +40,7 @@ func (failure doctorFailure) Error() string {
 func (failure doctorFailure) ExitCode() int { return failure.code }
 
 func newDoctorCommand() *cobra.Command {
-	var configPath, format, expectedRelease string
+	var configPath, format, expectedRelease, snapshotPath string
 	var gatewayURLs, chatbiURLs []string
 	var timeout time.Duration
 	var requireSharedQueryBudget bool
@@ -59,10 +59,27 @@ func newDoctorCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var snapshotKey []byte
+			if command.Flags().Changed("snapshot") {
+				if snapshotPath == "" || len(targets) == 0 || !validSnapshotVersion(expectedRelease) {
+					return errors.New("doctor snapshot requires a new file, live endpoints, and a bounded formal version")
+				}
+				snapshotKey, err = doctorSnapshotKey()
+				if err != nil {
+					return err
+				}
+				defer clear(snapshotKey)
+			}
 			ctx, cancel := context.WithTimeout(command.Context(), timeout)
 			defer cancel()
 			report := inspectDeployment(ctx, configPath)
-			inspectLiveDeployment(ctx, &report, targets)
+			observations := inspectLiveDeployment(ctx, &report, targets)
+			if snapshotKey != nil {
+				snapshot := captureDoctorSnapshot(report, targets, observations, snapshotKey, expectedRelease, requireSharedQueryBudget)
+				if err := writeDoctorSnapshot(snapshotPath, snapshot); err != nil {
+					return err
+				}
+			}
 			if err := writeDoctorReport(command.OutOrStdout(), report, format); err != nil {
 				return err
 			}
@@ -83,6 +100,8 @@ func newDoctorCommand() *cobra.Command {
 	command.Flags().StringVar(&expectedRelease, "expected-version", "", "expected formal service version when checking live endpoints")
 	command.Flags().BoolVar(&requireSharedQueryBudget, "require-shared-query-budget", false, "require PostgreSQL shared query admission on every selected Gateway")
 	command.Flags().DurationVar(&timeout, "timeout", 10*time.Second, "read-only preflight timeout")
+	command.Flags().StringVar(&snapshotPath, "snapshot", "", "write a new sanitized canary snapshot using AGENTSQL_DOCTOR_SNAPSHOT_KEY")
+	command.AddCommand(newDoctorCompareCommand())
 	return command
 }
 

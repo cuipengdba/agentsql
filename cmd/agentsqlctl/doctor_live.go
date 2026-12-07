@@ -31,6 +31,12 @@ type doctorLiveTarget struct {
 	budget  string
 }
 
+type doctorLiveObservation struct {
+	status  string
+	version string
+	budget  string
+}
+
 func doctorLiveTargets(gatewayURLs, chatbiURLs []string, release string, requireSharedQueryBudget bool) ([]doctorLiveTarget, error) {
 	if len(gatewayURLs)+len(chatbiURLs) > maxDoctorLiveOrigins {
 		return nil, fmt.Errorf("doctor accepts at most %d live origins", maxDoctorLiveOrigins)
@@ -120,12 +126,13 @@ func doctorLiveOrigin(raw string) (url.URL, error) {
 	return *base, nil
 }
 
-func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []doctorLiveTarget) {
+func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []doctorLiveTarget) []doctorLiveObservation {
 	if len(targets) == 0 {
-		return
+		return nil
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	results := make([]doctorCheck, len(targets))
+	observations := make([]doctorLiveObservation, len(targets))
 	slots := make(chan struct{}, maxDoctorLiveProbes)
 	var running sync.WaitGroup
 	for i, target := range targets {
@@ -133,7 +140,9 @@ func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []
 		running.Go(func() {
 			defer func() { <-slots }()
 			check := doctorCheck{Name: target.name, Target: target.label, Status: "ready"}
-			if err := checkDoctorLiveTarget(ctx, client, target); err != nil {
+			observation, err := checkDoctorLiveTarget(ctx, client, target)
+			observations[i] = observation
+			if err != nil {
 				check.Status = "blocked"
 				check.Action = err.Error()
 			}
@@ -147,24 +156,26 @@ func inspectLiveDeployment(ctx context.Context, report *doctorReport, targets []
 		}
 	}
 	report.Checks = append(report.Checks, results...)
+	return observations
 }
 
-func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doctorLiveTarget) error {
+func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doctorLiveTarget) (doctorLiveObservation, error) {
+	observation := doctorLiveObservation{status: "blocked"}
 	endpoint := target.base
 	endpoint.Path = target.path
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return errors.New("check the live endpoint origin")
+		return observation, errors.New("check the live endpoint origin")
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Cache-Control", "no-cache")
 	response, err := client.Do(request)
 	if err != nil {
-		return errors.New("check listener availability and certificates")
+		return observation, errors.New("check listener availability and certificates")
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return errors.New("check the live service status")
+		return observation, errors.New("check the live service status")
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxHealthBodySize+1))
 	var probe struct {
@@ -175,13 +186,29 @@ func checkDoctorLiveTarget(ctx context.Context, client *http.Client, target doct
 	}
 	if err != nil || len(body) > maxHealthBodySize || json.Unmarshal(body, &probe) != nil ||
 		probe.Status != target.status || (target.service != "" && probe.Service != target.service) {
-		return errors.New("verify that the probe reached the expected AgentSQL service")
+		return observation, errors.New("verify that the probe reached the expected AgentSQL service")
+	}
+	observation.status = "ready"
+	if target.version != "" && validSnapshotVersion(probe.Version) {
+		observation.version = probe.Version
+	}
+	if target.path == "/readyz" {
+		switch probe.GatewayQueryBudget {
+		case "", "local":
+			// The published readiness endpoint omits this optional field
+			// in local mode. It never satisfies a shared admission check.
+			observation.budget = "local"
+		case "postgres_shared":
+			observation.budget = "postgres_shared"
+		default:
+			observation.budget = "unreported"
+		}
 	}
 	if target.version != "" && probe.Version != target.version {
-		return errors.New("verify that the service runs the expected release")
+		return observation, errors.New("verify that the service runs the expected release")
 	}
 	if target.budget != "" && probe.GatewayQueryBudget != target.budget {
-		return errors.New("verify that the gateway is using PostgreSQL shared query admission")
+		return observation, errors.New("verify that the gateway is using PostgreSQL shared query admission")
 	}
-	return nil
+	return observation, nil
 }
