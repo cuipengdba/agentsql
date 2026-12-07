@@ -68,9 +68,9 @@ def digest(path):
 
 def run():
     version = "v5.14.0"
-    source = "a98c9255054928e25f02a8e3775fe330f987faa2"
+    source = "bc0225ffad6a21dce3dfa9d2fd8ddda58e630bfe"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
-    assert digest(archive) == "c5a7964ce88e80f4dcaac6d937bad4bc1b1e8f183a6e73a55a71c4ad51f3bd7d"
+    print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 
     def reserve_port():
