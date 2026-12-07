@@ -334,6 +334,6 @@ func TestVerifyMigrationSourceRejectsNonLatestAndOrphan(t *testing.T) {
 		require.NoError(t, err)
 		defer tx.Rollback()
 		err = verifyMigrationSource(ctx, tx)
-		require.ErrorContains(t, err, "current=29 latest=31")
+		require.ErrorContains(t, err, "current=30 latest=32")
 	})
 }
