@@ -1,5 +1,5 @@
 BINARY_DIR := bin
-VERSION ?= v5.12.0
+VERSION ?= v5.13.0
 GO_VERSION ?= 1.26.11
 GOPROXY ?= https://goproxy.cn,direct
 SOURCE_DATE_EPOCH ?= 1704067200
