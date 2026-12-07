@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func runBoundedPostgresAggregation(t *testing.T, ctx context.Context, gateway *Gateway, datasource model.Datasource, secret []byte, redactor *mask.Redactor) {
+func runBoundedPostgresAggregation(t *testing.T, ctx context.Context, gateway *Gateway, datasource model.Datasource, secret []byte, redactor mask.Redactor) {
 	t.Helper()
 	t.Run("v518-bounded-multi-table-aggregation", func(t *testing.T) {
 		agent := model.Agent{ID: "agent", Status: "active", Level: "readonly"}
