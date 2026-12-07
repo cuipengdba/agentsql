@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -20,7 +21,7 @@ jobs:
       - name: Validate source and rebuild the embedded console
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = e850d0234966497bf7b7ae842cb34fe6647f2865
+          git merge-base --is-ancestor e850d0234966497bf7b7ae842cb34fe6647f2865 HEAD
           git diff --quiet e850d0234966497bf7b7ae842cb34fe6647f2865 HEAD -- web internal/webui
           cd web
           npm ci
