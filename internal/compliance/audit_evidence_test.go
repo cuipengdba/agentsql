@@ -109,3 +109,72 @@ func TestAuditEvidenceReconciliationAuthenticatesTransportAndWindow(t *testing.T
 	require.Equal(t, 2, count)
 	require.Zero(t, events)
 }
+
+func TestAuditEvidenceInventoryDistinguishesSignedWindowFailures(t *testing.T) {
+	start := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
+	middle := start.Add(time.Hour)
+	end := middle.Add(time.Hour)
+	now := end.Add(time.Minute)
+	public, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	const workspace = "isolated_workspace"
+	const otherWorkspace = "other_workspace"
+	type packageInput struct {
+		archive    []byte
+		checkpoint ArchiveCheckpoint
+	}
+	makePackage := func(tenant string, from, until time.Time, previous string) (packageInput, string) {
+		archive, _, err := BuildAuditEvidence(tenant, from, until, now, nil)
+		require.NoError(t, err)
+		checkpoint, err := SignAuditEvidence(archive, tenant, previous, now, key)
+		require.NoError(t, err)
+		digest, err := ArchiveCheckpointDigest(checkpoint)
+		require.NoError(t, err)
+		return packageInput{archive, checkpoint}, digest
+	}
+	first, firstDigest := makePackage(workspace, start, middle, "")
+	second, head := makePackage(workspace, middle, end, firstDigest)
+	overlap, _ := makePackage(workspace, middle.Add(-time.Minute), end, firstDigest)
+	gap, _ := makePackage(workspace, middle.Add(time.Minute), end, firstDigest)
+	foreign, _ := makePackage(otherWorkspace, middle, end, firstDigest)
+	tampered := second
+	tampered.checkpoint.Signature = strings.Repeat("a", len(second.checkpoint.Signature))
+
+	for _, test := range []struct {
+		name     string
+		packages []packageInput
+		issue    AuditEvidenceIssue
+	}{
+		{"complete", []packageInput{first, second}, ""},
+		{"reverse", []packageInput{second, first}, "out_of_order"},
+		{"duplicate", []packageInput{first, first}, "duplicate_window"},
+		{"overlap", []packageInput{first, overlap}, "overlapping_window"},
+		{"gap", []packageInput{first, gap}, "missing_window"},
+		{"missing tail", []packageInput{first}, "missing_window"},
+		{"wrong workspace", []packageInput{first, foreign}, "wrong_workspace"},
+		{"wrong signature", []packageInput{first, tampered}, "invalid_signature"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			verifier, err := NewAuditEvidenceDeliveryVerifier(public, workspace, start, end, "", head, now, time.Hour)
+			require.NoError(t, err)
+			var windows []VerifiedAuditEvidenceWindow
+			for _, entry := range test.packages {
+				window, err := verifier.VerifyWindow(entry.archive, entry.checkpoint)
+				if err != nil {
+					require.ErrorIs(t, err, test.issue)
+					return
+				}
+				windows = append(windows, window)
+			}
+			_, err = verifier.ReconcileWindows(windows)
+			if err == nil {
+				_, _, err = verifier.Finish()
+			}
+			if test.issue == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, test.issue)
+			}
+		})
+	}
+}

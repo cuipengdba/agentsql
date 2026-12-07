@@ -1,6 +1,6 @@
 # AgentSQL documentation
 
-The current release is **v5.15.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.15.0), [three usage modes](PRODUCT_MODES.md), and [Governed Q&A regression](v5.15.0-qa-regression.md) for the current scope.
+The current release is **v5.16.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.16.0), [three usage modes](PRODUCT_MODES.md), and [Audit archive reconciliation](v5.16.0-audit-reconciliation.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
@@ -21,7 +21,7 @@ The current release is **v5.15.0**. See the [official release notes](https://git
 | Task-level temporary authorization | [Temporary read-only authorization](task-read-grants.md) |
 | Architecture and Security Contracts | [Engineering Specifications](SPEC.md), [Safety Policy](../../SECURITY.en.md) |
 | Issuance and signature verification | [ delivery process ](RELEASE_ROUTINE.md), [ issuance process ](RELEASE_PROCESS.md), [ asset list ](RELEASE_ASSETS.md) |
-| Current release scope | [v5.15.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.15.0), [Governed Q&A regression](v5.15.0-qa-regression.md), [Roadmap](../../ROADMAP.en.md) |
+| Current release scope | [v5.16.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.16.0), [Audit archive reconciliation](v5.16.0-audit-reconciliation.md), [Roadmap](../../ROADMAP.en.md) |
 
 The English version is compared section by section with the same Chinese source document, retaining executable examples and historical evidence, without replacing the full text with an abstract. The operation and maintenance entrance of the current version is `OPERATIONS.md`.
 

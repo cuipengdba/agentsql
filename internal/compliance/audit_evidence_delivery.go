@@ -35,6 +35,7 @@ type AuditEvidenceDeliveryVerifier struct {
 	packages     int
 	events       int
 	lastSigned   time.Time
+	seen         map[string]struct{}
 }
 
 func NewAuditEvidenceDeliveryVerifier(key ed25519.PublicKey, workspace string, from, until time.Time,
@@ -46,38 +47,115 @@ func NewAuditEvidenceDeliveryVerifier(key ed25519.PublicKey, workspace string, f
 	}
 	return &AuditEvidenceDeliveryVerifier{
 		key: append(ed25519.PublicKey(nil), key...), workspace: workspace, next: from.UTC(), end: until.UTC(),
-		previous: previous, expectedHead: expectedHead, now: now.UTC(), maxAge: maxAge,
+		previous: previous, expectedHead: expectedHead, now: now.UTC(), maxAge: maxAge, seen: make(map[string]struct{}),
 	}, nil
 }
 
-func (verifier *AuditEvidenceDeliveryVerifier) VerifyNext(archive []byte, checkpoint ArchiveCheckpoint) error {
+// AuditEvidenceIssue identifies a rejection without exposing archive paths or event details.
+type AuditEvidenceIssue string
+
+func (issue AuditEvidenceIssue) Error() string {
+	return "audit evidence reconciliation: " + string(issue)
+}
+
+type VerifiedAuditEvidenceWindow struct {
+	verifier   *AuditEvidenceDeliveryVerifier
+	scope      AuditEvidenceScope
+	checkpoint ArchiveCheckpoint
+	digest     string
+}
+
+// VerifyWindow authenticates a package independently of its position in the catalog.
+func (verifier *AuditEvidenceDeliveryVerifier) VerifyWindow(archive []byte, checkpoint ArchiveCheckpoint) (VerifiedAuditEvidenceWindow, error) {
 	scope, err := VerifyAuditEvidence(archive)
 	if err != nil {
-		return err
+		return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("invalid_archive")
 	}
-	if scope.Workspace != verifier.workspace || !scope.From.Equal(verifier.next) || scope.Until.After(verifier.end) ||
-		checkpoint.ChainID != evidenceChainID(verifier.workspace) || checkpoint.HeadSeq != 0 ||
-		checkpoint.SignedAt.Before(verifier.lastSigned) {
-		return errors.New("audit evidence workspace, time window, or checkpoint order differs")
+	if err := VerifyArchiveCheckpoint(archive, checkpoint, verifier.key, checkpoint.PreviousSHA256, verifier.now, verifier.maxAge); err != nil {
+		if errors.Is(err, ErrArchiveCheckpointSignature) {
+			return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("invalid_signature")
+		}
+		return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("invalid_checkpoint")
 	}
-	if err := VerifyArchiveCheckpoint(archive, checkpoint, verifier.key, verifier.previous, verifier.now, verifier.maxAge); err != nil {
-		return err
+	if scope.Workspace != verifier.workspace || checkpoint.ChainID != evidenceChainID(verifier.workspace) {
+		return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("wrong_workspace")
+	}
+	if checkpoint.HeadSeq != 0 || checkpoint.SignedAt.Before(scope.Until) {
+		return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("invalid_checkpoint")
 	}
 	digest, err := ArchiveCheckpointDigest(checkpoint)
 	if err != nil {
+		return VerifiedAuditEvidenceWindow{}, AuditEvidenceIssue("invalid_checkpoint")
+	}
+	return VerifiedAuditEvidenceWindow{verifier, scope, checkpoint, digest}, nil
+}
+
+// ReconcileWindows preserves catalog order after independently authenticating the archives.
+func (verifier *AuditEvidenceDeliveryVerifier) ReconcileWindows(windows []VerifiedAuditEvidenceWindow) (int, error) {
+	seen := make(map[string]struct{}, len(windows))
+	for index, window := range windows {
+		if window.verifier != verifier {
+			return index + 1, AuditEvidenceIssue("invalid_window")
+		}
+		if _, duplicate := seen[window.checkpoint.ArchiveSHA256]; duplicate {
+			return index + 1, AuditEvidenceIssue("duplicate_window")
+		}
+		seen[window.checkpoint.ArchiveSHA256] = struct{}{}
+		if index > 0 && (window.scope.From.Before(windows[index-1].scope.From) ||
+			window.checkpoint.SignedAt.Before(windows[index-1].checkpoint.SignedAt)) {
+			return index + 1, AuditEvidenceIssue("out_of_order")
+		}
+	}
+	for index, window := range windows {
+		if err := verifier.acceptWindow(window); err != nil {
+			return index + 1, err
+		}
+	}
+	return 0, nil
+}
+
+func (verifier *AuditEvidenceDeliveryVerifier) VerifyNext(archive []byte, checkpoint ArchiveCheckpoint) error {
+	window, err := verifier.VerifyWindow(archive, checkpoint)
+	if err != nil {
 		return err
 	}
-	verifier.previous = digest
-	verifier.next = scope.Until
-	verifier.lastSigned = checkpoint.SignedAt
+	return verifier.acceptWindow(window)
+}
+
+func (verifier *AuditEvidenceDeliveryVerifier) acceptWindow(window VerifiedAuditEvidenceWindow) error {
+	if _, duplicate := verifier.seen[window.checkpoint.ArchiveSHA256]; duplicate {
+		return AuditEvidenceIssue("duplicate_window")
+	}
+	if window.checkpoint.SignedAt.Before(verifier.lastSigned) {
+		return AuditEvidenceIssue("out_of_order")
+	}
+	if window.scope.From.Before(verifier.next) {
+		return AuditEvidenceIssue("overlapping_window")
+	}
+	if window.scope.From.After(verifier.next) {
+		return AuditEvidenceIssue("missing_window")
+	}
+	if window.scope.Until.After(verifier.end) {
+		return AuditEvidenceIssue("outside_expected_window")
+	}
+	if window.checkpoint.PreviousSHA256 != verifier.previous {
+		return AuditEvidenceIssue("wrong_predecessor")
+	}
+	verifier.seen[window.checkpoint.ArchiveSHA256] = struct{}{}
+	verifier.previous = window.digest
+	verifier.next = window.scope.Until
+	verifier.lastSigned = window.checkpoint.SignedAt
 	verifier.packages++
-	verifier.events += scope.Events
+	verifier.events += window.scope.Events
 	return nil
 }
 
 func (verifier *AuditEvidenceDeliveryVerifier) Finish() (packages, events int, err error) {
-	if verifier.packages == 0 || !verifier.next.Equal(verifier.end) || verifier.previous != verifier.expectedHead {
-		return 0, 0, errors.New("audit evidence windows or final receipt are incomplete")
+	if verifier.packages == 0 || !verifier.next.Equal(verifier.end) {
+		return 0, 0, AuditEvidenceIssue("missing_window")
+	}
+	if verifier.previous != verifier.expectedHead {
+		return 0, 0, AuditEvidenceIssue("wrong_final_receipt")
 	}
 	return verifier.packages, verifier.events, nil
 }
