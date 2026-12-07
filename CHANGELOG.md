@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.19.0]
+
+- [隔离恢复演练](docs/v5.19.0-restore-rehearsal.md)。为 PostgreSQL 元数据与审计备份验签，在断网临时容器核对配对、恢复和撤除。
+
 ## [v5.18.0]
 
 - [PostgreSQL 聚合验收](docs/v5.18.0-postgres-aggregation-acceptance.md)。按 PostgreSQL 真实查询形态核对多表聚合、受管指标、列授权、脱敏与撤权。

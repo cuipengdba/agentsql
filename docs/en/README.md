@@ -1,6 +1,6 @@
 # AgentSQL documentation
 
-The current release is **v5.18.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.18.0), [three usage modes](PRODUCT_MODES.md), and [PostgreSQL aggregation acceptance](v5.18.0-postgres-aggregation-acceptance.md) for the current scope.
+The current release is **v5.19.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.19.0), [three usage modes](PRODUCT_MODES.md), and [Isolated restore rehearsal](v5.19.0-restore-rehearsal.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
@@ -21,7 +21,7 @@ The current release is **v5.18.0**. See the [official release notes](https://git
 | Task-level temporary authorization | [Temporary read-only authorization](task-read-grants.md) |
 | Architecture and Security Contracts | [Engineering Specifications](SPEC.md), [Safety Policy](../../SECURITY.en.md) |
 | Issuance and signature verification | [ delivery process ](RELEASE_ROUTINE.md), [ issuance process ](RELEASE_PROCESS.md), [ asset list ](RELEASE_ASSETS.md) |
-| Current release scope | [v5.18.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.18.0), [PostgreSQL aggregation acceptance](v5.18.0-postgres-aggregation-acceptance.md), [Roadmap](../../ROADMAP.en.md) |
+| Current release scope | [v5.19.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.19.0), [Isolated restore rehearsal](v5.19.0-restore-rehearsal.md), [Roadmap](../../ROADMAP.en.md) |
 
 The English version is compared section by section with the same Chinese source document, retaining executable examples and historical evidence, without replacing the full text with an abstract. The operation and maintenance entrance of the current version is `OPERATIONS.md`.
 
