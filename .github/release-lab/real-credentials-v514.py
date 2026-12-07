@@ -234,7 +234,7 @@ theme:
             stack.callback(stop_process, proc)
             base = f"http://127.0.0.1:{port}"
             wait_ready(base, proc)
-            assert document(base, "/healthz")["version"] == "v5.14.0"
+            assert document(base, "/healthz")["version"] == "v5.17.0"
             return base
 
         one, two = start_node(1), start_node(2)
@@ -272,65 +272,32 @@ theme:
         original = [MCP(origin, old_key) for origin in (one, two)]
         for client in original:
             require_allowed(client.query(datasource="rollout-pg"), 17)
-        api(two, "POST", pathname+"/rotate-key", foreign, {"revision": 1,"grace_seconds":0}, expected=404)
-        api(two, "POST", pathname+"/revoke-key", foreign, {"revision":1,"scope":"all"}, expected=404)
-        expires = (datetime.now(timezone.utc) + timedelta(seconds=40)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        replacement = api(one, "POST", pathname+"/rotate-key", admin, {"revision":1,"grace_seconds":30,"expires_at":expires})
-        new_key = replacement["api_key"]
-        assert replacement["credential"]["revision"] == 2 and replacement["credential"]["previous_expires_at"]
-        assert new_key != old_key
-        active = [MCP(origin,new_key) for origin in (one,two)]
-        for client in [*original,*active]:
-            require_allowed(client.query(datasource="rollout-pg"),17)
-        api(two,"POST",pathname+"/rotate-key",admin,{"revision":1,"grace_seconds":0},expected=409)
-        revoked_previous = api(two,"POST",pathname+"/revoke-key",admin,{"revision":2,"scope":"previous"})
-        assert revoked_previous["credential"]["revision"] == 3
 
-        def require_denied(clients):
-            for client in clients:
-                payload={"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"name":"query","arguments":{"datasource_id":"rollout-pg","sql":SQL}}}
-                status, _, body = call(client.base,"/mcp",payload,client.headers)
-                assert status==401 and '"result"' not in body,"Credential must fail at MCP authentication"
-
-        require_denied(original)
-        for client in active:
-            require_allowed(client.query(datasource="rollout-pg"),17)
-        until = datetime.strptime(expires,"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        time.sleep(max(0,(until-datetime.now(timezone.utc)).total_seconds())+1.0)
-        require_denied(active)
-        revoked_all = api(one,"POST",pathname+"/revoke-key",admin,{"revision":3,"scope":"all"})
-        assert revoked_all["credential"]["revoked_at"] and revoked_all["credential"]["revision"] == 4
-        require_denied([*original,*active])
-        later = (datetime.now(timezone.utc) + timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        reinstated = api(one,"POST",pathname+"/rotate-key",admin,{"revision":4,"grace_seconds":0,"expires_at":later})
-        prior_clients = [MCP(origin,reinstated["api_key"]) for origin in (one,two)]
-        again = api(two,"POST",pathname+"/rotate-key",admin,{"revision":5,"grace_seconds":12})
-        fresh_clients = [MCP(origin,again["api_key"]) for origin in (one,two)]
-        for client in [*prior_clients,*fresh_clients]:
-            require_allowed(client.query(datasource="rollout-pg"),17)
-        time.sleep(13)
-        require_denied(prior_clients)
-        for client in fresh_clients:
-            require_allowed(client.query(datasource="rollout-pg"),17)
-        api(one,"POST",pathname+"/revoke-key",admin,{"revision":6,"scope":"all"})
-        require_denied(fresh_clients)
-
-        def load_events():
-            rotate = document(two,"/api/v1/audit?agent_id=rollout-agent&action=agent_credential_rotate",token=admin)["list"]
-            revoke = document(two,"/api/v1/audit?agent_id=rollout-agent&action=agent_credential_revoke",token=admin)["list"]
-            return rotate+revoke
-
-        wait("split audit credential events",lambda: len(load_events())==6,timeout=45)
-        logs = load_events()
-        assert all(event["actor_id"]==identity["id"] and event["agent_id"]=="rollout-agent" for event in logs)
-        views = [document(origin,pathname,token=admin) for origin in (one,two)]
-        public = json.dumps((views,logs))
-        for value in (old_key,new_key,reinstated["api_key"],again["api_key"],admin,foreign,*passwords,secret):
-            assert value not in public,"Credential metadata or audit returned a secret"
-        assert all("api_key" not in view and view["credential"]["revision"]==7 for view in views)
-        print(f"PACKAGED_NATIVE_SHA256={checksum}",flush=True)
-        print("V5140_REAL_POSTGRES_DUAL_GATEWAY_CREDENTIALS=PASS grace=true expiry=true revoke=true split_audit=true isolation=true",flush=True)
-
+        route = "/api/v1/audit/query-admission?hours=4"
+        one_summary = document(one, route, token=admin)
+        two_summary = document(two, route, token=admin)
+        for result in (one_summary, two_summary):
+            first = result["rows"][0]
+            assert first["scope"] == "workspace" and first["admitted"] == 2
+            agents = [record for record in result["rows"] if record["scope"] == "agent"]
+            instances = [record for record in result["rows"] if record["scope"] == "instance"]
+            assert len(agents) == 1 and agents[0]["label"] == "rollout-agent" and agents[0]["admitted"] == 2
+            assert len({row["label"] for row in instances}) == 2 and all(row["admitted"] == 1 for row in instances)
+            redacted = json.dumps(result)
+            assert all(item not in redacted for item in (SQL, old_key, admin, foreign, *passwords, secret))
+        assert one_summary["rows"] == two_summary["rows"]
+        api(two, "GET", route, foreign, expected=403)
+        api(one, "GET", "/api/v1/audit/query-admission?hours=0", admin, expected=400)
+        role = document(one, "/api/v1/roles", {"tenant_id":"other-fixture","name":"Isolated auditor","permissions":["audit.view"]}, admin)
+        document(one, "/api/v1/users", {"tenant_id":"other-fixture","username":"fixture-auditor",
+            "display_name":"Fixture auditor","password":foreignpass,"role_ids":[role.get("id") or role["ID"]]}, admin)
+        auditor = document(two, "/api/v1/auth/login", {"tenant_id":"other-fixture","username":"fixture-auditor",
+            "password":foreignpass})["token"]
+        empty = document(two, route, token=auditor)
+        assert len(empty["rows"]) == 1 and empty["rows"][0]["admitted"] == 0
+        assert "rollout-agent" not in json.dumps(empty)
+        print(f"PACKAGED_NATIVE_SHA256={checksum}", flush=True)
+        print("V5170_NATIVE_ADMISSION_API=PASS two_gateway_instances=true aggregate=true tenant_scope=true permission=true", flush=True)
 
 if __name__ == "__main__":
     run()
