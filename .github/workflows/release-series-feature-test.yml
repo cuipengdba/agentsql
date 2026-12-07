@@ -1,0 +1,34 @@
+name: AgentSQL v5.18.0 feature acceptance
+on:
+  push:
+    branches: [release-lab/v5.18-exact-feature-gate]
+permissions:
+  contents: read
+jobs:
+  exact-feature:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 61a771a6f570e57c697a6a5cdd20050e6b2b68a4
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Run exact product behavior against isolated fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 61a771a6f570e57c697a6a5cdd20050e6b2b68a4
+          go test ./internal/authorizedexecute -count=1 -v -run '^TestAuthorizedSelectS4PostgresMatrix$/^pg16$/^v518-bounded-multi-table-aggregation$' | tee "$RUNNER_TEMP/feature-gate.log"
+          grep -E '^[[:space:]]*--- PASS: .*inner-join-sum-by-category \(' "$RUNNER_TEMP/feature-gate.log"
+          grep -E '^[[:space:]]*--- PASS: .*left-join-count-by-category \(' "$RUNNER_TEMP/feature-gate.log"
+          grep -E '^[[:space:]]*--- PASS: .*join-projection-masked \(' "$RUNNER_TEMP/feature-gate.log"
+          grep -E '^[[:space:]]*--- PASS: .*ambiguous-column-rejected-before-release \(' "$RUNNER_TEMP/feature-gate.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v5180-feature-gate
+          path: ${{ runner.temp }}/feature-gate.log
+          retention-days: 5
