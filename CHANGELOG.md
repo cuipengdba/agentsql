@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.17.0]
+
+- [共享查询限额运维摘要](docs/v5.17.0-query-admission-summary.md)。查看工作空间、Agent 与实例的共享限额占用、等待和拒绝摘要，并核对受权审计。
+
 ## [v5.16.0]
 
 - [审计归档对账](docs/v5.16.0-audit-reconciliation.md)。对账工作空间的签名归档窗口，区分缺失、重复、重叠、顺序和验签问题。

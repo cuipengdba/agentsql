@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "b9056857cf6f7a89aedd22584b2ec6319fe5ae5068a932039bdcb8466da54cae"
+      "source_sha256": "bf5e030a78d8065465bcbc54bdd54914f2f9ca8db0729ad3c7fd6c452d8e93f4"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "fd485397be7e8ee19aad0491f7a3b6aece34be5a669ded7ee75265267d3c7603"
+      "source_sha256": "621a0f0a4693314249babfc5a0537fd7073b7641928f7fe71671ede529ca8fe4"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "33700eb7fb19765c9177328c3aeef20d27e1cfb44fd6a3c68518ee438c1d850b"
+      "source_sha256": "26cafac376e3ab40e2c8a3fd3689ac1fc5ee786fef54b4c3310f5ca8bef7a966"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1640,6 +1640,11 @@
       "source": "docs/v5.16.0-audit-reconciliation.md",
       "english": "docs/en/v5.16.0-audit-reconciliation.md",
       "source_sha256": "9810e62213a208366d0613e661a827f685f4dd81a6e92f750b317d4e04311c82"
+    },
+    {
+      "source": "docs/v5.17.0-query-admission-summary.md",
+      "english": "docs/en/v5.17.0-query-admission-summary.md",
+      "source_sha256": "50d33733e09654e61a15118bdbe8be7e62e51824b194988ebe714fa969e42646"
     }
   ]
 }

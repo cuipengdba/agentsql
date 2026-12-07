@@ -37,6 +37,7 @@ type Pipeline struct {
 	column            ColumnAuthorizationController
 	managedFile       ManagedFileAccess
 	sharedQueryBudget *store.GatewayRateBudgetRepository
+	queryBudgetNonce  [16]byte
 }
 
 // New validates all seven ports and constructs the shared guard components.
@@ -61,7 +62,14 @@ func New(ports Ports, secret []byte, options ...Option) (*Pipeline, error) {
 	if err := validatePipelineRuleLayers(configuration.ruleLayers); err != nil {
 		return nil, fmt.Errorf("construct pipeline rule layers: %w", errors.Join(ErrInvalidOption, err))
 	}
+	var queryBudgetNonce [16]byte
+	if configuration.sharedQueryBudget != nil {
+		if _, err := rand.Read(queryBudgetNonce[:]); err != nil {
+			return nil, fmt.Errorf("create shared query budget instance label: %w", err)
+		}
+	}
 	return &Pipeline{
+		queryBudgetNonce:  queryBudgetNonce,
 		ports:             ports,
 		secret:            append([]byte(nil), secret...),
 		resolver:          policy.NewResolver(),
