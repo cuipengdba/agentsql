@@ -116,9 +116,9 @@ func TestSQLBotPostgres18UpgradePersistenceAndAuditRollbackE2E(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			current, latest, err := MetadataMigrationVersions(ctx, s.metaDB, DialectPostgres, separate)
 			require.NoError(t, err)
-			expected := 33
+			expected := 34
 			if separate {
-				expected = 31
+				expected = 32
 			}
 			require.Equal(t, expected, current)
 			require.Equal(t, current, latest)

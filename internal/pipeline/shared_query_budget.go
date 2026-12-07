@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -32,11 +33,12 @@ func WithSharedQueryBudget(repository *store.GatewayRateBudgetRepository) Option
 const sharedQueryLeaseDuration = executor.DefaultRequestWall + 30*time.Second
 
 type sharedReservation struct {
-	ctx        context.Context
-	repository *store.GatewayRateBudgetRepository
-	key        [sha256.Size]byte
-	agentID    string
-	lease      [16]byte
+	ctx         context.Context
+	repository  *store.GatewayRateBudgetRepository
+	key         [sha256.Size]byte
+	agentID     string
+	attribution store.GatewayRateAttribution
+	lease       [16]byte
 }
 
 func newSharedReservation(ctx context.Context, pipeline *Pipeline, agent model.Agent) *sharedReservation {
@@ -48,7 +50,12 @@ func newSharedReservation(ctx context.Context, pipeline *Pipeline, agent model.A
 	}
 	var key [sha256.Size]byte
 	copy(key[:], mac.Sum(nil))
-	return &sharedReservation{ctx: ctx, repository: pipeline.sharedQueryBudget, key: key, agentID: agent.ID}
+	instance := hmac.New(sha256.New, pipeline.secret)
+	_, _ = instance.Write([]byte("agentsql.gateway.admission-instance.v1"))
+	_, _ = instance.Write(pipeline.queryBudgetNonce[:])
+	_, _ = instance.Write([]byte(agent.TenantID))
+	attribution := store.GatewayRateAttribution{Workspace: agent.TenantID, Agent: agent.ID, Instance: hex.EncodeToString(instance.Sum(nil)[:16])}
+	return &sharedReservation{ctx: ctx, repository: pipeline.sharedQueryBudget, key: key, agentID: agent.ID, attribution: attribution}
 }
 
 func (reservation *sharedReservation) allow(key string, qps float64, maxConcurrent int) (rules.RateLimitResult, error) {
@@ -57,7 +64,7 @@ func (reservation *sharedReservation) allow(key string, qps float64, maxConcurre
 	}
 	ctx, cancel := context.WithTimeout(reservation.ctx, 2*time.Second)
 	defer cancel()
-	admitted, err := reservation.repository.Reserve(ctx, reservation.key, qps, maxConcurrent, sharedQueryLeaseDuration)
+	admitted, err := reservation.repository.ReserveObserved(ctx, reservation.key, reservation.attribution, qps, maxConcurrent, sharedQueryLeaseDuration)
 	if err != nil {
 		return rules.RateLimitResult{}, err
 	}

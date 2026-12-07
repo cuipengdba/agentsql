@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.17.0]
+
+- [Shared query admission summary](docs/en/v5.17.0-query-admission-summary.md). Inspect shared admission occupancy, delays, and denials by workspace, Agent, and instance alongside authorized audit.
+
 ## [v5.16.0]
 
 - [Audit archive reconciliation](docs/en/v5.16.0-audit-reconciliation.md). Reconcile signed workspace archives and distinguish missing, duplicate, overlapping, reordered, or untrusted windows.

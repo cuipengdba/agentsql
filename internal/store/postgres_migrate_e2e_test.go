@@ -86,11 +86,11 @@ func TestPostgres18MetadataMigrationE2E(t *testing.T) {
 		ctx,
 		"SELECT count(*) FROM schema_migrations",
 	).Scan(&migrationCount))
-	require.Equal(t, 33, migrationCount)
+	require.Equal(t, 34, migrationCount)
 	current, latest, err := MetadataMigrationVersions(ctx, opened.metaDB, DialectPostgres, false)
 	require.NoError(t, err)
-	require.Equal(t, 33, current)
-	require.Equal(t, 33, latest)
+	require.Equal(t, 34, current)
+	require.Equal(t, 34, latest)
 	require.NoError(t, opened.Notifications().Replace(ctx, completeNotificationConfig()))
 	storedNotifications, err := opened.Notifications().Get(ctx)
 	require.NoError(t, err)
@@ -147,14 +147,14 @@ func TestPostgres18SeparatedMetadataAndAuditMigrationE2E(t *testing.T) {
 	require.Equal(t, 1, managementCount)
 
 	require.Equal(t, []string{
-		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens", "agents", "approvals", "auth_identities", "auth_login_challenges", "b5_dml_grants", "b5_result_receipts", "b5_sessions", "b5_transactions", "b5_tx_events", "chain_state", "chain_verification", "control_plane_compat", "datasources", "login_attempt_budgets", "management_audit_outbox", "mask_rules",
+		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens", "agents", "approvals", "auth_identities", "auth_login_challenges", "b5_dml_grants", "b5_result_receipts", "b5_sessions", "b5_transactions", "b5_tx_events", "chain_state", "chain_verification", "control_plane_compat", "datasources", "gateway_rate_buckets", "gateway_rate_leases", "gateway_rate_observations", "login_attempt_budgets", "management_audit_outbox", "mask_rules",
 		"mcp_stream_event_cursors", "mcp_stream_events", "notification_channels", "notification_delivery_cursors", "notification_settings", "oidc_auth_requests", "permissions", "policies", "policy_bundle_baselines", "policy_bundle_proposals", "policy_column_permission_staging", "policy_column_permissions", "redaction_key_versions", "relation_policy_bindings", "role_inheritance", "role_permissions", "roles", "rules", "runtime_instances", "schema_migrations", "sqlbot_bindings", "task_read_grant_requests", "task_read_grant_review_policies", "task_read_grant_review_steps", "task_read_grants", "tenants", "user_mfa", "user_mfa_recovery_codes", "user_roles", "users",
 	}, postgresTableNames(t, ctx, opened.metaDB))
 	require.Equal(t, []string{"audit_logs", "audit_stream_events", "audit_stream_state", "chain_state", "chain_verification", "schema_migrations"}, postgresTableNames(t, ctx, opened.auditDB))
 	metadataCurrent, metadataLatest, err := MetadataMigrationVersions(ctx, opened.metaDB, DialectPostgres, true)
 	require.NoError(t, err)
-	require.Equal(t, 31, metadataCurrent)
-	require.Equal(t, 31, metadataLatest)
+	require.Equal(t, 32, metadataCurrent)
+	require.Equal(t, 32, metadataLatest)
 	assertPostgresMaskRuleRangeColumns(t, ctx, opened.metaDB)
 	auditCurrent, auditLatest, err := AuditMigrationVersions(ctx, opened.auditDB, DialectPostgres)
 	require.NoError(t, err)
@@ -509,6 +509,9 @@ ORDER BY table_name`)
 		"chain_verification",
 		"control_plane_compat",
 		"datasources",
+		"gateway_rate_buckets",
+		"gateway_rate_leases",
+		"gateway_rate_observations",
 		"login_attempt_budgets",
 		"management_audit_outbox",
 		"mask_rules",
@@ -915,11 +918,11 @@ VALUES('legacy-v3','ds-1','users','phone','phone','mask',TRUE)`)
 			current, latest, err := MetadataMigrationVersions(ctx, database, DialectPostgres, testCase.separated)
 			require.NoError(t, err)
 			if testCase.separated {
-				require.Equal(t, 31, current)
-				require.Equal(t, 31, latest)
+				require.Equal(t, 32, current)
+				require.Equal(t, 32, latest)
 			} else {
-				require.Equal(t, 33, current)
-				require.Equal(t, 33, latest)
+				require.Equal(t, 34, current)
+				require.Equal(t, 34, latest)
 			}
 			assertPostgresMaskRuleRangeColumns(t, ctx, database)
 			repository := &MaskRuleRepository{repositoryBase: repositoryBase{db: database, dialect: DialectPostgres}}
@@ -955,8 +958,8 @@ func TestPostgres18VersionOneMetadataUpgradeE2E(t *testing.T) {
 	require.NoError(t, Migrate(ctx, database, DialectPostgres))
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectPostgres, false)
 	require.NoError(t, err)
-	require.Equal(t, 33, current)
-	require.Equal(t, 33, latest)
+	require.Equal(t, 34, current)
+	require.Equal(t, 34, latest)
 	require.Contains(t, postgresTableNames(t, ctx, database), "notification_settings")
 	require.Contains(t, postgresTableNames(t, ctx, database), "notification_channels")
 }

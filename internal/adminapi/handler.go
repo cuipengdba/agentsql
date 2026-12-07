@@ -223,6 +223,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v1/tenants/{id}", handler.tenantsUpdate)
 	mux.HandleFunc("DELETE /api/v1/tenants/{id}", handler.tenantsDelete)
 	mux.HandleFunc("GET /api/v1/agents", handler.agentsList)
+	mux.HandleFunc("GET /api/v1/audit/query-admission", handler.queryAdmissionSummary)
 	mux.HandleFunc("GET /api/v1/agent-access", handler.agentAccessGet)
 	mux.HandleFunc("PUT /api/v1/agent-access", handler.agentAccessUpdate)
 	mux.HandleFunc("POST /api/v1/agents", handler.agentsCreate)

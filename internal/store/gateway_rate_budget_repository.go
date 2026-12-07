@@ -34,6 +34,23 @@ func (store *Store) SharedGatewayRateBudget() *GatewayRateBudgetRepository {
 func (repository *GatewayRateBudgetRepository) Reserve(ctx context.Context, scope [sha256.Size]byte,
 	qps float64, maxConcurrent int, lifetime time.Duration,
 ) (GatewayRateAdmission, error) {
+	return repository.reserve(ctx, scope, GatewayRateAttribution{}, qps, maxConcurrent, lifetime)
+}
+
+func (repository *GatewayRateBudgetRepository) ReserveObserved(ctx context.Context, scope [sha256.Size]byte,
+	attribution GatewayRateAttribution, qps float64, maxConcurrent int, lifetime time.Duration,
+) (GatewayRateAdmission, error) {
+	if attribution.Workspace == "" || len(attribution.Workspace) > 256 || attribution.Agent == "" ||
+		len(attribution.Agent) > 256 || len(attribution.Instance) != 32 {
+		return GatewayRateAdmission{}, errors.New("invalid query admission attribution")
+	}
+	return repository.reserve(ctx, scope, attribution, qps, maxConcurrent, lifetime)
+}
+
+func (repository *GatewayRateBudgetRepository) reserve(ctx context.Context, scope [sha256.Size]byte,
+	attribution GatewayRateAttribution, qps float64, maxConcurrent int, lifetime time.Duration,
+) (GatewayRateAdmission, error) {
+	start := time.Now()
 	if ctx == nil {
 		return GatewayRateAdmission{}, ErrNilContext
 	}
@@ -73,11 +90,21 @@ func (repository *GatewayRateBudgetRepository) Reserve(ctx context.Context, scop
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM gateway_rate_leases WHERE scope_hash=$1`, scope[:]).Scan(&active); err != nil {
 		return GatewayRateAdmission{}, fmt.Errorf("count shared query reservations: %w", err)
 	}
-	if active >= maxConcurrent {
-		return GatewayRateAdmission{Concurrency: true}, nil
+	concurrency := active >= maxConcurrent
+	allowed := !concurrency && tokens >= 1
+	finish := func(result GatewayRateAdmission) (GatewayRateAdmission, error) {
+		if attribution.Workspace != "" {
+			if err := recordGatewayRateObservation(ctx, tx, attribution, now, time.Since(start), allowed, concurrency); err != nil {
+				return GatewayRateAdmission{}, fmt.Errorf("record shared query admission: %w", err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return GatewayRateAdmission{}, fmt.Errorf("commit shared query admission: %w", err)
+		}
+		return result, nil
 	}
-	if tokens < 1 {
-		return GatewayRateAdmission{}, nil
+	if !allowed {
+		return finish(GatewayRateAdmission{Concurrency: concurrency})
 	}
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -87,14 +114,12 @@ func (repository *GatewayRateBudgetRepository) Reserve(ctx context.Context, scop
 		scope[:], tokens-1, now); err != nil {
 		return GatewayRateAdmission{}, fmt.Errorf("consume shared query token: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO gateway_rate_leases(scope_hash,lease_id,expires_at) VALUES ($1,$2,$3)`,
-		scope[:], id[:], now.Add(lifetime)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO gateway_rate_leases
+		(scope_hash,lease_id,expires_at,observation_workspace,observation_agent,observation_instance) VALUES ($1,$2,$3,$4,$5,$6)`,
+		scope[:], id[:], now.Add(lifetime), attribution.Workspace, attribution.Agent, attribution.Instance); err != nil {
 		return GatewayRateAdmission{}, fmt.Errorf("store shared query reservation: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return GatewayRateAdmission{}, fmt.Errorf("commit shared query reservation: %w", err)
-	}
-	return GatewayRateAdmission{Lease: id, Allowed: true}, nil
+	return finish(GatewayRateAdmission{Lease: id, Allowed: true})
 }
 
 // Release ends only this request's reservation. An expired or unknown lease
@@ -128,7 +153,8 @@ func (repository *GatewayRateBudgetRepository) Check(ctx context.Context) error 
 		return ErrGatewayRateLeaseLost
 	}
 	rows, err := repository.db.QueryContext(ctx, `SELECT budget.scope_hash, lease.lease_id
-		FROM gateway_rate_buckets AS budget LEFT JOIN gateway_rate_leases AS lease USING (scope_hash) LIMIT 0`)
+		FROM gateway_rate_buckets AS budget LEFT JOIN gateway_rate_leases AS lease USING (scope_hash)
+		LEFT JOIN gateway_rate_observations AS observation ON observation.workspace=lease.observation_workspace LIMIT 0`)
 	if err != nil {
 		return fmt.Errorf("inspect shared query admission tables: %w", err)
 	}
