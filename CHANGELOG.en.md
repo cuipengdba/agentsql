@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.13.0]
+
+- [Cross-node revocation verification](docs/en/v5.13.0-revocation-verification.md). Verify Agent deactivation, task grant revocation, original-session rejection, and recovery across Gateways with persisted workspace audits.
+
 ## [v5.12.0]
 
 - [Canary comparison](docs/en/v5.12.0-canary-comparison.md) archives sanitized checks and outputs a JSON diff for versions, readiness, and query admission. Allow upgrades on explicitly selected targets and block unexpected changes, missing checks, and invalid snapshots.

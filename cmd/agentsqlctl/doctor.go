@@ -102,6 +102,7 @@ func newDoctorCommand() *cobra.Command {
 	command.Flags().DurationVar(&timeout, "timeout", 10*time.Second, "read-only preflight timeout")
 	command.Flags().StringVar(&snapshotPath, "snapshot", "", "write a new sanitized canary snapshot using AGENTSQL_DOCTOR_SNAPSHOT_KEY")
 	command.AddCommand(newDoctorCompareCommand())
+	command.AddCommand(newDoctorRevocationCommand())
 	return command
 }
 

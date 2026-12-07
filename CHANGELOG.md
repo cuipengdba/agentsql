@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.13.0]
+
+- [跨节点撤权核验](docs/v5.13.0-revocation-verification.md)。在隔离环境跨 Gateway 验证 Agent 停用、临时授权撤销、原会话拒绝和恢复，并核对工作空间持久审计。
+
 ## [v5.12.0]
 
 - [灰度前后核验](docs/v5.12.0-canary-comparison.md) 支持保存脱敏的部署检查快照，输出版本、就绪和限额的 JSON 差异。显式指定可升级节点，未预期变化、缺项和异常快照阻断发布。
