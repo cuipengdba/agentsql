@@ -59,6 +59,12 @@ export interface AgentView {
   created_at: string;
   updated_at: string;
   api_key?: string;
+  credential?: {
+    revision: number;
+    expires_at?: string;
+    previous_expires_at?: string;
+    revoked_at?: string;
+  };
 }
 
 export interface AgentCreateInput {

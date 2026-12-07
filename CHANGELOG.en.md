@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.14.0]
+
+- [Agent credential rotation](docs/en/v5.14.0-agent-credentials.md). Rotate Agent keys with a grace period or immediate cutover, set expiry, revoke keys, and review workspace audit events.
+
 ## [v5.13.0]
 
 - [Cross-node revocation verification](docs/en/v5.13.0-revocation-verification.md). Verify Agent deactivation, task grant revocation, original-session rejection, and recovery across Gateways with persisted workspace audits.

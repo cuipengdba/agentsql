@@ -66,7 +66,7 @@ func evidenceCategory(action *string) string {
 	switch *action {
 	case "task_read_grant_request", "task_read_grant_approve_step", "task_read_grant_approve",
 		"task_read_grant_reject", "task_read_grant_issue", "task_read_grant_revoke",
-		"task_read_grant_review_policy", "external_identity.offboard":
+		"task_read_grant_review_policy", "external_identity.offboard", "agent_credential_rotate", "agent_credential_revoke":
 		return *action
 	default:
 		return "other"

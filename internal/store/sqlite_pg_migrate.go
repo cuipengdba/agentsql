@@ -146,6 +146,9 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "api_key_hash", kind: migrationText}, {name: "level", kind: migrationText},
 		{name: "expires_at", kind: migrationTime}, {name: "created_at", kind: migrationTime},
 		{name: "updated_at", kind: migrationTime}, {name: "tenant_id", kind: migrationText},
+		{name: "credential_revision", kind: migrationInt64}, {name: "credential_expires_at", kind: migrationTime},
+		{name: "credential_revoked_at", kind: migrationTime}, {name: "previous_api_key_hash", kind: migrationText},
+		{name: "previous_api_key_expires_at", kind: migrationTime},
 	}},
 	{name: "datasources", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "id", kind: migrationText}, {name: "name", kind: migrationText},
