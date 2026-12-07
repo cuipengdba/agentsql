@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "0521600e2ef2a6d02083fdcb92c72e82102ebf583bda04a983771045c59f1f59"
+      "source_sha256": "e3031643a2ba9bcf7b480175f610d9707fb71f53825f5624a346c065e62d7146"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "815339cd2620e0eebc421e2fc94c0c6b7652a50b7a3a8af7fedfa403ad923d24"
+      "source_sha256": "bc76fabe1cea4c875c6471d5cd8e4a17274772ec9b5b5fe5baa20a171d0e0500"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "cb27d72a047e9036cc9d8f9fcd366d72df7922e3c7cd16fe0cb1dc924878fdf5"
+      "source_sha256": "366b894dc444306987cc356ede50454344c254ba1db8fe6142794011c703f35a"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1630,6 +1630,11 @@
       "source": "docs/v5.14.0-agent-credentials.md",
       "english": "docs/en/v5.14.0-agent-credentials.md",
       "source_sha256": "ab60c674d4bfed427eec525278de8490fce651a5923f75f9970d377e41023191"
+    },
+    {
+      "source": "docs/v5.15.0-qa-regression.md",
+      "english": "docs/en/v5.15.0-qa-regression.md",
+      "source_sha256": "62497ad4f93ee51549bb7334b4899cad11c5f832c75d1e7092acc30f4dc4d109"
     }
   ]
 }

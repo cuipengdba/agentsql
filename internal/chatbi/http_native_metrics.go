@@ -187,7 +187,7 @@ func (h *Handler) nativeMetricActivate(w http.ResponseWriter, r *http.Request, p
 	okay(w, nativeMetricSnapshot{metric, revision})
 }
 
-func (h *Handler) nativeMetricAsk(w http.ResponseWriter, r *http.Request, p Principal, token string) {
+func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal, token string) {
 	var input struct {
 		Chat     ID     `json:"chat_id"`
 		Question string `json:"question"`
@@ -196,15 +196,25 @@ func (h *Handler) nativeMetricAsk(w http.ResponseWriter, r *http.Request, p Prin
 	if !readBody(w, r, &input) {
 		return
 	}
+	if p.EmbeddedApp != "" {
+		failure(w, ErrUnauthenticated)
+		return
+	}
 	if !input.Chat.Valid() || strings.TrimSpace(input.Question) == "" || len(input.Question) > 16000 {
 		failure(w, ErrInvalidMetric)
 		return
 	}
-	selection := metricSelection{ID: ID(r.PathValue("id")), Version: input.Version}
+	var selection *metricSelection
+	if id := r.PathValue("id"); id != "" {
+		selection = &metricSelection{ID: ID(id), Version: input.Version}
+	} else if input.Version != 0 {
+		failure(w, ErrInvalidMetric)
+		return
+	}
 	check := func(ctx context.Context) error {
 		return h.currentIdentity(ctx, p, token)
 	}
-	record, err := h.service.ask(r.Context(), p, input.Chat, input.Question, nil, &selection, check, nil)
+	record, err := h.service.ask(r.Context(), p, input.Chat, input.Question, nil, selection, check, nil)
 	if err != nil {
 		failure(w, err)
 		return
