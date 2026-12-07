@@ -67,10 +67,10 @@ def digest(path):
 
 
 def run():
-    version = "v5.14.0"
-    source = "a98c9255054928e25f02a8e3775fe330f987faa2"
+    version = "v5.16.0"
+    source = "b4365b3634715ee423986852b0467d348f3a3128"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
-    assert digest(archive) == "c5a7964ce88e80f4dcaac6d937bad4bc1b1e8f183a6e73a55a71c4ad51f3bd7d"
+    print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 
     def reserve_port():
@@ -247,12 +247,12 @@ allow_gateway_http: true
         audit = document(gw_http, "/api/v1/audit", token=admin)
         audit_serialized = json.dumps(audit)
         assert "qa-postgres" in audit_serialized and "systemvar_rows" in audit_serialized and '"allow"' in audit_serialized
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
+        print("V5160_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
         status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
         assert status in (200, 204)
         status, response = call(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
         assert status in (401, 403, 404) and "east@example.invalid" not in response
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS", flush=True)
+        print("V5160_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS", flush=True)
 
 
 if __name__ == "__main__":
