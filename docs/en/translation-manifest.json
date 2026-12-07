@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "135ee4a8b8b11edd499db88efd78e11dc0ed95a4bbf32d6fb60c3de5827b1b5a"
+      "source_sha256": "3a3c14b19abca1a226dd230f2417429c24ab8198fa4edae3f6efba1011582710"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "44ab5f5c643c9b9478aa44f0fbbb0d4d1a2fe5bbe9841965e3d5a7adb63ccc77"
+      "source_sha256": "5b24e2f12a012028d1d8de3c81906d407bb5f4bcc75519f4607371645387be32"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "3fa690a11802f3224d39fd82f04e8b7e7a7825be5040f73f370dcb81d7395c35"
+      "source_sha256": "8b786237cc8c41e350fce247c7f397b0be85a0d2572a15f992cd78660331779b"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1650,6 +1650,11 @@
       "source": "docs/v5.18.0-postgres-aggregation-acceptance.md",
       "english": "docs/en/v5.18.0-postgres-aggregation-acceptance.md",
       "source_sha256": "7cf1b38bdaa310a70a858c84c3f51a145df67de2a7ccec7f2cb90924d797203c"
+    },
+    {
+      "source": "docs/v5.19.0-restore-rehearsal.md",
+      "english": "docs/en/v5.19.0-restore-rehearsal.md",
+      "source_sha256": "baa3a76fc9eef06bdc525960844bd33b31170c7e095c8e79f4516ea6e2a9ef30"
     }
   ]
 }

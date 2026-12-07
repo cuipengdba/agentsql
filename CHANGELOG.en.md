@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.19.0]
+
+- [Isolated restore rehearsal](docs/en/v5.19.0-restore-rehearsal.md). Verify paired PostgreSQL backups and rehearse restoration and cleanup in an isolated container.
+
 ## [v5.18.0]
 
 - [PostgreSQL aggregation acceptance](docs/en/v5.18.0-postgres-aggregation-acceptance.md). Verify bounded PostgreSQL multi-table aggregates, governed metrics, column permissions, masking, and revocation.
