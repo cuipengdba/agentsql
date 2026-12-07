@@ -1,7 +1,7 @@
-name: AgentSQL v5.14.0 isolated local Qwen Q&A smoke
+name: AgentSQL v5.19.0 isolated two-store restore rehearsal
 on:
   push:
-    branches: [release-lab/v5.14-signed-qa-smoke]
+    branches: [release-lab/v5.19-exact-restore-r2]
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Verify current production binary and local model with isolated PostgreSQL
+      - name: Verify exact native PostgreSQL backup and restore
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -21,19 +21,13 @@ jobs:
           set -euo pipefail
           arg="$RUNNER_TEMP/qa-native"
           mkdir -p "$arg" "$RUNNER_TEMP/qa-model"
-          gh run download 47834753512 --repo cuipengdba/agentsql --name native-v5.14.0-amd64 --dir "$arg"
-          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="a98c9255054928e25f02a8e3775fe330f987faa2"' "$arg/build-receipt.json"
-          export AGENTSQL_QA_NATIVE_ARCHIVE="$arg/agentsql-v5.14.0-linux-amd64.tar.gz"
-          model=Qwen3-0.6B-Q8_0.gguf
-          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2             -o "$RUNNER_TEMP/qa-model/$model" "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/$model"
-          docker pull --quiet debian:12
-          docker pull --quiet postgres:18
-          docker pull --quiet ghcr.io/ggml-org/llama.cpp@sha256:8c74db29f1a2bef3f0a331b52c4d6214601dfceed4bee0b94cc48b3b23ff257d
+          gh run download 47849040233 --repo cuipengdba/agentsql --name native-v5.19.0-amd64 --dir "$arg"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="42b97fb40977c671cb7d168cfa3f56ff0cb96d9d"' "$arg/build-receipt.json"
+          export AGENTSQL_QA_NATIVE_ARCHIVE="$arg/agentsql-v5.19.0-linux-amd64.tar.gz"
           python3 -u .github/release-lab/signed-local-qa-v512.py | tee "$RUNNER_TEMP/signed-local-qa-smoke.log"
-          grep -Fx 'V5140_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true' "$RUNNER_TEMP/signed-local-qa-smoke.log"
-          grep -Fx 'V5140_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS' "$RUNNER_TEMP/signed-local-qa-smoke.log"
+          grep -Fx 'V5190_REAL_RESTORE=PASS migrated_split=true active_agents=true policy=true audit_head=true wrong_pair_blocked=true cleanup=true' "$RUNNER_TEMP/signed-local-qa-smoke.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: v5140-live-native-qa
+          name: v5190-live-native-restore
           path: ${{ runner.temp }}/signed-local-qa-smoke.log
           retention-days: 3
