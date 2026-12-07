@@ -1,0 +1,40 @@
+name: Build the AgentSQL v5.14.0 console from pinned source
+on:
+  push:
+    branches: [release-lab/v5.14-console-dist]
+permissions:
+  contents: read
+jobs:
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - name: Validate source and rebuild the embedded console
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e850d0234966497bf7b7ae842cb34fe6647f2865
+          git diff --quiet e850d0234966497bf7b7ae842cb34fe6647f2865 HEAD -- web internal/webui
+          cd web
+          npm ci
+          npm run check:i18n
+          npm test
+          npm run build
+          cd ../internal/webui
+          tar -czf "$RUNNER_TEMP/agentsql-v514-console.tar.gz" dist
+          cd "$RUNNER_TEMP"
+          sha256sum agentsql-v514-console.tar.gz >agentsql-v514-console.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agentsql-v514-console
+          path: |
+            ${{ runner.temp }}/agentsql-v514-console.tar.gz
+            ${{ runner.temp }}/agentsql-v514-console.sha256
+          retention-days: 3
