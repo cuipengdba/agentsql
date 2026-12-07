@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.20.0]
+
+- [三种部署交付验证](docs/v5.20.0-delivery-baseline.md)。用合成夹具核对独立 MCP Gateway、独立问数入口和组合部署的版本、实际查询、审计和清理。
+
 ## [v5.19.0]
 
 - [隔离恢复演练](docs/v5.19.0-restore-rehearsal.md)。为 PostgreSQL 元数据与审计备份验签，在断网临时容器核对配对、恢复和撤除。
