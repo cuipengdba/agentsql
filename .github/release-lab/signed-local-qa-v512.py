@@ -1,11 +1,12 @@
 """Isolated smoke test of the signed native Q&A binary and a cached local model."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from hashlib import file_digest
 from pathlib import Path
 import json
 import os
 import secrets
+import socket
 import subprocess
 import tarfile
 import tempfile
@@ -72,6 +73,11 @@ def run():
     assert digest(archive) == "505ab408dbc8a91a778025bbec47ffbe13724780d5ab94b0e3e2eace9e820522"
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 
+    def reserve_port():
+        with closing(socket.socket()) as listener:
+            listener.bind(("127.0.0.1", 0))
+            return listener.getsockname()[1]
+
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="qa-smoke-", dir=TASK)))
         with tarfile.open(archive, "r:gz") as tar:
@@ -94,7 +100,7 @@ def run():
             stack.callback(docker, "rm", "-f", container, check=False)
             return container
 
-        pg = spawn("db", ["--tmpfs", "/var/lib/postgresql:rw,size=256m",
+        pg = spawn("db", ["-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql:rw,size=256m",
                           "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_INITDB_ARGS=--no-sync", "postgres:18"], {**os.environ, "POSTGRES_PASSWORD": pgpass})
         wait("isolated PostgreSQL", lambda: docker("exec", pg, "pg_isready", "-h127.0.0.1", "-Upostgres", check=False).returncode == 0)
         docker("exec", "-i", pg, "psql", "-X", "-Upostgres", "-dpostgres", "-v", "ON_ERROR_STOP=1", "-Atq",
@@ -120,11 +126,17 @@ def run():
             assert address.startswith("127.0.0.1:") and address.count(":") == 1
             return "http://" + address
 
-        gateway_yaml = """server:
-  http_listen: "0.0.0.0:7780"
+        gw_port, qa_port = reserve_port(), reserve_port()
+        gw_http, qa_http = f"http://127.0.0.1:{gw_port}", f"http://127.0.0.1:{qa_port}"
+        model_http = origin(model, 8080)
+        pg_port = int(origin(pg, 5432).rsplit(":", 1)[1])
+        identity_env["LD_LIBRARY_PATH"] = f"{binaries}/lib/yashandb:{binaries}/lib"
+        binary = str(binaries/"agentsql")
+        (root/"gateway.yaml").write_text(f'''server:
+  http_listen: "127.0.0.1:{gw_port}"
   console_enabled: true
 store:
-  sqlite_path: "/work/gateway.db"
+  sqlite_path: "{root}/gateway.db"
   auto_migrate: true
 column_authorization:
   enabled: false
@@ -133,27 +145,47 @@ defaults:
   row_limit: 25
   max_conns_per_datasource: 5
   qps_per_agent: 10
-"""
-        (root/"gateway.yaml").write_text(gateway_yaml, encoding="utf-8")
-        (root/"chatbi.yaml").write_text("""listen: "0.0.0.0:8000"
-store_path: "/work/chatbi.db"
+''', encoding="utf-8")
+        (root/"chatbi.yaml").write_text(f'''listen: "127.0.0.1:{qa_port}"
+store_path: "{root}/chatbi.db"
 secret_env: "AGENTSQL_CHATBI_SECRET"
-gateway: "http://gw:7780/mcp"
+gateway: "{gw_http}/mcp"
 allow_gateway_http: true
-""", encoding="utf-8")
-        mounts = ["--mount", f"type=bind,source={root},target=/work",
-                  "--mount", f"type=bind,source={binaries},target=/package,readonly",
-                  "-e", "LD_LIBRARY_PATH=/package/lib/yashandb:/package/lib"]
-        gw = spawn("gw", [*mounts, "-p", "127.0.0.1::7780", "-e", "AGENTSQL_SECRET",
-                          "-e", "AGENTSQL_ADMIN_USER", "-e", "AGENTSQL_ADMIN_PASSWORD",
-                          IMAGE, "/package/agentsql", "serve", "--config", "/work/gateway.yaml"], identity_env)
-        gw_http = origin(gw, 7780)
-        wait("native gateway", lambda: call(gw_http, "/readyz", timeout=3)[0] == 200)
+''', encoding="utf-8")
+
+        def stop_native(process):
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=10)
+
+        def serve_native(label, *args):
+            out = stack.enter_context((root/(label+".log")).open("w", encoding="utf-8"))
+            proc = subprocess.Popen([binary, *args], env=identity_env, stdout=out, stderr=out)
+            stack.callback(stop_native, proc)
+            return proc
+
+        def ready_native(proc, label, address, path):
+            if proc.poll() is not None:
+                details = (root/(label+".log")).read_text(encoding="utf-8")
+                if "error while loading shared libraries" in details:
+                    raise RuntimeError(f"{label} could not load a packaged dependency")
+                if "failed to load config" in details or "config validation" in details:
+                    raise RuntimeError(f"{label} rejected fixture config")
+                raise RuntimeError(f"{label} exited during startup, code={proc.returncode}")
+            return call(address, path, timeout=3)[0] == 200
+
+        gw = serve_native("gateway", "serve", "--config", str(root/"gateway.yaml"))
+        wait("native gateway", lambda: ready_native(gw, "gateway", gw_http, "/readyz"))
         assert document(gw_http, "/healthz")["version"] == version
+        print("Native Gateway ready", flush=True)
         admin = document(gw_http, "/api/v1/auth/login", {"username": "smokegw", "password": gwpass})["token"]
         person = next(user for user in document(gw_http, "/api/v1/users", token=admin) if user["username"] == "smokegw")
         document(gw_http, "/api/v1/datasources", {
-            "id": "qa-postgres", "name": "Isolated QA", "db_type": "postgres", "host": "db", "port": 5432,
+            "id": "qa-postgres", "name": "Isolated QA", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
             "database": "postgres", "username": "qa_reader", "password": readerpass, "tls_mode": "disable",
             "conn_limit": 4, "row_limit": 25, "stmt_timeout_ms": 15000,
         }, admin)
@@ -168,34 +200,31 @@ allow_gateway_http: true
             "schema_name": "public", "enabled": True, "agent_key_env": "AGENTSQL_QA_AGENT_KEY",
         }, admin)
         binding = bound["binding"]["id"]
-        qa_env = ["-e", "AGENTSQL_CHATBI_SECRET", "-e", "AGENTSQL_CHATBI_ADMIN_PASSWORD"]
-        docker("run", "--rm", "--pull", "never", "--network", network, *mounts, *qa_env, IMAGE,
-               "/package/agentsql", "chatbi", "init", "--config", "/work/chatbi.yaml",
-               "--admin-user", "smokeqa", env=identity_env)
+        def configure_qa(*args):
+            result = subprocess.run([binary, "chatbi", *args, "--config", str(root/"chatbi.yaml")],
+                                    env=identity_env, capture_output=True, timeout=35)
+            assert result.returncode == 0, f"Q&A {args[0]} failed with code {result.returncode}"
+
+        configure_qa("init", "--admin-user", "smokeqa")
 
         private_config = root/"connections.private.json"
         try:
             private_config.write_text(json.dumps({
                 "models": [{"workspace": "1", "model": {
                     "id": "1", "name": "Isolated Qwen", "base_model": "canary-local-qwen",
-                    "api_domain": "http://model:8080/v1", "allow_http": True, "max_tokens": 1536,
+                    "api_domain": model_http + "/v1", "allow_http": True, "max_tokens": 1536,
                 }}],
                 "bindings": [{
                     "datasource": "10", "workspace": "1", "user": "1", "name": "Isolated QA", "dialect": "pg",
                     "binding_id": binding, "connector_token": bound["connector_token"], "agent_key": agent["api_key"],
                 }],
             }), encoding="utf-8")
-            docker("run", "--rm", "--pull", "never", "--network", network, *mounts, *qa_env, IMAGE,
-                   "/package/agentsql", "chatbi", "configure", "--config", "/work/chatbi.yaml",
-                   "--from", "/work/connections.private.json", env=identity_env)
+            configure_qa("configure", "--from", str(private_config))
         finally:
             private_config.unlink(missing_ok=True)
-        qa = spawn("qa", [*mounts, *qa_env, "-p", "127.0.0.1::8000", IMAGE,
-                          "/package/agentsql", "chatbi", "--config", "/work/chatbi.yaml", "serve"], identity_env)
-        qa_http = origin(qa, 8000)
-        model_http = origin(model, 8080)
+        qa = serve_native("chatbi", "chatbi", "--config", str(root/"chatbi.yaml"), "serve")
         wait("local Qwen", lambda: call(model_http, "/health", timeout=3)[0] == 200)
-        wait("native Q&A", lambda: call(qa_http, "/healthz", timeout=3)[0] == 200)
+        wait("native Q&A", lambda: ready_native(qa, "chatbi", qa_http, "/healthz"))
         assert document(qa_http, "/healthz")["version"] == version
         login = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
         token = login.get("access_token") or login["token"]
