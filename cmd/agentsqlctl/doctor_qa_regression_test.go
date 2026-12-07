@@ -45,7 +45,7 @@ func TestQARegressionUsesLiveIdentityAndRedactsReport(t *testing.T) {
 				return
 			}
 			write(w, map[string]any{"finish": true, "chat_id": "12", "datasource": "7", "sql": "private statement",
-				"data": map[string]any{"fields": []string{"result"}, "data": []map[string]int{{"result": 116}}, "audit_id": 31}})
+				"data": map[string]any{"fields": []string{"result"}, "data": []map[string]string{{"result": "116"}}, "audit_id": 31}})
 		case "POST /api/v1/agentsql/metrics/16/ask":
 			asks++
 			http.Error(w, "private changed version", http.StatusConflict)
@@ -63,11 +63,11 @@ func TestQARegressionUsesLiveIdentityAndRedactsReport(t *testing.T) {
 	}
 	api := qaRegressionAPI{client: server.Client(), base: *base}
 	manifest := qaRegressionManifest{Schema: 1, Workspace: "2", Datasource: "7", Cases: []qaRegressionCase{
-		{Name: "allowed", User: "3", Token: "ALLOWED", Expect: "result", Question: "private question", Value: json.RawMessage("116")},
+		{Name: "allowed", User: "3", Token: "ALLOWED", Expect: "result", Question: "private question", Value: json.RawMessage(`"116"`)},
 		{Name: "model-failure", User: "3", Token: "MODEL", Expect: "controlled_query_rejected", Question: "private question"},
 		{Name: "old-metric", User: "3", Token: "ALLOWED", Expect: "version_conflict", Metric: "16", Version: 1, Question: "private question"},
 		{Name: "revoked", User: "3", Token: "REVOKED", Expect: "session_rejected", Question: "private question"},
-		{Name: "foreign", User: "3", Token: "FOREIGN", Expect: "result", Question: "private question", Value: json.RawMessage("116")},
+		{Name: "foreign", User: "3", Token: "FOREIGN", Expect: "result", Question: "private question", Value: json.RawMessage(`"116"`)},
 	}}
 	report := api.run(context.Background(), manifest, map[string]string{
 		"FIXTURE": "fixture-secret", "ALLOWED": "allowed-secret", "MODEL": "model-secret", "REVOKED": "revoked-secret", "FOREIGN": "foreign-secret",
