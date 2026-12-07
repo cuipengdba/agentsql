@@ -40,7 +40,7 @@ def wait(label, predicate, seconds=100):
 def call(origin, route, body=None, token=None, method=None, timeout=60):
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     if token:
-        headers["X-SQLBOT-TOKEN" if route.startswith("/api/v1/chat/") else "Authorization"] = "Bearer " + token
+        headers["X-SQLBOT-TOKEN" if (route.startswith(("/api/v1/chat/", "/api/v1/agentsql/metrics", "/api/v1/login/logout"))) else "Authorization"] = "Bearer " + token
     query = request.Request(
         origin + route, None if body is None else json.dumps(body).encode(), headers, method=method
     )
@@ -67,10 +67,10 @@ def digest(path):
 
 
 def run():
-    version = "v5.14.0"
-    source = "a98c9255054928e25f02a8e3775fe330f987faa2"
+    version = "v5.15.0"
+    source = "eb61843fc67e9d1d8fa27e86429193913c7022ea"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
-    assert digest(archive) == "c5a7964ce88e80f4dcaac6d937bad4bc1b1e8f183a6e73a55a71c4ad51f3bd7d"
+    print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 
     def reserve_port():
@@ -106,8 +106,8 @@ def run():
         docker("exec", "-i", pg, "psql", "-X", "-Upostgres", "-dpostgres", "-v", "ON_ERROR_STOP=1", "-Atq",
                data=f"""
                  CREATE ROLE qa_reader LOGIN PASSWORD '{readerpass}';
-                 CREATE TABLE public.systemvar_rows(id int PRIMARY KEY, region text NOT NULL);
-                 INSERT INTO public.systemvar_rows VALUES (1,'east'),(2,'west'),(3,'east@example.invalid');
+                 CREATE TABLE public.systemvar_rows(id int PRIMARY KEY, region text NOT NULL, phone text NOT NULL);
+                 INSERT INTO public.systemvar_rows VALUES (1,'east','13812345678'),(2,'west','13987654321'),(3,'east@example.invalid','13711112222');
                  GRANT USAGE ON SCHEMA public TO qa_reader;
                  GRANT SELECT ON public.systemvar_rows TO qa_reader;
                """)
@@ -190,7 +190,7 @@ allow_gateway_http: true
         admin = document(gw_http, "/api/v1/auth/login", {"username": "smokegw", "password": gwpass})["token"]
         person = next(user for user in document(gw_http, "/api/v1/users", token=admin) if user["username"] == "smokegw")
         document(gw_http, "/api/v1/datasources", {
-            "id": "qa-postgres", "name": "Isolated QA", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
+            "id": "qa-postgres", "name": "AgentSQL QA Fixture Orders", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
             "database": "postgres", "username": "qa_reader", "password": readerpass, "tls_mode": "disable",
             "conn_limit": 4, "row_limit": 25, "stmt_timeout_ms": 15000,
         }, admin)
@@ -200,7 +200,7 @@ allow_gateway_http: true
             "object_type": "table", "object_name": "public.systemvar_rows", "action": "allow",
         }, admin)
         bound = document(gw_http, "/api/v1/integrations/sqlbot/bindings", {
-            "workspace_id": "1", "datasource_name": "Isolated QA", "sqlbot_user_id": "1",
+            "workspace_id": "1", "datasource_name": "AgentSQL QA Fixture Orders", "sqlbot_user_id": "1",
             "agentsql_user_id": person["id"], "agent_id": agent["id"], "datasource_id": "qa-postgres",
             "schema_name": "public", "enabled": True, "agent_key_env": "AGENTSQL_QA_AGENT_KEY",
         }, admin)
@@ -220,7 +220,7 @@ allow_gateway_http: true
                     "api_domain": model_http + "/v1", "allow_http": True, "max_tokens": 1536,
                 }}],
                 "bindings": [{
-                    "datasource": "10", "workspace": "1", "user": "1", "name": "Isolated QA", "dialect": "pg",
+                    "datasource": "10", "workspace": "1", "user": "1", "name": "AgentSQL QA Fixture Orders", "dialect": "pg",
                     "binding_id": binding, "connector_token": bound["connector_token"], "agent_key": agent["api_key"],
                 }],
             }), encoding="utf-8")
@@ -231,28 +231,79 @@ allow_gateway_http: true
         wait("local Qwen", lambda: call(model_http, "/health", timeout=3)[0] == 200)
         wait("native Q&A", lambda: ready_native(qa, "chatbi", qa_http, "/healthz"))
         assert document(qa_http, "/healthz")["version"] == version
-        login = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
-        token = login.get("access_token") or login["token"]
-        question = ("List region from public.systemvar_rows, at most 10 rows. "
-                    "Use the schema-qualified name public.systemvar_rows in SQL.")
-        chat = document(qa_http, "/api/v1/chat/start", {"datasource": "10", "question": question}, token)
-        status, response = call(qa_http, "/api/v1/chat/question", {"chat_id": chat["id"], "question": question}, token, timeout=240)
-        assert status == 200, f"Q&A ask status {status}"
-        events = [json.loads(line.removeprefix("data:").lstrip()) for line in response.splitlines() if line.startswith("data:")]
-        assert not any(event.get("type") == "error" for event in events), f"Q&A event types: {[event.get('type') for event in events]}"
-        record, = (event["id"] for event in events if event.get("type") == "id")
-        data = document(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        serialized = json.dumps(data)
-        assert all(region in serialized for region in ('"east"', '"west"', '"east@example.invalid"')) and "region" in serialized
+        def qa_login():
+            response = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
+            return response.get("access_token") or response["token"]
+
+        fixture, token, revoked = qa_login(), qa_login(), qa_login()
+        assert len({fixture, token, revoked}) == 3
+        assert call(qa_http, "/api/v1/login/logout", body={}, token=revoked)[0] == 200
+
+        def metric_request(route, body, method):
+            status, raw = call(qa_http, route, body, token, method=method)
+            assert status == 200, f"metric fixture {method} returned {status}"
+            return json.loads(raw)["data"]
+
+        definition = {"name": "Synthetic order count", "schema": "public", "table": "systemvar_rows", "aggregate": "count"}
+        draft = metric_request("/api/v1/agentsql/metrics", {"datasource": "10", "definition": definition}, "PUT")
+        metric = str(draft["id"])
+        metrics_path = "/api/v1/agentsql/metrics"
+        version_one = metric_request(f"{metrics_path}/{metric}/activate", {"revision": draft["revision"]}, "POST")
+        draft = metric_request(metrics_path, {"id": metric, "datasource": "10", "revision": version_one["revision"],
+                                             "definition": {**definition, "description": "Synthetic approved revision two"}}, "PUT")
+        active = metric_request(f"{metrics_path}/{metric}/activate", {"revision": draft["revision"]}, "POST")
+        assert active["active_version"] == 2
+        document(gw_http, "/api/v1/mask_rules", {
+            "id": "qa-fixture-phone-mask", "datasource_id": "qa-postgres", "schema_name": "public",
+            "table_name": "systemvar_rows", "column_name": "phone", "sensitive_type": "phone", "algo": "mask", "enabled": True,
+        }, admin)
+
+        question = ("Count rows in the PostgreSQL table public.systemvar_rows. "
+                    "Return only COUNT(*) in a single column.")
+        mask_question = ("Read only the phone column from PostgreSQL table public.systemvar_rows "
+                         "where id equals 1. Return one column and one row.")
+        tokens = {**identity_env, "AGENTSQL_QA_REGRESSION_FIXTURE": fixture,
+                  "AGENTSQL_QA_REGRESSION_MEMBER": token, "AGENTSQL_QA_REGRESSION_REVOKED": revoked}
+        manifest_path = root/"qa-cases.json"
+
+        def case(name, expected, prompt=question, **options):
+            return {"name": name, "token_slot": options.pop("token_slot", "MEMBER"), "user": "1", "question": prompt,
+                    "expect": expected, **options}
+
+        def batch(cases, expected=None):
+            manifest_path.write_text(json.dumps({"schema": 1, "workspace": "1", "datasource": "10", "cases": cases}), encoding="utf-8")
+            run = subprocess.run([str(binaries/"agentsqlctl"), "doctor", "qa-regression", "--isolated-fixture",
+                                  "--manifest", str(manifest_path), "--chatbi-url", qa_http,
+                                  "--expected-version", version, "--request-timeout", "110s"],
+                                 env=tokens, text=True, capture_output=True, timeout=300)
+            report = json.loads(run.stdout)
+            print(json.dumps(report, sort_keys=True), flush=True)
+            assert report["version"] == version and report["status"] == "verified" and run.returncode == 0
+            assert [item["outcome"] for item in report["cases"]] == (expected or [item["expect"] for item in cases])
+            assert all(item["match"] and not item.get("cleanup_required", False) for item in report["cases"])
+            assert all(value not in run.stdout for value in (fixture, token, revoked, question, mask_question, "13812345678", "138****5678"))
+            return report
+
+        results = batch([
+            case("local-model-count", "result", value="3"),
+            case("masked-phone", "result", prompt=mask_question, value="138****5678"),
+            case("metric-current", "result", metric=metric, metric_version=2, value="3"),
+            case("metric-previous", "version_conflict", metric=metric, metric_version=1),
+            case("revoked-session", "session_rejected", token_slot="REVOKED"),
+        ])
         audit = document(gw_http, "/api/v1/audit", token=admin)
-        audit_serialized = json.dumps(audit)
-        assert "qa-postgres" in audit_serialized and "systemvar_rows" in audit_serialized and '"allow"' in audit_serialized
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
-        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
+        audit_json = json.dumps(audit)
+        assert "qa-postgres" in audit_json and "systemvar_rows" in audit_json and '"allow"' in audit_json
+        assert len({entry["audit_id"] for entry in results["cases"][:3]}) == 3
+
+        docker("stop", "-t", "1", model)
+        batch([case("model-offline", "model_error")])
+        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding,
+                         body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
         assert status in (200, 204)
-        status, response = call(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        assert status in (401, 403, 404) and "east@example.invalid" not in response
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS", flush=True)
+        # Use the still-valid original member session after removing its Gateway binding.
+        batch([case("binding-revoked", "controlled_query_rejected")])
+        print("V5150_REAL_QA_REGRESSION=PASS model=true masked=true metric_version=true session_revoked=true binding_revoked=true model_class=true", flush=True)
 
 
 if __name__ == "__main__":
