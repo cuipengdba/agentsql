@@ -88,8 +88,8 @@ def run():
         stack.callback(docker, "network", "rm", network, check=False)
         pgpass, gwpass, qapass, readerpass = (secrets.token_hex(20) for _ in range(4))
         identity_env = {
-            **os.environ, "AGENTSQL_SECRET": secrets.token_hex(24), "AGENTSQL_ADMIN_USER": "smokegw",
-            "AGENTSQL_ADMIN_PASSWORD": gwpass, "AGENTSQL_CHATBI_SECRET": secrets.token_hex(24),
+            **os.environ, "AGENTSQL_SECRET": secrets.token_hex(16), "AGENTSQL_ADMIN_USER": "smokegw",
+            "AGENTSQL_ADMIN_PASSWORD": gwpass, "AGENTSQL_CHATBI_SECRET": secrets.token_hex(16),
             "AGENTSQL_CHATBI_ADMIN_PASSWORD": qapass,
         }
 
