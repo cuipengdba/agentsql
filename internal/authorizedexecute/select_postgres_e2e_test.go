@@ -288,6 +288,10 @@ func runAuthorizedSelectS4Postgres(t *testing.T, major string) {
 		require.Equal(t, []SelectPhase{PhaseBusinessBegin, PhaseExecute, PhaseMask, PhaseEncode, PhaseFpost, PhaseBusinessEnd, PhaseAudit, PhaseFinalFence, PhaseSeal}, phases)
 	})
 
+	if major == "16" {
+		runBoundedPostgresAggregation(t, ctx, gateway, datasource, secret, redactor)
+	}
+
 	t.Run("where-on-order-reference-needs-grant", func(t *testing.T) {
 		missing := removeUsage(policies, "reference")
 		var audited ColumnAuthorizationAudit

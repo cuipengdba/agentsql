@@ -1,6 +1,6 @@
 # AgentSQL 文档
 
-当前发布版本为 **v5.17.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.17.0)、[三种使用方式](PRODUCT_MODES.md)和[共享查询限额运维摘要](v5.17.0-query-admission-summary.md)查看当前范围。
+当前发布版本为 **v5.18.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.18.0)、[三种使用方式](PRODUCT_MODES.md)和[PostgreSQL 聚合验收](v5.18.0-postgres-aggregation-acceptance.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
@@ -21,7 +21,7 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v5.17.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.17.0)、[共享查询限额运维摘要](v5.17.0-query-admission-summary.md)、[路线图](../ROADMAP.md) |
+| 当前版本说明 | [v5.18.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v5.18.0)、[PostgreSQL 聚合验收](v5.18.0-postgres-aggregation-acceptance.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 
