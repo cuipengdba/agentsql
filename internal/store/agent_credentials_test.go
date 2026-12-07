@@ -1,12 +1,42 @@
 package store
 
 import (
+	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAgentCredentialMigrationExistsInEveryMetadataLayout(t *testing.T) {
+	for _, layout := range []struct {
+		directory string
+		version   int
+	}{
+		{"migrations/sqlite", 32}, {"migrations/postgres", 33},
+		{"migrations/metadata/sqlite", 30}, {"migrations/metadata/postgres", 31},
+	} {
+		t.Run(layout.directory, func(t *testing.T) {
+			files, err := fs.Glob(migrationFiles, layout.directory+"/*.sql")
+			require.NoError(t, err)
+			versions := make(map[int]string, len(files))
+			for _, file := range files {
+				version, err := migrationVersion(file)
+				require.NoError(t, err)
+				require.NotContains(t, versions, version)
+				versions[version] = file
+			}
+			contents, err := fs.ReadFile(migrationFiles, versions[layout.version])
+			require.NoError(t, err)
+			require.Contains(t, string(contents), "ADD COLUMN credential_revision")
+		})
+	}
+	database := openSQLiteMigrationTestDB(t)
+	migrateSQLiteThroughVersion(t, t.Context(), database, "migrations/metadata/sqlite", 29)
+	require.NoError(t, MigrateMetadata(t.Context(), database, DialectSQLite, true))
+	require.Contains(t, tableColumnNames(t, database, "agents"), "previous_api_key_expires_at")
+}
 
 func TestAgentCredentialLifecycleByDialect(t *testing.T) {
 	forEachStore(t, func(t *testing.T, opened *Store) {
