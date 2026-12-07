@@ -1,0 +1,32 @@
+name: AgentSQL v5.17 PostgreSQL shared query admission acceptance
+on:
+  push:
+    branches: [release-lab/v5.17-postgres-admission]
+permissions:
+  contents: read
+jobs:
+  live-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 9dfed5e917950543dffa0fb5bd5bbb91689b46b2
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Verify scoped observations, expiry and database failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 9dfed5e917950543dffa0fb5bd5bbb91689b46b2
+          go test ./internal/store -count=1 -v -run '^TestPostgresGateway(QueryBudgetAcrossInstances|AdmissionObservationsAreScoped)$' | tee "$RUNNER_TEMP/query-admission-postgres.log"
+          grep -F -- '--- PASS: TestPostgresGatewayQueryBudgetAcrossInstances' "$RUNNER_TEMP/query-admission-postgres.log"
+          grep -F -- '--- PASS: TestPostgresGatewayAdmissionObservationsAreScoped' "$RUNNER_TEMP/query-admission-postgres.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v5170-shared-admission-postgres
+          path: ${{ runner.temp }}/query-admission-postgres.log
+          retention-days: 5
