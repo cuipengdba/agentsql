@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.18.0]
+
+- [PostgreSQL 聚合验收](docs/v5.18.0-postgres-aggregation-acceptance.md)。按 PostgreSQL 真实查询形态核对多表聚合、受管指标、列授权、脱敏与撤权。
+
 ## [v5.17.0]
 
 - [共享查询限额运维摘要](docs/v5.17.0-query-admission-summary.md)。查看工作空间、Agent 与实例的共享限额占用、等待和拒绝摘要，并核对受权审计。

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.18.0]
+
+- [PostgreSQL aggregation acceptance](docs/en/v5.18.0-postgres-aggregation-acceptance.md). Verify bounded PostgreSQL multi-table aggregates, governed metrics, column permissions, masking, and revocation.
+
 ## [v5.17.0]
 
 - [Shared query admission summary](docs/en/v5.17.0-query-admission-summary.md). Inspect shared admission occupancy, delays, and denials by workspace, Agent, and instance alongside authorized audit.
