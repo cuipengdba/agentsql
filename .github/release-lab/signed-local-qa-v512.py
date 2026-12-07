@@ -40,7 +40,7 @@ def wait(label, predicate, seconds=100):
 def call(origin, route, body=None, token=None, method=None, timeout=60):
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     if token:
-        headers["Authorization"] = "Bearer " + token
+        headers["X-SQLBOT-TOKEN" if route.startswith("/api/v1/chat/") else "Authorization"] = "Bearer " + token
     query = request.Request(
         origin + route, None if body is None else json.dumps(body).encode(), headers, method=method
     )
