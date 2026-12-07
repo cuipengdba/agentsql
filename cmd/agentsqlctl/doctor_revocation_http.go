@@ -194,9 +194,15 @@ func startRevocationSession(ctx context.Context, client *http.Client, base url.U
 }
 
 func (session *revocationSession) close(ctx context.Context) {
-	if session.id != "" {
-		_, _, _ = revocationRequest(ctx, session.client, session.base, http.MethodDelete, "/mcp", "", session.key, session.id, nil)
+	session.closeVerified(ctx)
+}
+
+func (session *revocationSession) closeVerified(ctx context.Context) bool {
+	if session.id == "" {
+		return true
 	}
+	status, _, _ := revocationRequest(ctx, session.client, session.base, http.MethodDelete, "/mcp", "", session.key, session.id, nil)
+	return status == http.StatusNoContent || status == http.StatusOK
 }
 
 func (session *revocationSession) call(ctx context.Context, method string, params any) (int, http.Header, json.RawMessage) {

@@ -105,6 +105,7 @@ func newDoctorCommand() *cobra.Command {
 	command.AddCommand(newDoctorRevocationCommand())
 	command.AddCommand(newDoctorQARegressionCommand())
 	command.AddCommand(newDoctorBackupPairSignCommand(), newDoctorRestoreRehearsalCommand())
+	command.AddCommand(newDoctorDeliveryCommand())
 	return command
 }
 

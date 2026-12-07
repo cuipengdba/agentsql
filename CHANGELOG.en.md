@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.20.0]
+
+- [Three-mode delivery verification](docs/en/v5.20.0-delivery-baseline.md). Verify version, real queries, audits, and cleanup for standalone MCP Gateway, standalone Q&A, and combined deployments.
+
 ## [v5.19.0]
 
 - [Isolated restore rehearsal](docs/en/v5.19.0-restore-rehearsal.md). Verify paired PostgreSQL backups and rehearse restoration and cleanup in an isolated container.
