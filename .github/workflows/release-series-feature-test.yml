@@ -1,0 +1,31 @@
+name: AgentSQL v5.16.0 feature acceptance
+on:
+  push:
+    branches: [release-lab/v5.16-exact-feature-gate]
+permissions:
+  contents: read
+jobs:
+  exact-feature:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: b4365b3634715ee423986852b0467d348f3a3128
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Run exact product behavior against isolated fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b4365b3634715ee423986852b0467d348f3a3128
+          go test ./internal/compliance -count=1 -v -run '^TestAuditEvidenceInventoryDistinguishesSignedWindowFailures$' | tee "$RUNNER_TEMP/feature-gate.log"
+          grep -E '^[[:space:]]*--- PASS: .*TestAuditEvidenceInventoryDistinguishesSignedWindowFailures \(' "$RUNNER_TEMP/feature-gate.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v5160-feature-gate
+          path: ${{ runner.temp }}/feature-gate.log
+          retention-days: 5
