@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cuipengdba/agentsql/internal/model"
 )
@@ -13,6 +14,7 @@ import (
 var ErrAgentNotFound = errors.New("agent not found")
 
 const agentColumns = `id, tenant_id, name, owner, status, api_key_hash, level, expires_at, created_at, updated_at,
+       credential_revision, credential_expires_at, previous_api_key_expires_at, credential_revoked_at,
        COALESCE((SELECT t.agent_access_mode FROM tenants t WHERE t.id = agents.tenant_id), 'disabled')`
 
 // AgentRepository provides CRUD operations for agents.
@@ -117,12 +119,40 @@ FROM agents` + indexHint(repository.dialect, " INDEXED BY idx_agents_keyhash") +
 WHERE api_key_hash = ?`
 	agent, err := scanAgent(repository.db.QueryRowContext(ctx, repository.bind(query), hash))
 	if errors.Is(err, sql.ErrNoRows) {
-		return repository.getByTaskReadKeyHash(ctx, hash)
+		return repository.getByPreviousOrTaskKeyHash(ctx, hash)
 	}
 	if err != nil {
 		return model.Agent{}, fmt.Errorf("get agent by API key hash: %w", err)
 	}
+	if agent.Credential.RevokedAt != nil {
+		return model.Agent{}, ErrAgentNotFound
+	}
+	agent.ExpiresAt = earlierKeyExpiry(agent.ExpiresAt, agent.Credential.ExpiresAt)
 	return agent, nil
+}
+
+func (repository *AgentRepository) getByPreviousOrTaskKeyHash(ctx context.Context, hash string) (model.Agent, error) {
+	agent, err := scanAgent(repository.db.QueryRowContext(ctx, repository.bind(`
+SELECT `+agentColumns+` FROM agents WHERE previous_api_key_hash = ?`), hash))
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.getByTaskReadKeyHash(ctx, hash)
+	}
+	if err != nil {
+		return model.Agent{}, fmt.Errorf("get agent by previous key hash: %w", err)
+	}
+	if agent.Credential.RevokedAt != nil || agent.Credential.PreviousExpiresAt == nil {
+		return model.Agent{}, ErrAgentNotFound
+	}
+	agent.APIKeyHash = hash
+	agent.ExpiresAt = earlierKeyExpiry(agent.ExpiresAt, agent.Credential.PreviousExpiresAt)
+	return agent, nil
+}
+
+func earlierKeyExpiry(agent, key *time.Time) *time.Time {
+	if key != nil && (agent == nil || key.Before(*agent)) {
+		return key
+	}
+	return agent
 }
 
 // A task key resolves to the current Agent, so permanent status and expiry
@@ -153,9 +183,7 @@ WHERE key_hash = ? AND revoked_at IS NULL`), hash).Scan(
 	if err != nil {
 		return model.Agent{}, err
 	}
-	if agent.ExpiresAt == nil || grantExpiry.Before(*agent.ExpiresAt) {
-		agent.ExpiresAt = &grantExpiry
-	}
+	agent.ExpiresAt = earlierKeyExpiry(agent.ExpiresAt, &grantExpiry)
 	agent.APIKeyHash = hash
 	agent.Level = "readonly"
 	agent.TaskGrantID = grantID
@@ -176,7 +204,7 @@ func (repository *AgentRepository) Update(ctx context.Context, agent model.Agent
 UPDATE agents
 SET name = ?, owner = ?, status = ?, api_key_hash = ?, level = ?, expires_at = ?,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = ? AND tenant_id = ?`),
+WHERE id = ? AND tenant_id = ? AND credential_revision = ?`),
 		agent.Name,
 		optionalString(agent.Owner),
 		agent.Status,
@@ -185,11 +213,17 @@ WHERE id = ? AND tenant_id = ?`),
 		optionalTime(agent.ExpiresAt),
 		agent.ID,
 		tenantID,
+		agent.Credential.Revision,
 	)
 	if err != nil {
 		return model.Agent{}, fmt.Errorf("update agent %q: %w", agent.ID, err)
 	}
 	if err := checkRowsAffected(result, "agent", agent.ID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			if current, lookupErr := repository.Get(ctx, agent.ID); lookupErr == nil && current.Credential.Revision != agent.Credential.Revision {
+				return model.Agent{}, ErrCredentialConflict
+			}
+		}
 		return model.Agent{}, fmt.Errorf("update agent %q: %w", agent.ID, err)
 	}
 	updated, err := repository.Get(ctx, agent.ID)
@@ -219,6 +253,7 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 	var agent model.Agent
 	var owner sql.NullString
 	var expiresAt, createdAt, updatedAt databaseTimestamp
+	var keyExpires, previousExpires, revoked databaseTimestamp
 	if err := scanner.Scan(
 		&agent.ID,
 		&agent.TenantID,
@@ -230,6 +265,10 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 		&expiresAt,
 		&createdAt,
 		&updatedAt,
+		&agent.Credential.Revision,
+		&keyExpires,
+		&previousExpires,
+		&revoked,
 		&agent.AccessCeiling,
 	); err != nil {
 		return model.Agent{}, fmt.Errorf("scan agent: %w", err)
@@ -237,6 +276,9 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 
 	agent.Owner = stringPointer(owner)
 	agent.ExpiresAt = expiresAt.pointer()
+	agent.Credential.ExpiresAt = keyExpires.pointer()
+	agent.Credential.PreviousExpiresAt = previousExpires.pointer()
+	agent.Credential.RevokedAt = revoked.pointer()
 	var err error
 	agent.CreatedAt, err = createdAt.required("agents.created_at")
 	if err != nil {

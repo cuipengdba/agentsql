@@ -57,6 +57,7 @@ type Agent struct {
 	ExpiresAt  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Credential AgentCredential
 	// AccessCeiling is the current tenant ceiling, loaded alongside the Agent.
 	AccessCeiling AgentAccessMode
 	// TaskGrantID is set only on an Agent authenticated with a temporary task
@@ -66,6 +67,14 @@ type Agent struct {
 	// SQL validation so denied attempts retain their issuer in traffic audit.
 	// It is runtime-only and is never serialized or persisted as Agent data.
 	TaskGrantIssuerUserID string `json:"-"`
+}
+
+// AgentCredential describes the permanent key lifecycle without exposing digests.
+type AgentCredential struct {
+	Revision          int64      `json:"revision"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	PreviousExpiresAt *time.Time `json:"previous_expires_at,omitempty"`
+	RevokedAt         *time.Time `json:"revoked_at,omitempty"`
 }
 
 // TaskReadGrant narrows one Agent to one datasource and one exact SELECT text.

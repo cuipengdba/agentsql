@@ -230,6 +230,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v1/agents/{id}", handler.agentsUpdate)
 	mux.HandleFunc("DELETE /api/v1/agents/{id}", handler.agentsDelete)
 	mux.HandleFunc("POST /api/v1/agents/{id}/rotate-key", handler.agentsRotate)
+	mux.HandleFunc("POST /api/v1/agents/{id}/revoke-key", handler.agentsRevokeKey)
 	mux.HandleFunc("GET /api/v1/task-read-grants", handler.taskReadGrantsList)
 	mux.HandleFunc("POST /api/v1/task-read-grants", handler.taskReadGrantsCreate)
 	mux.HandleFunc("GET /api/v1/task-read-grants/{id}", handler.taskReadGrantsGet)
@@ -833,7 +834,7 @@ func (handler *Handler) agentsUpdate(writer http.ResponseWriter, request *http.R
 	}
 	updated, err := handler.deps.Runtime.Store.Agents().Update(request.Context(), agent)
 	if err != nil {
-		handler.internal(writer, err)
+		handler.credentialFailure(writer, err)
 		return
 	}
 	handler.refreshNotificationNames(request.Context())
@@ -861,26 +862,6 @@ func (handler *Handler) agentsDelete(writer http.ResponseWriter, request *http.R
 	}
 	handler.refreshNotificationNames(request.Context())
 	handler.ok(writer, map[string]bool{"deleted": true})
-}
-
-func (handler *Handler) agentsRotate(writer http.ResponseWriter, request *http.Request) {
-	agent, err := handler.deps.Runtime.Store.Agents().Get(request.Context(), request.PathValue("id"))
-	if err != nil {
-		handler.notFound(writer)
-		return
-	}
-	plain, hash, err := store.GenerateAPIKey()
-	if err != nil {
-		handler.internal(writer, err)
-		return
-	}
-	agent.APIKeyHash = hash
-	updated, err := handler.deps.Runtime.Store.Agents().Update(request.Context(), agent)
-	if err != nil {
-		handler.internal(writer, err)
-		return
-	}
-	handler.ok(writer, agentToView(updated, plain))
 }
 
 func (handler *Handler) datasourcesList(writer http.ResponseWriter, request *http.Request) {

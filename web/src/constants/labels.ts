@@ -45,6 +45,8 @@ const taskGrantActionLabels: Record<string, string> = {
   task_read_grant_create: "授权签发",
   task_read_grant_revoke: "授权撤销",
   agent_access_ceiling_update: "工作空间权限上限变更",
+  agent_credential_rotate: "Agent 密钥轮换",
+  agent_credential_revoke: "Agent 密钥撤销",
 };
 
 export const agentAccessModeLabels = {

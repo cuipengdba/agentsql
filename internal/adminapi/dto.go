@@ -28,15 +28,16 @@ type pageResponse struct {
 }
 
 type agentView struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Owner     *string    `json:"owner,omitempty"`
-	Status    string     `json:"status"`
-	Level     string     `json:"level"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	APIKey    string     `json:"api_key,omitempty"`
+	ID         string                `json:"id"`
+	Name       string                `json:"name"`
+	Owner      *string               `json:"owner,omitempty"`
+	Status     string                `json:"status"`
+	Level      string                `json:"level"`
+	ExpiresAt  *time.Time            `json:"expires_at,omitempty"`
+	CreatedAt  time.Time             `json:"created_at"`
+	UpdatedAt  time.Time             `json:"updated_at"`
+	APIKey     string                `json:"api_key,omitempty"`
+	Credential model.AgentCredential `json:"credential"`
 }
 
 type agentCreateInput struct {
@@ -306,7 +307,7 @@ func paginate[T any](items []T, page, size int) pageResponse {
 func agentToView(agent model.Agent, plaintext string) agentView {
 	return agentView{ID: agent.ID, Name: agent.Name, Owner: agent.Owner, Status: agent.Status,
 		Level: agent.Level, ExpiresAt: agent.ExpiresAt, CreatedAt: agent.CreatedAt, UpdatedAt: agent.UpdatedAt,
-		APIKey: plaintext}
+		APIKey: plaintext, Credential: agent.Credential}
 }
 
 func datasourceToView(datasource model.Datasource) datasourceView {

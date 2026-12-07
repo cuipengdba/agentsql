@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "bcb8cb7311fa24b6832fe2be3ebb624da3ba486390714921d129bdb7cfa2e4f3"
+      "source_sha256": "0521600e2ef2a6d02083fdcb92c72e82102ebf583bda04a983771045c59f1f59"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "e646b8faacdd29ace31b150a3cf48680a66ca8daaed67a37798c954555097f4f"
+      "source_sha256": "815339cd2620e0eebc421e2fc94c0c6b7652a50b7a3a8af7fedfa403ad923d24"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "04f758f49719ade94beebe9d56459b82d1edec533ed6ca46a505e991505d4a5e"
+      "source_sha256": "cb27d72a047e9036cc9d8f9fcd366d72df7922e3c7cd16fe0cb1dc924878fdf5"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1625,6 +1625,11 @@
       "source": "docs/v5.13.0-revocation-verification.md",
       "english": "docs/en/v5.13.0-revocation-verification.md",
       "source_sha256": "5bd618df16c103d0dab843fdad7476bcc0629d365a00136ed1322a44094fb95f"
+    },
+    {
+      "source": "docs/v5.14.0-agent-credentials.md",
+      "english": "docs/en/v5.14.0-agent-credentials.md",
+      "source_sha256": "ab60c674d4bfed427eec525278de8490fce651a5923f75f9970d377e41023191"
     }
   ]
 }

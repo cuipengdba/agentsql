@@ -1,15 +1,16 @@
 import { CopyOutlined, DeleteOutlined, EditOutlined, KeyOutlined, PlusOutlined } from "@ant-design/icons";
-import { Alert, Button, DatePicker, Drawer, Form, Input, Modal, Pagination, Popconfirm, Radio, Space, Steps, Table, Tag, message } from "antd";
+import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Pagination, Popconfirm, Radio, Space, Steps, Table, Tag, message } from "antd";
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { createAgent, deleteAgent, listAgents, rotateAgentKey, updateAgent } from "@/api/agents";
+import { createAgent, deleteAgent, listAgents, revokeAgentKey, rotateAgentKey, updateAgent } from "@/api/agents";
 import { me } from "@/api/auth";
 import type { AdminView, AgentCreateInput, AgentUpdateInput, AgentView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { agentLevelMeta, agentStatusMeta, configLabel } from "@/constants/labels";
+import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { AgentAccessCeiling } from "./agents/AgentAccessCeiling";
 import { apiErrorMessage, copyText, formatDateTime, httpStatus, isCanceled } from "./config/utils";
@@ -41,6 +42,8 @@ function CredentialCard({ apiKey }: { apiKey: string }) {
 }
 
 export function Agents() {
+  const locale = useLocaleStore((state) => state.locale);
+  const tr = (zh: string, en: string) => localeText(zh, en, locale);
   const [principal, setPrincipal] = useState<AdminView | null>(null);
   const [createForm] = Form.useForm<AgentFormValues>();
   const [editForm] = Form.useForm<AgentFormValues>();
@@ -55,6 +58,9 @@ export function Agents() {
   const [submitting, setSubmitting] = useState(false);
   const [credential, setCredential] = useState("");
   const [editing, setEditing] = useState<AgentView | null>(null);
+  const [rotation, setRotation] = useState<AgentView | null>(null);
+  const [graceMinutes, setGraceMinutes] = useState(0);
+  const [keyExpiry, setKeyExpiry] = useState<Dayjs | null>(null);
   const [rotatingID, setRotatingID] = useState("");
   const [deletingID, setDeletingID] = useState("");
   const mountedRef = useRef(true);
@@ -186,14 +192,40 @@ export function Agents() {
   const rotate = async (agent: AgentView) => {
     setRotatingID(agent.id);
     try {
-      const updated = await rotateAgentKey(agent.id);
+      const updated = await rotateAgentKey(agent.id, agent.credential ? {
+        revision: agent.credential.revision,
+        grace_seconds: graceMinutes * 60,
+        expires_at: keyExpiry?.toISOString(),
+      } : undefined);
       if (!mountedRef.current) return;
       setCredential(updated.api_key || "");
-      void message.success("API Key 已轮换，旧密钥已失效");
+      setRotation(null);
+      void load();
+      void message.success(tr("API Key 已轮换", "API key rotated"));
     } catch (error: unknown) {
-      void message.error(apiErrorMessage(error, "轮换密钥失败"));
+      if (httpStatus(error) === 409) {
+        setRotation(null);
+        void load();
+      }
+      void message.error(apiErrorMessage(error, tr("轮换密钥失败", "Could not rotate the API key")));
     } finally {
       if (mountedRef.current) setRotatingID("");
+    }
+  };
+
+  const revoke = async (agent: AgentView, scope: "previous" | "all") => {
+    if (!agent.credential) return;
+    setRotatingID(agent.id);
+    try {
+      await revokeAgentKey(agent.id, agent.credential.revision, scope);
+      if (mountedRef.current) void message.success(tr("密钥已撤销", "API key revoked"));
+    } catch (error: unknown) {
+      void message.error(apiErrorMessage(error, tr("撤销密钥失败", "Could not revoke the API key")));
+    } finally {
+      if (mountedRef.current) {
+        setRotatingID("");
+        void load();
+      }
     }
   };
 
@@ -220,6 +252,16 @@ export function Agents() {
     { title: "级别", dataIndex: "level", width: 120, render: (value: string) => <Tag color={agentLevelMeta[value as keyof typeof agentLevelMeta]?.color}>{configLabel(agentLevelMeta, value)}</Tag> },
     { title: "状态", dataIndex: "status", width: 90, render: (value: string) => <Tag color={agentStatusMeta[value as keyof typeof agentStatusMeta]?.color}>{configLabel(agentStatusMeta, value)}</Tag> },
     { title: "过期时间", dataIndex: "expires_at", width: 180, render: (value: string | null) => formatDateTime(value, "永不过期") },
+    { title: tr("API Key 状态", "API key status"), key: "credential", width: 220, render: (_, agent) => {
+      const key = agent.credential;
+      if (!key) return "—";
+      if (key.revoked_at) return <Tag color="red">{tr("已撤销", "Revoked")}</Tag>;
+      if (key.expires_at && Date.parse(key.expires_at) <= Date.now()) return <Tag color="orange">{tr("已过期", "Expired")}</Tag>;
+      return <Space direction="vertical" size={2}>
+        {formatDateTime(key.expires_at, tr("无独立到期时间", "No key-specific expiry"))}
+        {key.previous_expires_at && Date.parse(key.previous_expires_at) > Date.now() && <Tag>{tr("旧密钥保留至", "Previous key until")} {formatDateTime(key.previous_expires_at)}</Tag>}
+      </Space>;
+    } },
     { title: "创建时间", dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
     {
       title: "操作", key: "action", fixed: "right", width: 300,
@@ -227,9 +269,15 @@ export function Agents() {
         {principal?.permissions.includes("query.execute") && <Link to={`/task-read-grants?agent_id=${encodeURIComponent(agent.id)}`}>临时授权</Link>}
         {principal?.permissions.includes("audit.view") && <Link to={`/audit?agent_id=${encodeURIComponent(agent.id)}`}>访问审计</Link>}
         <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(agent)}>编辑</Button>
-        <Popconfirm title="轮换后旧密钥立即失效，确认？" onConfirm={() => void rotate(agent)}>
-          <Button type="link" size="small" icon={<KeyOutlined />} loading={rotatingID === agent.id}>轮换</Button>
-        </Popconfirm>
+        <Button type="link" size="small" icon={<KeyOutlined />} loading={rotatingID === agent.id} onClick={() => { setGraceMinutes(0); setKeyExpiry(null); setRotation(agent); }}>{tr("轮换", "Rotate")}</Button>
+        {agent.credential?.previous_expires_at && Date.parse(agent.credential.previous_expires_at) > Date.now() &&
+          <Popconfirm title={tr("立即撤销旧密钥？", "Revoke the previous key now?")} onConfirm={() => revoke(agent, "previous")}>
+            <Button type="link" size="small" disabled={rotatingID === agent.id}>{tr("撤销旧密钥", "Revoke previous")}</Button>
+          </Popconfirm>}
+        {agent.credential && !agent.credential.revoked_at &&
+          <Popconfirm title={tr("立即撤销此 Agent 的现行与旧密钥？", "Revoke this Agent’s current and previous keys?")} onConfirm={() => revoke(agent, "all")}>
+            <Button type="link" danger size="small" disabled={rotatingID === agent.id}>{tr("撤销密钥", "Revoke keys")}</Button>
+          </Popconfirm>}
         <Popconfirm title="确认删除该 Agent？" onConfirm={() => void remove(agent)}>
           <Button type="link" danger size="small" icon={<DeleteOutlined />} loading={deletingID === agent.id}>删除</Button>
         </Popconfirm>
@@ -241,7 +289,7 @@ export function Agents() {
     <PageContainer title="Agent 权限中心" subtitle="设置权限上限，管理 Agent 凭证、临时授权及访问审计" extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建 Agent</Button>}>
       <AgentAccessCeiling canManage={Boolean(principal?.permissions.includes("tenant.manage"))} canAudit={Boolean(principal?.permissions.includes("audit.view"))} />
       {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="Agent 列表加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
-      <div className="cfg-table"><Table<AgentView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_260 }} /></div>
+      <div className="cfg-table"><Table<AgentView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_480 }} /></div>
       <div className="cfg-pagination"><Pagination current={page} pageSize={pageSize} total={total} pageSizeOptions={[20, 50, 100]} showSizeChanger onChange={(next, size) => { setPageSize(size); setPage(size !== pageSize ? 1 : next); }} /></div>
 
       <Modal open={createOpen} title="新建 Agent" width={620} destroyOnClose maskClosable={false} onCancel={() => { setCreateOpen(false); setCredential(""); }} footer={createStep === 0 ? [<Button key="cancel" onClick={() => setCreateOpen(false)}>取消</Button>, <Button key="submit" type="primary" loading={submitting} onClick={() => void submitCreate()}>创建并生成密钥</Button>] : [<Button key="done" type="primary" onClick={() => { setCreateOpen(false); setCredential(""); }}>我已妥善保存</Button>]}>
@@ -268,6 +316,18 @@ export function Agents() {
         </Form>
       </Drawer>
 
+      <Modal open={rotation !== null} title={tr("轮换 API Key", "Rotate API key")} onCancel={() => setRotation(null)}
+        okText={tr("生成新密钥", "Generate a new key")} confirmLoading={Boolean(rotatingID)} maskClosable={false}
+        onOk={() => rotation && rotate(rotation)}>
+        {rotation?.credential ? <Form layout="vertical">
+          <Form.Item label={tr("旧密钥保留时长（分钟）", "Previous key grace period (minutes)")}>
+            <InputNumber min={0} max={60} precision={0} value={graceMinutes} onChange={(value) => setGraceMinutes(value ?? 0)} />
+          </Form.Item>
+          <Form.Item label={tr("新密钥到期时间", "New key expiry")} extra={tr("留空沿用原密钥的到期时间。保留 0 分钟会立即使旧密钥失效。", "Leave blank to retain the existing expiry. A zero-minute grace period invalidates the old key immediately.")}>
+            <DatePicker showTime allowClear value={keyExpiry} onChange={setKeyExpiry} className="cfg-full-width" />
+          </Form.Item>
+        </Form> : <p>{tr("此次轮换会立即使旧密钥失效。", "This rotation invalidates the old key immediately.")}</p>}
+      </Modal>
       <Modal open={Boolean(credential) && !createOpen} title="新 API Key" footer={<Button type="primary" onClick={() => setCredential("")}>我已妥善保存</Button>} closable={false} maskClosable={false}><CredentialCard apiKey={credential} /></Modal>
     </PageContainer>
   );

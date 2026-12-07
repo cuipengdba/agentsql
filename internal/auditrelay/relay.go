@@ -180,7 +180,8 @@ func managementAuditLog(event model.ManagementAuditOutbox) model.AuditLog {
 		DetailsJSON: &details, EventUUID: &eventUUID,
 	}
 	switch action {
-	case "task_read_grant_request", "task_read_grant_approve", "task_read_grant_reject", "task_read_grant_issue", "task_read_grant_revoke":
+	case "task_read_grant_request", "task_read_grant_approve", "task_read_grant_reject", "task_read_grant_issue", "task_read_grant_revoke",
+		"agent_credential_rotate", "agent_credential_revoke":
 		var scope struct {
 			AgentID      *string `json:"agent_id"`
 			DatasourceID *string `json:"datasource_id"`
