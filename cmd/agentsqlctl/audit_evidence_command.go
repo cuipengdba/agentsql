@@ -81,61 +81,97 @@ func readEvidenceCatalogMember(directory *os.Root, name string, limit int64) ([]
 	return data, err
 }
 
+type auditEvidenceReconciliation struct {
+	Status         string `json:"status"`
+	Issue          string `json:"issue,omitempty"`
+	Entry          int    `json:"entry,omitempty"`
+	Verified       int    `json:"independently_verified_archives"`
+	Packages       int    `json:"contiguous_archives,omitempty"`
+	Events         int    `json:"events,omitempty"`
+	CheckpointHash string `json:"checkpoint_sha256,omitempty"`
+}
+
 func newAuditReconcileEvidenceCommand() *cobra.Command {
-	var catalogPath, public, workspace, first, last, previous, expectedHead string
+	var catalogPath, public, workspace, first, last, previous, expectedHead, format string
 	var maxAge time.Duration
 	command := &cobra.Command{
 		Use: "evidence-reconcile", Short: "Reconcile signed archive windows against an external audit receipt", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
+			if format != "text" && format != "json" {
+				return errors.New("audit reconciliation format must be text or json")
+			}
+			report := auditEvidenceReconciliation{Status: "rejected"}
+			reject := func(entry int, issue compliance.AuditEvidenceIssue) error {
+				report.Issue, report.Entry = string(issue), entry
+				if format == "json" {
+					if err := json.NewEncoder(command.OutOrStdout()).Encode(report); err != nil {
+						return err
+					}
+					return issue
+				}
+				if entry > 0 {
+					return fmt.Errorf("reconcile evidence entry %d: %w", entry, issue)
+				}
+				return issue
+			}
 			from, err := time.Parse(time.RFC3339Nano, first)
 			if err != nil {
-				return errors.New("invalid evidence start timestamp")
+				return reject(0, "invalid_start")
 			}
 			until, err := time.Parse(time.RFC3339Nano, last)
 			if err != nil {
-				return errors.New("invalid evidence end timestamp")
+				return reject(0, "invalid_end")
 			}
 			key, err := readCheckpointKey(public, ed25519.PublicKeySize)
 			if err != nil {
-				return fmt.Errorf("read trusted audit key: %w", err)
+				return reject(0, "invalid_trusted_key")
 			}
 			verifier, err := compliance.NewAuditEvidenceDeliveryVerifier(ed25519.PublicKey(key), workspace,
 				from, until, previous, expectedHead, time.Now().UTC(), maxAge)
 			if err != nil {
-				return err
+				return reject(0, "invalid_expected_receipt")
 			}
 			var catalog auditChainCatalog
-			if err := decodeAuditChainJSON(catalogPath, 256<<10, &catalog); err != nil {
-				return fmt.Errorf("read audit evidence catalog: %w", err)
-			}
-			if catalog.SchemaVersion != auditChainCatalogSchema || len(catalog.Entries) == 0 || len(catalog.Entries) > maxAuditChainEntries {
-				return errors.New("invalid evidence catalog schema or count")
+			if err := decodeAuditChainJSON(catalogPath, 256<<10, &catalog); err != nil ||
+				catalog.SchemaVersion != auditChainCatalogSchema || len(catalog.Entries) == 0 || len(catalog.Entries) > maxAuditChainEntries {
+				return reject(0, "invalid_catalog")
 			}
 			directory, err := os.OpenRoot(filepath.Dir(catalogPath))
 			if err != nil {
-				return err
+				return reject(0, "catalog_root_unavailable")
 			}
 			defer directory.Close()
+			windows := make([]compliance.VerifiedAuditEvidenceWindow, 0, len(catalog.Entries))
 			for index, entry := range catalog.Entries {
 				archive, err := readEvidenceCatalogMember(directory, entry.Archive, compliance.MaximumEvidenceArchiveBytes)
 				if err != nil {
-					return fmt.Errorf("read evidence archive %d: %w", index+1, err)
+					return reject(index+1, "archive_unavailable")
 				}
 				encoded, err := readEvidenceCatalogMember(directory, entry.Checkpoint, 4096)
 				if err != nil {
-					return fmt.Errorf("read evidence checkpoint %d: %w", index+1, err)
+					return reject(index+1, "checkpoint_unavailable")
 				}
 				var checkpoint compliance.ArchiveCheckpoint
 				if err := json.Unmarshal(encoded, &checkpoint); err != nil {
-					return fmt.Errorf("decode evidence checkpoint %d: %w", index+1, err)
+					return reject(index+1, "invalid_checkpoint")
 				}
-				if err := verifier.VerifyNext(archive, checkpoint); err != nil {
-					return fmt.Errorf("reconcile evidence entry %d: %w", index+1, err)
+				window, err := verifier.VerifyWindow(archive, checkpoint)
+				if err != nil {
+					return reject(index+1, evidenceIssue(err))
 				}
+				report.Verified++
+				windows = append(windows, window)
+			}
+			if stop, err := verifier.ReconcileWindows(windows); err != nil {
+				return reject(stop, evidenceIssue(err))
 			}
 			packages, events, err := verifier.Finish()
 			if err != nil {
-				return err
+				return reject(0, evidenceIssue(err))
+			}
+			if format == "json" {
+				report.Status, report.Packages, report.Events, report.CheckpointHash = "verified", packages, events, expectedHead
+				return json.NewEncoder(command.OutOrStdout()).Encode(report)
 			}
 			_, err = fmt.Fprintf(command.OutOrStdout(), "audit evidence reconciled workspace=%s packages=%d events=%d checkpoint_sha256=%s\n",
 				workspace, packages, events, expectedHead)
@@ -150,8 +186,17 @@ func newAuditReconcileEvidenceCommand() *cobra.Command {
 	command.Flags().StringVar(&previous, "trusted-predecessor", "", "trusted checkpoint digest preceding the catalog")
 	command.Flags().StringVar(&expectedHead, "expected-head", "", "externally pinned final checkpoint digest")
 	command.Flags().DurationVar(&maxAge, "max-age", 0, "maximum accepted age of each verified checkpoint and archive")
+	command.Flags().StringVar(&format, "format", "text", "report format: text or JSON")
 	for _, option := range []string{"catalog", "public-key-file", "workspace", "from", "until", "expected-head", "max-age"} {
 		_ = command.MarkFlagRequired(option)
 	}
 	return command
+}
+
+func evidenceIssue(err error) compliance.AuditEvidenceIssue {
+	var issue compliance.AuditEvidenceIssue
+	if errors.As(err, &issue) {
+		return issue
+	}
+	return "verification_failed"
 }

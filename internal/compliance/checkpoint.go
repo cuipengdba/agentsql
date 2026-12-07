@@ -13,6 +13,8 @@ import (
 
 const ArchiveCheckpointSchema = "agentsql.audit-checkpoint/v1"
 
+var ErrArchiveCheckpointSignature = errors.New("audit checkpoint signature is invalid")
+
 // ArchiveCheckpoint is a signed external witness for one verified ZIP. The
 // operator must keep the public key and checkpoint history outside AgentSQL's
 // mutable metadata and audit stores.
@@ -113,7 +115,7 @@ func VerifyArchiveCheckpoint(archive []byte, checkpoint ArchiveCheckpoint, key e
 	}
 	signature, err := hex.DecodeString(checkpoint.Signature)
 	if err != nil || len(signature) != ed25519.SignatureSize || !ed25519.Verify(key, message, signature) {
-		return errors.New("audit checkpoint signature is invalid")
+		return ErrArchiveCheckpointSignature
 	}
 	manifest, err := VerifyArchive(archive)
 	if err != nil {

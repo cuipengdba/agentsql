@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v5.15.0](https://img.shields.io/badge/Version-v5.15.0-blue)
+![Version v5.16.0](https://img.shields.io/badge/Version-v5.16.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v5.15.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.15.0) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v5.16.0](https://github.com/cuipengdba/agentsql/releases/tag/v5.16.0) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
@@ -51,25 +51,25 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | **Workspaces and business context** | Verified query and history isolation for members with different grants. Business terms, SQL examples, field descriptions, and registered relationships inform table selection and SQL generation. |
 | **Shared gateway query limits** | With shared PostgreSQL metadata enabled, the same workspace and Agent share rate and concurrency limits across gateways. [Configuration guide](docs/en/v5.8.0-design.md) |
 | **Deployment** | Signed Linux amd64/arm64 packages and multi-architecture images. Offline systemd installation, upgrade, and rollback verified on amd64 and QEMU ARM64. |
-| **Production verification guide** | Replay saved synthetic questions and metrics with current permissions, compare audited results, and distinguish model failures. [Read the guide](docs/en/v5.15.0-qa-regression.md) |
+| **Production verification guide** | Reconcile signed workspace archives and distinguish missing, duplicate, overlapping, reordered, or untrusted windows. [Read the guide](docs/en/v5.16.0-audit-reconciliation.md) |
 | **Offline preflight and recovery guide** | Offline preflight checks the signed inventory, host, and staging space. Rehearse recovery of configuration, metadata, and audit backups. [Read the guide](docs/en/v5.9.0-offline-recovery.md) |
 
 Release acceptance used authorized identities and synthetic datasets. The public demo uses a simulated model and synthetic data. [Scenario-by-scenario results](docs/en/v4.26.0-matrix.md) · [Test environment and limits](docs/en/v4.26.0-acceptance.md)
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.15.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v5.16.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.15.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v5.16.0/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v5.15.0
+sudo sh ./install.sh install --version v5.16.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.15.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.15.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v5.16.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v5.16.0
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.

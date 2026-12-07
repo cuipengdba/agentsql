@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v5.16.0]
+
+- [审计归档对账](docs/v5.16.0-audit-reconciliation.md)。对账工作空间的签名归档窗口，区分缺失、重复、重叠、顺序和验签问题。
+
 ## [v5.15.0]
 
 - [受控问数回归](docs/v5.15.0-qa-regression.md)。在独立工作空间复跑保存的合成问数和指标用例，核对结果、当前权限与审计，并区分模型故障。

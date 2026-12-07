@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.16.0]
+
+- [Audit archive reconciliation](docs/en/v5.16.0-audit-reconciliation.md). Reconcile signed workspace archives and distinguish missing, duplicate, overlapping, reordered, or untrusted windows.
+
 ## [v5.15.0]
 
 - [Governed Q&A regression](docs/en/v5.15.0-qa-regression.md). Replay saved synthetic questions and metrics with current permissions, compare audited results, and distinguish model failures.
