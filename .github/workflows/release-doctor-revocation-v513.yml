@@ -1,0 +1,45 @@
+name: AgentSQL v5.13.0 packaged dual Gateway revocation on PostgreSQL
+on:
+  push:
+    branches: [release-lab/v5.13-real-revocation]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  revocation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact production binaries against independently started Gateways
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 80); do
+            conclusion=$(gh run view 47828395999 --repo cuipengdba/agentsql --json jobs --jq '.jobs[]|select(.name=="Native v5.13.0 amd64")|.conclusion')
+            if test "$conclusion" = success; then break; fi
+            if test -n "$conclusion"; then printf 'AMD64 build ended with %s\n' "$conclusion"; exit 1; fi
+            sleep 15
+          done
+          test "$conclusion" = success
+          arg="$RUNNER_TEMP/revocation-native"
+          mkdir -p "$arg"
+          gh run download 47828395999 --repo cuipengdba/agentsql --name native-v5.13.0-amd64 --dir "$arg"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["source"]=="7416c95a46f19b774804ee8f058d270dfefca23f"' "$arg/build-receipt.json"
+          export AGENTSQL_NATIVE_ARCHIVE="$arg/agentsql-v5.13.0-linux-amd64.tar.gz"
+          tar -xzf "$AGENTSQL_NATIVE_ARCHIVE" -C "$arg"
+          dir="$arg/agentsql-v5.13.0-linux-amd64"
+          export AGENTSQL_GATEWAY_BINARY="$dir/agentsql" AGENTSQL_DOCTOR_BIN="$dir/agentsqlctl"
+          export LD_LIBRARY_PATH="$dir/lib/yashandb:$dir/lib"
+          docker pull --quiet postgres:18
+          python3 -u .github/release-lab/real-revocation-v513.py | tee "$RUNNER_TEMP/agentsql-revocation-live.log"
+          grep -Fx 'V5130_REAL_POSTGRES_DUAL_GATEWAY_REVOCATION=PASS old_sessions=true audit=true restored=true' "$RUNNER_TEMP/agentsql-revocation-live.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v5130-production-revocation-postgres
+          path: ${{ runner.temp }}/agentsql-revocation-live.log
+          retention-days: 5
