@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v5.15.0]
+
+- [Governed Q&A regression](docs/en/v5.15.0-qa-regression.md). Replay saved synthetic questions and metrics with current permissions, compare audited results, and distinguish model failures.
+
 ## [v5.14.0]
 
 - [Agent credential rotation](docs/en/v5.14.0-agent-credentials.md). Rotate Agent keys with a grace period or immediate cutover, set expiry, revoke keys, and review workspace audit events.
