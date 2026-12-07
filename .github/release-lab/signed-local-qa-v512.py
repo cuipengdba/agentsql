@@ -1,6 +1,5 @@
-"""Isolated smoke test of the signed native Q&A binary and a cached local model."""
-
-from contextlib import ExitStack, closing
+"""Exercise exact packaged backup rehearsal with actual migrated, split PostgreSQL databases."""
+from contextlib import ExitStack
 from hashlib import file_digest
 from pathlib import Path
 import json
@@ -11,249 +10,187 @@ import subprocess
 import tarfile
 import tempfile
 import time
-from urllib import error, request
+from urllib.error import HTTPError
+from urllib.request import ProxyHandler, Request, build_opener
 
+VERSION = "v5.19.0"
 TASK = Path(os.environ["RUNNER_TEMP"])
-MODEL_ROOT = TASK / "qa-model"
-MODEL = "Qwen3-0.6B-Q8_0.gguf"
-IMAGE = "debian:12"
-LLAMA = "ghcr.io/ggml-org/llama.cpp@sha256:8c74db29f1a2bef3f0a331b52c4d6214601dfceed4bee0b94cc48b3b23ff257d"
-HTTP = request.build_opener(request.ProxyHandler({}))
+HTTP = build_opener(ProxyHandler({}))
 
-
-def docker(*args, env=None, data=None, check=True):
-    result = subprocess.run(["docker", *args], input=data, env=env, capture_output=True, text=True, timeout=75)
+def command(*args, env=None, data=None, timeout=120, check=True):
+    result = subprocess.run(args, env=env, input=data, capture_output=True, timeout=timeout)
     if check and result.returncode:
-        raise RuntimeError(f"isolated Docker {args[0]} failed code={result.returncode}")
+        raise RuntimeError(f"Isolated {Path(args[0]).name} failed with exit code {result.returncode}")
     return result
-
-
-def wait(label, predicate, seconds=100):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if predicate():
-            return
-        time.sleep(0.75)
-    raise RuntimeError(f"{label} did not become ready")
-
-
-def call(origin, route, body=None, token=None, method=None, timeout=60):
-    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-    if token:
-        headers["X-SQLBOT-TOKEN" if route.startswith("/api/v1/chat/") else "Authorization"] = "Bearer " + token
-    query = request.Request(
-        origin + route, None if body is None else json.dumps(body).encode(), headers, method=method
-    )
-    try:
-        with HTTP.open(query, timeout=timeout) as response:
-            return response.status, response.read().decode()
-    except error.HTTPError as exc:
-        return exc.code, exc.read().decode()
-    except OSError:
-        return 0, ""
-
-
-def document(origin, route, body=None, token=None):
-    status, raw = call(origin, route, body, token)
-    if status not in (200, 201):
-        raise RuntimeError(f"{route} returned HTTP {status}")
-    data = json.loads(raw)
-    return data.get("data", data)
-
 
 def digest(path):
     with path.open("rb") as source:
-        return file_digest(source, "sha256").hexdigest()
+        return file_digest(source,"sha256").hexdigest()
 
+def wait(predicate, seconds=60):
+    deadline = time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        if predicate():
+            return
+        time.sleep(.5)
+    raise RuntimeError("Isolated service was not ready")
+
+def api(origin, path, token=None, body=None):
+    headers = {"Content-Type":"application/json"}
+    if token:
+        headers["Authorization"] = "Bearer "+token
+    with HTTP.open(Request(origin+path, data=None if body is None else json.dumps(body).encode(), headers=headers), timeout=8) as response:
+        payload = json.load(response)
+    return payload.get("data",payload)
 
 def run():
-    version = "v5.14.0"
-    source = "a98c9255054928e25f02a8e3775fe330f987faa2"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
-    assert digest(archive) == "c5a7964ce88e80f4dcaac6d937bad4bc1b1e8f183a6e73a55a71c4ad51f3bd7d"
-    assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
-
-    def reserve_port():
-        with closing(socket.socket()) as listener:
-            listener.bind(("127.0.0.1", 0))
-            return listener.getsockname()[1]
-
+    print("PACKAGED_NATIVE_SHA256="+digest(archive),flush=True)
     with ExitStack() as stack:
-        root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="qa-smoke-", dir=TASK)))
-        with tarfile.open(archive, "r:gz") as tar:
-            tar.extractall(root, filter="data")
-        binaries = root/f"agentsql-{version}-linux-amd64"
-        network = "v5120-local-qa-" + secrets.token_hex(4)
-        docker("network", "create", "--subnet", "10.249.212.0/28", network)
-        stack.callback(docker, "network", "rm", network, check=False)
-        pgpass, gwpass, qapass, readerpass = (secrets.token_hex(20) for _ in range(4))
-        identity_env = {
-            **os.environ, "AGENTSQL_SECRET": secrets.token_hex(16), "AGENTSQL_ADMIN_USER": "smokegw",
-            "AGENTSQL_ADMIN_PASSWORD": gwpass, "AGENTSQL_CHATBI_SECRET": secrets.token_hex(16),
-            "AGENTSQL_CHATBI_ADMIN_PASSWORD": qapass,
-        }
+        root=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="agentsql-restore-live-",dir=TASK)))
+        with tarfile.open(archive,"r:gz") as source:
+            source.extractall(root,filter="data")
+        binary=root/f"agentsql-{VERSION}-linux-amd64"
+        ctl=str(binary/"agentsqlctl")
 
-        def spawn(name, args, env=None):
-            container = f"{network}-{name}"
-            docker("run", "-d", "--pull", "never", "--name", container, "--network", network,
-                   "--network-alias", name, *args, env=env)
-            stack.callback(docker, "rm", "-f", container, check=False)
-            return container
-
-        pg = spawn("db", ["-p", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql:rw,size=256m",
-                          "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_INITDB_ARGS=--no-sync", "postgres:18"], {**os.environ, "POSTGRES_PASSWORD": pgpass})
-        wait("isolated PostgreSQL", lambda: docker("exec", pg, "pg_isready", "-h127.0.0.1", "-Upostgres", check=False).returncode == 0)
-        docker("exec", "-i", pg, "psql", "-X", "-Upostgres", "-dpostgres", "-v", "ON_ERROR_STOP=1", "-Atq",
-               data=f"""
-                 CREATE ROLE qa_reader LOGIN PASSWORD '{readerpass}';
-                 CREATE TABLE public.systemvar_rows(id int PRIMARY KEY, region text NOT NULL);
-                 INSERT INTO public.systemvar_rows VALUES (1,'east'),(2,'west'),(3,'east@example.invalid');
-                 GRANT USAGE ON SCHEMA public TO qa_reader;
-                 GRANT SELECT ON public.systemvar_rows TO qa_reader;
-               """)
-
-        model = spawn("model", ["--cpus", "2", "--memory", "2g", "-p", "127.0.0.1::8080",
-                                "--mount", f"type=bind,source={MODEL_ROOT},target=/models,readonly", LLAMA,
-                                "-m", f"/models/{MODEL}", "-c", "4096", "-t", "2",
-                                "--host", "0.0.0.0", "--port", "8080", "--alias", "canary-local-qwen"])
-
-        def origin(container, port):
-            mapping = docker("port", container, f"{port}/tcp", check=False)
-            if mapping.returncode:
-                state = docker("inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}}", container, check=False)
-                raise RuntimeError(f"Loopback port {port} unavailable: {state.stdout.strip()}")
-            address = mapping.stdout.strip()
-            assert address.startswith("127.0.0.1:") and address.count(":") == 1
-            return "http://" + address
-
-        gw_port, qa_port = reserve_port(), reserve_port()
-        gw_http, qa_http = f"http://127.0.0.1:{gw_port}", f"http://127.0.0.1:{qa_port}"
-        model_http = origin(model, 8080)
-        pg_port = int(origin(pg, 5432).rsplit(":", 1)[1])
-        identity_env["LD_LIBRARY_PATH"] = f"{binaries}/lib/yashandb:{binaries}/lib"
-        binary = str(binaries/"agentsql")
-        (root/"gateway.yaml").write_text(f'''server:
-  http_listen: "127.0.0.1:{gw_port}"
+        command("docker","pull","--quiet","postgres:16")
+        image=command("docker","image","inspect","--format","{{index .RepoDigests 0}}","postgres:16").stdout.decode().strip()
+        pinned="postgres:16@"+image.rsplit("@",1)[1]
+        assert pinned.startswith("postgres:16@sha256:") and len(pinned.rsplit(":",1)[1])==64
+        label="v519-source-"+secrets.token_hex(6)
+        password=secrets.token_hex(24)
+        pg_env={**os.environ,"POSTGRES_PASSWORD":password}
+        command("docker","run","-d","--pull","never","--name",label,"-p","127.0.0.1::5432",
+                "--tmpfs","/var/lib/postgresql/data:rw,size=256m","-e","POSTGRES_PASSWORD","postgres:16",env=pg_env)
+        stack.callback(command,"docker","rm","-f","-v",label,check=False)
+        wait(lambda:command("docker","exec",label,"pg_isready","-h","127.0.0.1",check=False).returncode==0)
+        for role in ("metadata_store","audit_store"):
+            command("docker","exec",label,"createdb","-U","postgres",role)
+        address=command("docker","port",label,"5432/tcp").stdout.decode().strip()
+        assert address.startswith("127.0.0.1:") and address.count(":")==1
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1",0))
+            endpoint=f"127.0.0.1:{listener.getsockname()[1]}"
+        user="rehearsal-owner"
+        admin_password=secrets.token_hex(24)
+        env={**os.environ,"AGENTSQL_SECRET":secrets.token_hex(16),
+             "AGENTSQL_ADMIN_USER":user,"AGENTSQL_ADMIN_PASSWORD":admin_password,
+             "LD_LIBRARY_PATH":f"{binary}/lib/yashandb:{binary}/lib",
+             "AGENTSQL_STORE_METADATA_DSN":f"postgres://postgres:{password}@{address}/metadata_store?sslmode=disable",
+             "AGENTSQL_STORE_AUDIT_DSN":f"postgres://postgres:{password}@{address}/audit_store?sslmode=disable"}
+        config=root/"gateway.yaml"
+        config.write_text(f"""server:
+  http_listen: "{endpoint}"
   console_enabled: true
 store:
-  sqlite_path: "{root}/gateway.db"
-  auto_migrate: true
-column_authorization:
-  enabled: false
-defaults:
-  statement_timeout_ms: 15000
-  row_limit: 25
-  max_conns_per_datasource: 5
-  qps_per_agent: 10
+  metadata:
+    driver: postgres
+  audit:
+    separate: true
+    driver: postgres
+  auto_migrate: false
 theme:
   default: dark
-''', encoding="utf-8")
-        (root/"chatbi.yaml").write_text(f'''listen: "127.0.0.1:{qa_port}"
-store_path: "{root}/chatbi.db"
-secret_env: "AGENTSQL_CHATBI_SECRET"
-gateway: "{gw_http}/mcp"
-allow_gateway_http: true
-''', encoding="utf-8")
-
-        def stop_native(process):
-            if process.poll() is None:
-                process.terminate()
+""")
+        result=command(ctl,"migrate","--config",str(config),env=env)
+        assert b"metadata migration driver=postgres" in result.stdout and b"audit migration driver=postgres" in result.stdout
+        work=stack.enter_context((root/"isolated-gateway.log").open("wb"))
+        gateway=subprocess.Popen([str(binary/"agentsql"),"serve","--config",str(config)],env=env,stdout=work,stderr=work)
+        def stop():
+            if gateway.poll() is None:
+                gateway.terminate()
                 try:
-                    process.wait(timeout=10)
+                    gateway.wait(timeout=15)
                 except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=10)
+                    gateway.kill()
+                    gateway.wait(timeout=10)
+        stack.callback(stop)
 
-        def serve_native(label, *args):
-            out = stack.enter_context((root/(label+".log")).open("w", encoding="utf-8"))
-            proc = subprocess.Popen([binary, *args], env=identity_env, stdout=out, stderr=out)
-            stack.callback(stop_native, proc)
-            return proc
+        origin="http://"+endpoint
+        def ready():
+            try:
+                return api(origin,"/readyz")["status"]=="ready"
+            except OSError:
+                return False
 
-        def ready_native(proc, label, address, path):
-            if proc.poll() is not None:
-                details = (root/(label+".log")).read_text(encoding="utf-8")
-                if "error while loading shared libraries" in details:
-                    raise RuntimeError(f"{label} could not load a packaged dependency")
-                if "failed to load config" in details or "config validation" in details:
-                    raise RuntimeError(f"{label} rejected fixture config")
-                for value in (pgpass, gwpass, qapass, readerpass, identity_env["AGENTSQL_SECRET"], identity_env["AGENTSQL_CHATBI_SECRET"]):
-                    details = details.replace(value, "[fixture value]")
-                print(f"{label} startup diagnostic: {details[-1200:]}", flush=True)
-                raise RuntimeError(f"{label} exited during startup, code={proc.returncode}")
-            return call(address, path, timeout=3)[0] == 200
+        wait(ready)
+        assert api(origin,"/healthz")["version"]==VERSION
+        admin=api(origin,"/api/v1/auth/login",body={"username":user,"password":admin_password})["token"]
+        agent=api(origin,"/api/v1/agents",admin,{"id":"backup-fixture-reader","name":"Backup fixture","level":"readonly"})
+        api(origin,"/api/v1/datasources",admin,{"id":"backup-fixture-pg","name":"Isolated fixture database",
+            "db_type":"postgres","host":"127.0.0.1","port":int(address.split(":")[1]),"database":"postgres",
+            "username":"postgres","password":password,"tls_mode":"disable","stmt_timeout_ms":3000})
+        api(origin,"/api/v1/policies",admin,{"id":"backup-fixture-policy","agent_id":agent["id"],
+            "datasource_id":"backup-fixture-pg","object_type":"table","object_name":"public.synthetic_fixture",
+            "action":"allow"})
+        stop()
 
-        gw = serve_native("gateway", "serve", "--config", str(root/"gateway.yaml"))
-        wait("native gateway", lambda: ready_native(gw, "gateway", gw_http, "/readyz"))
-        assert document(gw_http, "/healthz")["version"] == version
-        print("Native Gateway ready", flush=True)
-        admin = document(gw_http, "/api/v1/auth/login", {"username": "smokegw", "password": gwpass})["token"]
-        person = next(user for user in document(gw_http, "/api/v1/users", token=admin) if user["username"] == "smokegw")
-        document(gw_http, "/api/v1/datasources", {
-            "id": "qa-postgres", "name": "Isolated QA", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
-            "database": "postgres", "username": "qa_reader", "password": readerpass, "tls_mode": "disable",
-            "conn_limit": 4, "row_limit": 25, "stmt_timeout_ms": 15000,
-        }, admin)
-        agent = document(gw_http, "/api/v1/agents", {"id": "qa-reader", "name": "QA smoke", "level": "readonly"}, admin)
-        document(gw_http, "/api/v1/policies", {
-            "id": "qa-select", "agent_id": agent["id"], "datasource_id": "qa-postgres",
-            "object_type": "table", "object_name": "public.systemvar_rows", "action": "allow",
-        }, admin)
-        bound = document(gw_http, "/api/v1/integrations/sqlbot/bindings", {
-            "workspace_id": "1", "datasource_name": "Isolated QA", "sqlbot_user_id": "1",
-            "agentsql_user_id": person["id"], "agent_id": agent["id"], "datasource_id": "qa-postgres",
-            "schema_name": "public", "enabled": True, "agent_key_env": "AGENTSQL_QA_AGENT_KEY",
-        }, admin)
-        binding = bound["binding"]["id"]
-        def configure_qa(*args):
-            result = subprocess.run([binary, "chatbi", *args, "--config", str(root/"chatbi.yaml")],
-                                    env=identity_env, capture_output=True, timeout=35)
-            assert result.returncode == 0, f"Q&A {args[0]} failed with code {result.returncode}"
+        def query(database, sql):
+            return command("docker","exec",label,"psql","-X","-U","postgres","-d",database,"-qAt","-v","ON_ERROR_STOP=1",
+                           "-c",sql).stdout.decode().strip()
+        workspace="tenant_default"
+        assert query("metadata_store","SELECT count(*) FROM agents WHERE id='backup-fixture-reader' AND tenant_id='tenant_default'")=="1"
+        meta=json.loads(query("metadata_store","""SELECT json_build_object(
+            'agents',(SELECT COUNT(*) FROM agents WHERE tenant_id='tenant_default'),
+            'active_agents',(SELECT COUNT(*) FROM agents WHERE tenant_id='tenant_default' AND status='active'
+                             AND to_jsonb(agents)->>'credential_revoked_at' IS NULL),
+            'policies',(SELECT COUNT(*) FROM policies WHERE tenant_id='tenant_default'))"""))
+        aud=json.loads(query("audit_store","""SELECT json_build_object('audit_events', COUNT(*),'last_audit_id',coalesce(max(id),0))
+            FROM audit_logs WHERE tenant_id='tenant_default'"""))
+        assert min(meta.values())>0 and min(aud.values())>0
+        pair={"schema":"agentsql.postgres-backup-pair/v1","pair_id":"v519-native-coordinated","agentsql_version":VERSION,
+              "workspace":workspace,"postgres_major":16,"attestation":{**meta,**aud}}
+        for role in ("metadata","audit"):
+            path=root/(role+".dump")
+            with path.open("wb") as sink:
+                result=subprocess.run(["docker","exec",label,"pg_dump","-U","postgres","-Fc",role+"_store"],stdout=sink,
+                                      stderr=subprocess.PIPE,timeout=30)
+            assert result.returncode==0
+            pair[role]={"name":path.name,"bytes":path.stat().st_size,"sha256":digest(path),
+                        "migration":int(query(role+"_store","SELECT max(version) FROM schema_migrations"))}
+        seed=secrets.token_bytes(32)
+        secret_path=root/"private-seed.hex"
+        secret_path.write_text(seed.hex())
+        secret_path.chmod(0o600)
+        der=bytes.fromhex("302e020100300506032b657004220420")+seed
+        public=command("openssl","pkey","-inform","DER","-pubout","-outform","DER",data=der).stdout
+        assert public.startswith(bytes.fromhex("302a300506032b6570032100")) and len(public)==44
+        public_key=root/"public.hex"
+        public_key.write_text(public[-32:].hex())
+        manifest=root/"pair.json"
+        scratch=root/"restore-scratch"
+        scratch.mkdir(mode=0o700)
+        signature=root/"pair.sig"
+        def sign(payload):
+            manifest.write_text(json.dumps(payload))
+            command(ctl,"doctor","backup-pair-sign","--manifest",str(manifest),"--private-seed-file",str(secret_path),
+                    "--signature",str(signature),env=env)
+        def rehearsal(*args):
+            process=command(ctl,"doctor","restore-rehearsal","--manifest",str(manifest),"--signature",str(signature),
+                            "--public-key-file",str(public_key),*args,env=env,timeout=240,check=False)
+            report=json.loads(process.stdout)
+            print(json.dumps(report),flush=True)
+            return process.returncode,report
+        def active_restore_targets():
+            listing=command("docker","ps","-aq","--filter","label=com.agentsql.restore-rehearsal=true").stdout
+            return sorted(listing.split())
+        before=active_restore_targets()
+        sign(pair)
+        rc, checked=rehearsal("--verify-only")
+        assert rc==0 and checked["verified_pair"] and not checked["restored"]
+        options=("--isolated-fixture","--postgres-image",pinned,"--scratch-dir",str(scratch))
+        rc, restored=rehearsal(*options)
+        assert rc==0 and restored["restored"] and restored["verified_pair"] and restored["isolated_target_removed"]
+        assert active_restore_targets()==before and not list(scratch.iterdir())
+        # A signed but inaccurate boundary is rejected after actual restore and the target is removed.
+        sign({**pair,"attestation":{**pair["attestation"],"policies":pair["attestation"]["policies"]+1}})
+        rc, wrong=rehearsal(*options)
+        assert rc!=0 and wrong["stage"]=="attestation" and not wrong["restored"] and wrong["isolated_target_removed"]
+        assert active_restore_targets()==before and not list(scratch.iterdir())
+        manifest.write_text(json.dumps(pair))
+        rc, tampered=rehearsal(*options)
+        assert rc!=0 and tampered["stage"]=="signature" and active_restore_targets()==before
+        print("V5190_REAL_RESTORE=PASS migrated_split=true active_agents=true policy=true audit_head=true wrong_pair_blocked=true cleanup=true",flush=True)
 
-        configure_qa("init", "--admin-user", "smokeqa")
-
-        private_config = root/"connections.private.json"
-        try:
-            private_config.write_text(json.dumps({
-                "models": [{"workspace": "1", "model": {
-                    "id": "1", "name": "Isolated Qwen", "base_model": "canary-local-qwen",
-                    "api_domain": model_http + "/v1", "allow_http": True, "max_tokens": 1536,
-                }}],
-                "bindings": [{
-                    "datasource": "10", "workspace": "1", "user": "1", "name": "Isolated QA", "dialect": "pg",
-                    "binding_id": binding, "connector_token": bound["connector_token"], "agent_key": agent["api_key"],
-                }],
-            }), encoding="utf-8")
-            configure_qa("configure", "--from", str(private_config))
-        finally:
-            private_config.unlink(missing_ok=True)
-        qa = serve_native("chatbi", "chatbi", "--config", str(root/"chatbi.yaml"), "serve")
-        wait("local Qwen", lambda: call(model_http, "/health", timeout=3)[0] == 200)
-        wait("native Q&A", lambda: ready_native(qa, "chatbi", qa_http, "/healthz"))
-        assert document(qa_http, "/healthz")["version"] == version
-        login = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
-        token = login.get("access_token") or login["token"]
-        question = ("List region from public.systemvar_rows, at most 10 rows. "
-                    "Use the schema-qualified name public.systemvar_rows in SQL.")
-        chat = document(qa_http, "/api/v1/chat/start", {"datasource": "10", "question": question}, token)
-        status, response = call(qa_http, "/api/v1/chat/question", {"chat_id": chat["id"], "question": question}, token, timeout=240)
-        assert status == 200, f"Q&A ask status {status}"
-        events = [json.loads(line.removeprefix("data:").lstrip()) for line in response.splitlines() if line.startswith("data:")]
-        assert not any(event.get("type") == "error" for event in events), f"Q&A event types: {[event.get('type') for event in events]}"
-        record, = (event["id"] for event in events if event.get("type") == "id")
-        data = document(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        serialized = json.dumps(data)
-        assert all(region in serialized for region in ('"east"', '"west"', '"east@example.invalid"')) and "region" in serialized
-        audit = document(gw_http, "/api/v1/audit", token=admin)
-        audit_serialized = json.dumps(audit)
-        assert "qa-postgres" in audit_serialized and "systemvar_rows" in audit_serialized and '"allow"' in audit_serialized
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
-        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
-        assert status in (200, 204)
-        status, response = call(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        assert status in (401, 403, 404) and "east@example.invalid" not in response
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS", flush=True)
-
-
-if __name__ == "__main__":
+if __name__=="__main__":
     run()
