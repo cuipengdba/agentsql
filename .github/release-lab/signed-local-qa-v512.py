@@ -238,7 +238,7 @@ allow_gateway_http: true
         chat = document(qa_http, "/api/v1/chat/start", {"datasource": "10", "question": question}, token)
         status, response = call(qa_http, "/api/v1/chat/question", {"chat_id": chat["id"], "question": question}, token, timeout=240)
         assert status == 200, f"Q&A ask status {status}"
-        events = [json.loads(line[6:]) for line in response.splitlines() if line.startswith("data: ")]
+        events = [json.loads(line.removeprefix("data:").lstrip()) for line in response.splitlines() if line.startswith("data:")]
         assert not any(event.get("type") == "error" for event in events), f"Q&A event types: {[event.get('type') for event in events]}"
         record, = (event["id"] for event in events if event.get("type") == "id")
         data = document(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
@@ -248,7 +248,7 @@ allow_gateway_http: true
         audit_serialized = json.dumps(audit)
         assert "qa-postgres" in audit_serialized and "systemvar_rows" in audit_serialized and '"allow"' in audit_serialized
         print("V5120_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
-        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, token=admin, method="DELETE")
+        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
         assert status in (200, 204)
         status, response = call(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
         assert status in (401, 403, 404) and "east@example.invalid" not in response
