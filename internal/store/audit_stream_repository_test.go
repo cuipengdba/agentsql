@@ -58,13 +58,7 @@ func TestAuditStreamTenantCursorBackfillAndRollback(t *testing.T) {
 	require.NoError(t, transaction.Rollback())
 	assertStream()
 
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 31))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 30))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 29))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 28))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 27))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 26))
-	require.NoError(t, RollbackMetadataMigration(ctx, opened.auditDB, DialectSQLite, false, 25))
+	rollbackMetadataFixture(t, ctx, opened.auditDB, DialectSQLite, false, 24)
 	require.NoError(t, Migrate(ctx, opened.auditDB, DialectSQLite))
 	assertStream()
 	// A damaged stream must stop at the first missing committed tenant sequence.
