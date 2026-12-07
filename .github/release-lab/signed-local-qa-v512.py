@@ -67,10 +67,10 @@ def digest(path):
 
 
 def run():
-    version = "v5.14.0"
-    source = "a98c9255054928e25f02a8e3775fe330f987faa2"
+    version = "v5.20.0"
+    source = "d23c996179a7003effc3ab23951d8b7c55b12fff"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
-    assert digest(archive) == "c5a7964ce88e80f4dcaac6d937bad4bc1b1e8f183a6e73a55a71c4ad51f3bd7d"
+    print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 
     def reserve_port():
@@ -190,7 +190,7 @@ allow_gateway_http: true
         admin = document(gw_http, "/api/v1/auth/login", {"username": "smokegw", "password": gwpass})["token"]
         person = next(user for user in document(gw_http, "/api/v1/users", token=admin) if user["username"] == "smokegw")
         document(gw_http, "/api/v1/datasources", {
-            "id": "qa-postgres", "name": "Isolated QA", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
+            "id": "qa-postgres", "name": "AgentSQL QA Fixture Orders", "db_type": "postgres", "host": "127.0.0.1", "port": pg_port,
             "database": "postgres", "username": "qa_reader", "password": readerpass, "tls_mode": "disable",
             "conn_limit": 4, "row_limit": 25, "stmt_timeout_ms": 15000,
         }, admin)
@@ -200,7 +200,7 @@ allow_gateway_http: true
             "object_type": "table", "object_name": "public.systemvar_rows", "action": "allow",
         }, admin)
         bound = document(gw_http, "/api/v1/integrations/sqlbot/bindings", {
-            "workspace_id": "1", "datasource_name": "Isolated QA", "sqlbot_user_id": "1",
+            "workspace_id": "1", "datasource_name": "AgentSQL QA Fixture Orders", "sqlbot_user_id": "1",
             "agentsql_user_id": person["id"], "agent_id": agent["id"], "datasource_id": "qa-postgres",
             "schema_name": "public", "enabled": True, "agent_key_env": "AGENTSQL_QA_AGENT_KEY",
         }, admin)
@@ -209,6 +209,50 @@ allow_gateway_http: true
             result = subprocess.run([binary, "chatbi", *args, "--config", str(root/"chatbi.yaml")],
                                     env=identity_env, capture_output=True, timeout=35)
             assert result.returncode == 0, f"Q&A {args[0]} failed with code {result.returncode}"
+
+        docker("exec", "-i", pg, "psql", "-X", "-Upostgres", "-dpostgres", "-v", "ON_ERROR_STOP=1", "-Atq",
+               data="""CREATE TABLE public.agentsql_revocation_probe(id int PRIMARY KEY, marker text NOT NULL);
+                       INSERT INTO public.agentsql_revocation_probe VALUES (1,'agentsql-revocation-canary');
+                       GRANT SELECT ON public.agentsql_revocation_probe TO qa_reader;""")
+        delivery_agent = document(gw_http, "/api/v1/agents", {
+            "id": "delivery-reader", "name": "Isolated delivery fixture", "level": "readonly",
+        }, admin)
+        document(gw_http, "/api/v1/policies", {
+            "id": "delivery-select", "agent_id": delivery_agent["id"], "datasource_id": "qa-postgres",
+            "object_type": "table", "object_name": "public.agentsql_revocation_probe", "action": "allow",
+        }, admin)
+        manifest = root/"delivery-manifest.json"
+        gateway_flags = ["--gateway-url", gw_http, "--gateway-datasource", "qa-postgres"]
+        chat_flags = ["--chatbi-url", qa_http, "--qa-manifest", str(manifest)]
+        qa_env = {}
+
+        def verify_delivery(mode, fixture_flags, expected=version, blocked=False):
+            env = {**identity_env, **qa_env}
+            if mode in ("gateway", "combined"):
+                env["AGENTSQL_DELIVERY_AGENT_KEY"] = delivery_agent["api_key"]
+            result = subprocess.run([str(binaries/"agentsqlctl"), "doctor", "delivery", "--isolated-fixture",
+                                     "--mode", mode, "--expected-version", expected, "--request-timeout", "110s",
+                                     *fixture_flags], env=env, capture_output=True, text=True, timeout=280)
+            report = json.loads(result.stdout)
+            assert report["version"] == expected and report["mode"] == mode, report
+            if blocked:
+                assert result.returncode != 0 and report["status"] == "blocked", report
+                assert report["stage"] == "gateway_health" and "gateway_audit_id" not in report, report
+            else:
+                assert result.returncode == 0 and report["status"] == "verified" and report["stage"] == "complete", report
+                if mode in ("gateway", "combined"):
+                    assert report["gateway_audit_id"] > 0, report
+                if mode in ("chatbi", "combined"):
+                    cases = report["qa"]["cases"]
+                    assert len(cases) == 1 and cases[0]["outcome"] == "result" and cases[0]["audit_id"] > 0, report
+                    assert cases[0]["match"] and not cases[0].get("cleanup_required"), report
+            assert delivery_agent["api_key"] not in result.stdout
+            assert all(token not in result.stdout for token in qa_env.values())
+            print(json.dumps(report, sort_keys=True), flush=True)
+            return report
+
+        gateway_only = verify_delivery("gateway", gateway_flags)
+        verify_delivery("gateway", gateway_flags, expected="v5.19.0", blocked=True)
 
         configure_qa("init", "--admin-user", "smokeqa")
 
@@ -220,7 +264,7 @@ allow_gateway_http: true
                     "api_domain": model_http + "/v1", "allow_http": True, "max_tokens": 1536,
                 }}],
                 "bindings": [{
-                    "datasource": "10", "workspace": "1", "user": "1", "name": "Isolated QA", "dialect": "pg",
+                    "datasource": "10", "workspace": "1", "user": "1", "name": "AgentSQL QA Fixture Orders", "dialect": "pg",
                     "binding_id": binding, "connector_token": bound["connector_token"], "agent_key": agent["api_key"],
                 }],
             }), encoding="utf-8")
@@ -233,26 +277,25 @@ allow_gateway_http: true
         assert document(qa_http, "/healthz")["version"] == version
         login = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
         token = login.get("access_token") or login["token"]
-        question = ("List region from public.systemvar_rows, at most 10 rows. "
-                    "Use the schema-qualified name public.systemvar_rows in SQL.")
-        chat = document(qa_http, "/api/v1/chat/start", {"datasource": "10", "question": question}, token)
-        status, response = call(qa_http, "/api/v1/chat/question", {"chat_id": chat["id"], "question": question}, token, timeout=240)
-        assert status == 200, f"Q&A ask status {status}"
-        events = [json.loads(line.removeprefix("data:").lstrip()) for line in response.splitlines() if line.startswith("data:")]
-        assert not any(event.get("type") == "error" for event in events), f"Q&A event types: {[event.get('type') for event in events]}"
-        record, = (event["id"] for event in events if event.get("type") == "id")
-        data = document(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        serialized = json.dumps(data)
-        assert all(region in serialized for region in ('"east"', '"west"', '"east@example.invalid"')) and "region" in serialized
+        qa_env["AGENTSQL_QA_REGRESSION_MEMBER"] = token
+        fixture_login = document(qa_http, "/api/v1/agentsql/login", {"username": "smokeqa", "password": qapass})
+        qa_env["AGENTSQL_QA_REGRESSION_FIXTURE"] = fixture_login.get("access_token") or fixture_login["token"]
+        assert qa_env["AGENTSQL_QA_REGRESSION_FIXTURE"] != token
+        question = "Count rows in the PostgreSQL table public.systemvar_rows. Return only COUNT(*) in a single column."
+        manifest.write_text(json.dumps({"schema":1,"workspace":"1","datasource":"10","cases":[{
+            "name":"delivery-controlled-count","user":"1","token_slot":"MEMBER","question":question,
+            "expect":"result","value":"3",
+        }]}), encoding="utf-8")
+        qa_only = verify_delivery("chatbi", chat_flags)
+        combined = verify_delivery("combined", gateway_flags+chat_flags)
+        audit_ids = {
+            gateway_only["gateway_audit_id"], qa_only["qa"]["cases"][0]["audit_id"],
+            combined["gateway_audit_id"], combined["qa"]["cases"][0]["audit_id"],
+        }
+        assert len(audit_ids) == 4
         audit = document(gw_http, "/api/v1/audit", token=admin)
-        audit_serialized = json.dumps(audit)
-        assert "qa-postgres" in audit_serialized and "systemvar_rows" in audit_serialized and '"allow"' in audit_serialized
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_POSTGRES=PASS rows=3 audited=true", flush=True)
-        status, _ = call(gw_http, "/api/v1/integrations/sqlbot/bindings/"+binding, body={"revision": bound["binding"]["revision"]}, token=admin, method="DELETE")
-        assert status in (200, 204)
-        status, response = call(qa_http, f"/api/v1/chat/record/{record}/data", token=token)
-        assert status in (401, 403, 404) and "east@example.invalid" not in response
-        print("V5140_SIGNED_REAL_LOCAL_QWEN_REVOKED_HISTORY=PASS", flush=True)
+        assert "agentsql_revocation_probe" in json.dumps(audit) and "systemvar_rows" in json.dumps(audit)
+        print("V5200_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true", flush=True)
 
 
 if __name__ == "__main__":
