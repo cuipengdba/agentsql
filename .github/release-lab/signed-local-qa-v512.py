@@ -78,7 +78,7 @@ def run():
             tar.extractall(root, filter="data")
         binaries = root/f"agentsql-{version}-linux-amd64"
         network = "v5120-local-qa-" + secrets.token_hex(4)
-        docker("network", "create", "--internal", "--subnet", "10.249.212.0/28", network)
+        docker("network", "create", "--subnet", "10.249.212.0/28", network)
         stack.callback(docker, "network", "rm", network, check=False)
         pgpass, gwpass, qapass, readerpass = (secrets.token_hex(20) for _ in range(4))
         identity_env = {
@@ -112,7 +112,11 @@ def run():
                                 "--host", "0.0.0.0", "--port", "8080", "--alias", "canary-local-qwen"])
 
         def origin(container, port):
-            address = docker("port", container, f"{port}/tcp").stdout.strip()
+            mapping = docker("port", container, f"{port}/tcp", check=False)
+            if mapping.returncode:
+                state = docker("inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}}", container, check=False)
+                raise RuntimeError(f"Loopback port {port} unavailable: {state.stdout.strip()}")
+            address = mapping.stdout.strip()
             assert address.startswith("127.0.0.1:") and address.count(":") == 1
             return "http://" + address
 
