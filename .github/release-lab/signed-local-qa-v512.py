@@ -145,6 +145,8 @@ defaults:
   row_limit: 25
   max_conns_per_datasource: 5
   qps_per_agent: 10
+theme:
+  default: dark
 ''', encoding="utf-8")
         (root/"chatbi.yaml").write_text(f'''listen: "127.0.0.1:{qa_port}"
 store_path: "{root}/chatbi.db"
@@ -175,6 +177,9 @@ allow_gateway_http: true
                     raise RuntimeError(f"{label} could not load a packaged dependency")
                 if "failed to load config" in details or "config validation" in details:
                     raise RuntimeError(f"{label} rejected fixture config")
+                for value in (pgpass, gwpass, qapass, readerpass, identity_env["AGENTSQL_SECRET"], identity_env["AGENTSQL_CHATBI_SECRET"]):
+                    details = details.replace(value, "[fixture value]")
+                print(f"{label} startup diagnostic: {details[-1200:]}", flush=True)
                 raise RuntimeError(f"{label} exited during startup, code={proc.returncode}")
             return call(address, path, timeout=3)[0] == 200
 
