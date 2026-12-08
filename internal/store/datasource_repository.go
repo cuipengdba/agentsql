@@ -73,11 +73,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 
 // Get returns a datasource by ID with its encrypted password.
 func (repository *DatasourceRepository) Get(ctx context.Context, id string) (model.Datasource, error) {
+	return repository.getWith(ctx, repository.db, id)
+}
+
+func (repository *DatasourceRepository) getWith(ctx context.Context, queryer sqlExecutor, id string) (model.Datasource, error) {
 	tenantID, tenantErr := repository.requireTenant(ctx, "get datasource")
 	if tenantErr != nil {
 		return model.Datasource{}, tenantErr
 	}
-	datasource, err := scanDatasource(repository.db.QueryRowContext(ctx, repository.bind(`
+	datasource, err := scanDatasource(queryer.QueryRowContext(ctx, repository.bind(`
 SELECT id, tenant_id, name, db_type, host, port, database, username, password_enc,
        conn_limit, stmt_timeout_ms, row_limit, tls_mode, tls_server_name,
        tls_ca_file, trust_server_certificate, read_control_json, created_at, updated_at

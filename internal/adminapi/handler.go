@@ -228,6 +228,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v1/agent-access", handler.agentAccessUpdate)
 	mux.HandleFunc("POST /api/v1/agents", handler.agentsCreate)
 	mux.HandleFunc("GET /api/v1/agents/{id}", handler.agentsGet)
+	mux.HandleFunc("POST /api/v1/agents/{id}/effective-access", handler.agentEffectiveAccess)
 	mux.HandleFunc("PUT /api/v1/agents/{id}", handler.agentsUpdate)
 	mux.HandleFunc("DELETE /api/v1/agents/{id}", handler.agentsDelete)
 	mux.HandleFunc("POST /api/v1/agents/{id}/rotate-key", handler.agentsRotate)

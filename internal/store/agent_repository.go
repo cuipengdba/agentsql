@@ -55,11 +55,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
 
 // Get returns an agent by ID.
 func (repository *AgentRepository) Get(ctx context.Context, id string) (model.Agent, error) {
+	return repository.getWith(ctx, repository.db, id)
+}
+
+func (repository *AgentRepository) getWith(ctx context.Context, queryer sqlExecutor, id string) (model.Agent, error) {
 	tenantID, tenantErr := repository.requireTenant(ctx, "get agent")
 	if tenantErr != nil {
 		return model.Agent{}, tenantErr
 	}
-	agent, err := scanAgent(repository.db.QueryRowContext(ctx, repository.bind(`
+	agent, err := scanAgent(queryer.QueryRowContext(ctx, repository.bind(`
 SELECT `+agentColumns+`
 FROM agents
 WHERE id = ? AND tenant_id = ?`), id, tenantID))

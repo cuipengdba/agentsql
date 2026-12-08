@@ -10,11 +10,28 @@ AgentSQL 是独立 AI 问数 Agent 与独立 MCP Server 数据库安全网关的
 
 默认拒绝是各数据库适配的前提。连接或 PG 协议兼容不等于完整生产支持，也不自动获得 PostgreSQL B2 列级授权或 B5 跨请求事务能力。厂商版本、兼容模式、驱动、许可和部署拓扑变化后需要重新验证。
 
+## v6 系列计划
+
+| 版本 | 目标 |
+| --- | --- |
+| v6.0.0 | Agent 有效权限中心、当前配置与权限上限预览 |
+| v6.1.0 | 企业身份生命周期、目录同步与 Agent 凭据 |
+| v6.2.0 | 数据标签、行列权限与策略变更校验 |
+| v6.3.0 | 按风险分派审批、限时授权与外部工单 |
+| v6.4.0 | 多表指标、维度及已验证问题库 |
+| v6.5.0 | 问数评测与模型切换回归 |
+| v6.6.0 | MCP 数据工具目录、参数、额度与撤权 |
+| v6.7.0 | 连续审计对账、外部接收与导出治理 |
+| v6.8.0 | 指定 PostgreSQL 数据修复模板试点 |
+| v6.9.0 | MySQL 受控问数与高频工作台任务 |
+| v6.10.0 | 三种形态的多节点部署、升级与恢复验收 |
+
 ## 版本状态
 
 | 版本 | 状态 | 已确认或目标范围 |
 | --- | --- | --- |
-| v5.1.0 | 开发中 | [临时授权盘点与排障](docs/v5.1.0-design.md) |
+| v5.20.0 | [正式发布](https://github.com/cuipengdba/agentsql/releases/tag/v5.20.0) | [三种部署交付验证](docs/v5.20.0-delivery-baseline.md) |
+| v5.1.0 | [正式发布](https://github.com/cuipengdba/agentsql/releases/tag/v5.1.0) | [临时授权盘点与排障](docs/v5.1.0-design.md) |
 | v5.0.0 | [发布页](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent 权限中心](docs/v5.0.0-agent-access.md)，包含工作空间权限上限、临时授权、撤权和审计。 |
 | v4.26.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)） | 文件导入、精确问数结果和多指标图表单位。[使用指南](docs/v4.26.0-query-guide.md) · [验收与边界](docs/v4.26.0-acceptance.md)。 |
 | v4.25.0 | 已发布（[Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)） | 授权候选排序、追问补全和向量索引恢复。[使用指南](docs/v4.25.0-query-guide.md) · [验收与边界](docs/v4.25.0-acceptance.md)。 |

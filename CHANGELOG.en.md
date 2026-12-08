@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.0.0]
+
+- [Agent Effective Access Center](docs/en/v6.0.0-effective-access.md). Inspect policies, masking, credentials, and temporary grants in one metadata snapshot, and compare current and proposed ceilings.
+
 ## [v5.20.0]
 
 - [Three-mode delivery verification](docs/en/v5.20.0-delivery-baseline.md). Verify version, real queries, audits, and cleanup for standalone MCP Gateway, standalone Q&A, and combined deployments.

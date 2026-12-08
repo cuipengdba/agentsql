@@ -157,11 +157,16 @@ func (repository *TaskReadGrantRepository) List(ctx context.Context) ([]model.Ta
 }
 
 func (repository *TaskReadGrantRepository) ListByAgent(ctx context.Context, agentID string) ([]model.TaskReadGrant, error) {
+	return repository.listByScope(ctx, repository.db, agentID, "", time.Now().UTC(), 0)
+}
+
+func (repository *TaskReadGrantRepository) listByScope(
+	ctx context.Context, queryer policyQueryer, agentID, datasourceID string, now time.Time, limit int,
+) ([]model.TaskReadGrant, error) {
 	tenantID, err := repository.requireTenant(ctx, "list task read grants")
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
 	query := `
 SELECT g.id, g.tenant_id, g.issuer_user_id, g.agent_id, g.datasource_id, g.sql_sha256,
        g.key_hash, g.expires_at, g.revoked_at, g.created_at, g.max_uses, g.used_count,
@@ -185,8 +190,16 @@ WHERE g.tenant_id = ?`
 		query += ` AND g.agent_id = ?`
 		args = append(args, agentID)
 	}
+	if datasourceID != "" {
+		query += ` AND g.datasource_id = ?`
+		args = append(args, datasourceID)
+	}
 	query += ` ORDER BY g.created_at DESC, g.id DESC`
-	rows, err := repository.db.QueryContext(ctx, repository.bind(query), args...)
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := queryer.QueryContext(ctx, repository.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list task read grants: %w", err)
 	}
