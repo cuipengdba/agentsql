@@ -316,7 +316,7 @@ allow_gateway_http: true
             "datasource_id": "qa-postgres", "sql": "SELECT id FROM public.systemvar_rows",
         }, admin)
         assert denied["current"]["sql_state"] == "table_blocked"
-        mcp = runpy.run_path("scripts/test-gateway-query-budget-postgres.py")["MCP"]
+        mcp = runpy.run_path("reviewed-source/scripts/test-gateway-query-budget-postgres.py")["MCP"]
         client = mcp(gw_http, delivery_agent["api_key"])
         hidden = client.query("SELECT id FROM public.systemvar_rows", "qa-postgres")
         assert hidden.get("decision") == "deny", "Gateway must match the inventory table denial"

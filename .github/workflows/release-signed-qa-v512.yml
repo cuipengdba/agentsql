@@ -13,6 +13,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Check out the exact product source for the MCP client fixture
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 9e76bce3203faf3f99ef53eb67181bdc586a505d
+          path: reviewed-source
+          persist-credentials: false
       - name: Verify current production binary and local model with isolated PostgreSQL
         shell: bash
         env:
