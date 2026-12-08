@@ -159,7 +159,7 @@ func TestTaskReadGrantRequestRollbackRevokesIssuedKeys(t *testing.T) {
 	require.NoError(t, err)
 	current, latest, err := MetadataMigrationVersions(ctx, opened.metaDB, DialectSQLite, false)
 	require.NoError(t, err)
-	require.Equal(t, 33, current)
+	require.Equal(t, 34, current)
 	require.Equal(t, current, latest)
 	rollbackMetadataFixture(t, ctx, opened.metaDB, DialectSQLite, false, 18)
 	var revokedCount int
@@ -199,7 +199,7 @@ func TestV070SQLiteSchemaUpgradeAndBackupRestorePreserveExistingGrant(t *testing
 	require.NoError(t, err)
 	options := MetadataOptions{Driver: DialectSQLite, SQLitePath: path, AutoMigrate: false}
 	_, err = OpenMetadata(ctx, options, []byte(testSecret))
-	require.ErrorContains(t, err, "current=18 latest=33")
+	require.ErrorContains(t, err, "current=18 latest=34")
 	raw, err = sql.Open("sqlite", path)
 	require.NoError(t, err)
 	require.NoError(t, MigrateMetadata(ctx, raw, DialectSQLite, false))
@@ -218,7 +218,7 @@ func TestV070SQLiteSchemaUpgradeAndBackupRestorePreserveExistingGrant(t *testing
 	current, latest, err := MetadataMigrationVersions(ctx, raw, DialectSQLite, false)
 	require.NoError(t, err)
 	require.Equal(t, 18, current)
-	require.Equal(t, 33, latest)
+	require.Equal(t, 34, latest)
 	var stillPresent int
 	require.NoError(t, raw.QueryRowContext(ctx,
 		`SELECT count(*) FROM task_read_grants WHERE id = ? AND revoked_at IS NULL`, legacy.ID).Scan(&stillPresent))
