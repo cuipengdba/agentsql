@@ -1,7 +1,7 @@
-name: AgentSQL v6.0.0 isolated local Qwen Q&A smoke
+name: AgentSQL v6.2.0 isolated local Qwen Q&A smoke
 on:
   push:
-    branches: [release-lab/v6.0-live-verification]
+    branches: [release-lab/v6.2-live-verification]
 permissions:
   contents: read
   actions: read
@@ -16,7 +16,7 @@ jobs:
       - name: Check out the exact product source for the MCP client fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 9e76bce3203faf3f99ef53eb67181bdc586a505d
+          ref: ae0cae6b568cafe8a42c67bc8b10de9428dbe0e6
           path: reviewed-source
           persist-credentials: false
       - name: Verify current production binary and local model with isolated PostgreSQL
@@ -28,25 +28,25 @@ jobs:
           arg="$RUNNER_TEMP/qa-native"
           mkdir -p "$arg" "$RUNNER_TEMP/qa-model"
           for i in $(seq 1 70); do
-            state=$(gh run view 48054968600 --repo cuipengdba/agentsql --json status --jq .status)
+            state=$(gh run view 48088458713 --repo cuipengdba/agentsql --json status --jq .status)
             if test "$state" = completed; then break; fi
             sleep 15
           done
-          gh run view 48054968600 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; d=json.load(sys.stdin); assert d == {'headSha':'bdd37a9ae1692e2fdf5b132e0a4568a9880afeeb','conclusion':'success'}"
-          gh run download 48054968600 --repo cuipengdba/agentsql --name native-v6.0.0-amd64 --dir "$arg"
+          gh run view 48088458713 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; d=json.load(sys.stdin); assert d == {'headSha':'0970a9f3b43159e3409d255510dd2efff548bf12','conclusion':'success'}"
+          gh run download 48088458713 --repo cuipengdba/agentsql --name native-v6.2.0-amd64 --dir "$arg"
           (cd "$arg" && sha256sum -c SHA256SUMS.hosted)
-          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="9e76bce3203faf3f99ef53eb67181bdc586a505d"' "$arg/build-receipt.json"
-          export AGENTSQL_QA_NATIVE_ARCHIVE="$arg/agentsql-v6.0.0-linux-amd64.tar.gz"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="ae0cae6b568cafe8a42c67bc8b10de9428dbe0e6"' "$arg/build-receipt.json"
+          export AGENTSQL_QA_NATIVE_ARCHIVE="$arg/agentsql-v6.2.0-linux-amd64.tar.gz"
           model=Qwen3-0.6B-Q8_0.gguf
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 2             -o "$RUNNER_TEMP/qa-model/$model" "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/$model"
           docker pull --quiet debian:12
           docker pull --quiet postgres:18
           docker pull --quiet ghcr.io/ggml-org/llama.cpp@sha256:8c74db29f1a2bef3f0a331b52c4d6214601dfceed4bee0b94cc48b3b23ff257d
           python3 -u .github/release-lab/signed-local-qa-v512.py | tee "$RUNNER_TEMP/signed-local-qa-smoke.log"
-          grep -Fx 'V6000_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true' "$RUNNER_TEMP/signed-local-qa-smoke.log"
-          grep -q '^V6000_EFFECTIVE_ACCESS=PASS ' "$RUNNER_TEMP/signed-local-qa-smoke.log"
+          grep -Fx 'V6200_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true' "$RUNNER_TEMP/signed-local-qa-smoke.log"
+          grep -q '^V6200_EFFECTIVE_ACCESS=PASS ' "$RUNNER_TEMP/signed-local-qa-smoke.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: v6000-live-native-qa
+          name: v6200-live-native-qa
           path: ${{ runner.temp }}/signed-local-qa-smoke.log
           retention-days: 3
