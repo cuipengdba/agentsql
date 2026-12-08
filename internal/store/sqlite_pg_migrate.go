@@ -408,6 +408,17 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "tenant_id", kind: migrationText}, {name: "directory_id", kind: migrationText}, {name: "group_id", kind: migrationText},
 		{name: "user_id", kind: migrationText},
 	}},
+	{name: "data_tags", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "tag_key", kind: migrationText},
+		{name: "display_name", kind: migrationText}, {name: "created_at", kind: migrationTime},
+	}},
+	{name: "data_tag_policy_columns", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "tag_key", kind: migrationText}, {name: "policy_id", kind: migrationText},
+		{name: "column_ordinal", kind: migrationInt32}, {name: "column_name", kind: migrationText},
+		{name: "column_type_digest", kind: migrationText}, {name: "relation_binding_id", kind: migrationText},
+		{name: "catalog_fingerprint", kind: migrationText}, {name: "policy_revision", kind: migrationInt64},
+		{name: "created_at", kind: migrationTime},
+	}},
 	{name: "user_mfa", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "tenant_id", kind: migrationText}, {name: "user_id", kind: migrationText}, {name: "secret_ciphertext", kind: migrationText},
 		{name: "status", kind: migrationText}, {name: "last_counter", kind: migrationInt64},

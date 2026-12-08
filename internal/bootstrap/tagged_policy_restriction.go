@@ -1,0 +1,75 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
+	"github.com/cuipengdba/agentsql/internal/model"
+	"github.com/cuipengdba/agentsql/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// RestrictTaggedPolicy verifies the current enrolled columns without executing
+// a business query and keeps the relation locked until the policy is committed.
+func (runtime *Runtime) RestrictTaggedPolicy(ctx context.Context, actorID, tagKey, policyID, digest string) (store.TaggedPolicyRestriction, error) {
+	if runtime == nil || runtime.Store == nil || runtime.business == nil {
+		return store.TaggedPolicyRestriction{}, errors.New("PostgreSQL column verification is unavailable")
+	}
+	return runtime.Store.ApplyTaggedPolicyRestriction(ctx, actorID, tagKey, policyID, digest, runtime.verifyTaggedPolicy)
+}
+
+func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model.Datasource, policy model.Policy) (func() error, error) {
+	binding := policy.RelationBinding
+	columns := make(map[int]model.PolicyColumnPermission)
+	projection := make([]string, 0)
+	for _, permission := range policy.ColumnPermissions {
+		if prior, exists := columns[permission.ColumnOrdinal]; exists {
+			if prior.ColumnName != permission.ColumnName || prior.ColumnTypeDigest != permission.ColumnTypeDigest {
+				return nil, store.ErrTaggedColumnRevision
+			}
+			continue
+		}
+		if len(columns) == store.MaxTaggedPolicyColumns {
+			return nil, store.ErrTaggedColumnRevision
+		}
+		columns[permission.ColumnOrdinal] = permission
+		projection = append(projection, pgx.Identifier{permission.ColumnName}.Sanitize())
+	}
+	relationName := pgx.Identifier{binding.SchemaName, binding.RelationName}.Sanitize()
+	proof := "SELECT " + strings.Join(projection, ", ") + " FROM " + relationName
+	lease, err := runtime.business.BindPostgresPolicySelect(ctx, datasource, runtime.secret, proof, executor.DefaultLimits)
+	if err != nil {
+		return nil, errors.Join(store.ErrTaggedColumnRevision, err)
+	}
+	enrollment := lease.Enrollment
+	if len(enrollment.Relations) != 1 || enrollment.StatementClass != "SELECT" || len(enrollment.WriteTargets) != 0 {
+		_ = lease.Close()
+		return nil, store.ErrTaggedColumnRevision
+	}
+	relation := enrollment.Relations[0]
+	if relation.Kind != 'r' || relation.CatalogFingerprint != *binding.CatalogFingerprint ||
+		executor.PostgresStableObjectID(relation.DatabaseOID, relation.RelationOID) != *binding.StableObjectID {
+		_ = lease.Close()
+		return nil, store.ErrTaggedColumnRevision
+	}
+	proven := make(map[int]bool, len(columns))
+	for _, use := range enrollment.ColumnUses {
+		ordinal := int(use.Attnum)
+		column, ok := columns[ordinal]
+		if !ok || use.RelationOID != relation.RelationOID || column.ColumnName != use.Name ||
+			column.ColumnTypeDigest != executor.PostgresColumnTypeDigest(use.TypeOID, use.TypeModifier, use.CollationOID) {
+			_ = lease.Close()
+			return nil, store.ErrTaggedColumnRevision
+		}
+		if use.Usage == "output" {
+			proven[ordinal] = true
+		}
+	}
+	if len(proven) != len(columns) {
+		_ = lease.Close()
+		return nil, store.ErrTaggedColumnRevision
+	}
+	return lease.Close, nil
+}
