@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.5.0]
+
+- [Q&A model regression](docs/en/v6.5.0-model-regression.md). Compare two models with the same access rules and expected results in an isolated synthetic workspace.
+
 ## [v6.4.0]
 
 - [Joined metrics and verified questions](docs/en/v6.4.0-managed-metric-questions.md). Add a registered join, a grouping dimension, and published questions within one PostgreSQL binding.

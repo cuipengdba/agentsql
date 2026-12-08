@@ -3,9 +3,47 @@ package chatbi
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 )
+
+func TestNativeAskSelectsMappedModelAndStopsAfterMappingWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	service, principal, gateway, model, token := serviceFixture(t)
+	global := ModelConfig{ID: "30", Model: "baseline", Endpoint: "https://localhost/v1"}
+	activateModelCatalogFixture(t, service.Store, global)
+	candidate := ModelConfig{ID: "31", Model: "candidate", Endpoint: "https://localhost/v1"}
+	if err := service.Store.put(ctx, modelCatalogKey(candidate.ID), candidate, 0); err != nil {
+		t.Fatal(err)
+	}
+	mapping := modelMappingKey(candidate.ID, principal.Workspace)
+	if err := service.Store.put(ctx, mapping, catalogModelMapping{Model: candidate.ID, Workspace: principal.Workspace}, 0); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := service.Start(ctx, principal, "10", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHandler(service, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf(`{"chat_id":%q,"question":"show amount","model_id":%q}`, chat.ID, candidate.ID)
+	path := "/api/v1/agentsql/chat/ask"
+	response := accountRequest(t, handler, http.MethodPost, path, body, token)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model_id":"31"`) || model.last.ID != candidate.ID || gateway.queries != 1 {
+		t.Fatalf("mapped model was not used: HTTP %d, model %s, queries %d", response.Code, model.last.ID, gateway.queries)
+	}
+	if err := service.Store.delete(ctx, mapping, 1); err != nil {
+		t.Fatal(err)
+	}
+	response = accountRequest(t, handler, http.MethodPost, path, body, token)
+	if response.Code != http.StatusBadGateway || model.calls != 1 || gateway.queries != 1 {
+		t.Fatalf("removed mapping reached generation or query: HTTP %d, model calls %d, queries %d", response.Code, model.calls, gateway.queries)
+	}
+}
 
 func activateModelCatalogFixture(t *testing.T, store *Store, model ModelConfig) {
 	t.Helper()

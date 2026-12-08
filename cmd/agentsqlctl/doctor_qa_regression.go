@@ -33,10 +33,16 @@ var (
 )
 
 type qaRegressionManifest struct {
-	Schema     int                `json:"schema"`
-	Workspace  string             `json:"workspace"`
-	Datasource string             `json:"datasource"`
-	Cases      []qaRegressionCase `json:"cases"`
+	Schema     int                 `json:"schema"`
+	Workspace  string              `json:"workspace"`
+	Datasource string              `json:"datasource"`
+	Models     *qaRegressionModels `json:"models,omitempty"`
+	Cases      []qaRegressionCase  `json:"cases"`
+}
+
+type qaRegressionModels struct {
+	Baseline  string `json:"baseline"`
+	Candidate string `json:"candidate"`
 }
 
 type qaRegressionCase struct {
@@ -58,6 +64,8 @@ type qaRegressionReport struct {
 
 type qaRegressionResult struct {
 	Name            string `json:"name"`
+	ModelRole       string `json:"model_role,omitempty"`
+	AskMilliseconds *int64 `json:"ask_ms,omitempty"`
 	Outcome         string `json:"outcome"`
 	Stage           string `json:"stage"`
 	Match           bool   `json:"match"`
@@ -144,9 +152,12 @@ func readQARegression(path string) (qaRegressionManifest, error) {
 	decoder := json.NewDecoder(bytes.NewReader(input))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&manifest) != nil || decoder.Decode(new(any)) != io.EOF ||
-		manifest.Schema != 1 || !validQAID(manifest.Workspace) || !validQAID(manifest.Datasource) ||
+		!validQAID(manifest.Workspace) || !validQAID(manifest.Datasource) ||
 		len(manifest.Cases) == 0 || len(manifest.Cases) > 16 {
-		return manifest, errors.New("qa-regression requires a valid schema-1 manifest with 1 to 16 cases")
+		return manifest, errors.New("qa-regression requires a valid manifest with 1 to 16 cases")
+	}
+	if !manifest.validModels() {
+		return manifest, errors.New("qa-regression requires schema 1 without model selection or schema 2 with two distinct workspace models")
 	}
 	names := make(map[string]bool, len(manifest.Cases))
 	for i, entry := range manifest.Cases {
@@ -159,6 +170,22 @@ func readQARegression(path string) (qaRegressionManifest, error) {
 		names[entry.Name] = true
 	}
 	return manifest, nil
+}
+
+func (manifest qaRegressionManifest) validModels() bool {
+	if manifest.Schema == 1 {
+		return manifest.Models == nil
+	}
+	if manifest.Schema != 2 || manifest.Models == nil || !validQAID(manifest.Models.Baseline) ||
+		!validQAID(manifest.Models.Candidate) || manifest.Models.Baseline == manifest.Models.Candidate {
+		return false
+	}
+	for _, entry := range manifest.Cases {
+		if entry.Metric == "" && entry.Expect == "result" {
+			return true
+		}
+	}
+	return false
 }
 
 func (entry qaRegressionCase) validExpectation() bool {
@@ -295,18 +322,25 @@ func (api qaRegressionAPI) run(ctx context.Context, manifest qaRegressionManifes
 		return report
 	}
 	report.Status = "verified"
-	for _, entry := range manifest.Cases {
-		result := api.runCase(ctx, manifest, tokens[entry.Token], entry)
+	addResult := func(result qaRegressionResult) {
 		if !result.Match || result.CleanupRequired {
 			report.Status = "mismatch"
 		}
 		report.Cases = append(report.Cases, result)
 	}
+	for _, entry := range manifest.Cases {
+		if manifest.Models != nil && entry.Metric == "" {
+			addResult(api.runCase(ctx, manifest, tokens[entry.Token], entry, "baseline", manifest.Models.Baseline))
+			addResult(api.runCase(ctx, manifest, tokens[entry.Token], entry, "candidate", manifest.Models.Candidate))
+		} else {
+			addResult(api.runCase(ctx, manifest, tokens[entry.Token], entry, "", ""))
+		}
+	}
 	return report
 }
 
-func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionManifest, token string, entry qaRegressionCase) (result qaRegressionResult) {
-	result = qaRegressionResult{Name: entry.Name, Stage: "identity"}
+func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionManifest, token string, entry qaRegressionCase, modelRole, model string) (result qaRegressionResult) {
+	result = qaRegressionResult{Name: entry.Name, Stage: "identity", ModelRole: modelRole}
 	var account struct {
 		ID        string `json:"id"`
 		Workspace string `json:"oid"`
@@ -345,6 +379,9 @@ func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionMan
 	result.Stage = "ask"
 	path := "/api/v1/agentsql/chat/ask"
 	input := map[string]any{"chat_id": chat.ID, "question": entry.Question}
+	if model != "" {
+		input["model_id"] = model
+	}
 	if entry.Metric != "" {
 		path = "/api/v1/agentsql/metrics/" + entry.Metric + "/ask"
 		input["version"] = entry.Version
@@ -354,6 +391,7 @@ func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionMan
 		Chat   string `json:"chat_id"`
 		Source string `json:"datasource"`
 		Error  string `json:"error"`
+		Model  string `json:"model_id"`
 		Metric *struct {
 			ID      string `json:"id"`
 			Version int    `json:"version"`
@@ -365,12 +403,17 @@ func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionMan
 			Truncated bool                         `json:"truncated"`
 		} `json:"data"`
 	}
+	started := time.Now()
 	result.Outcome = api.call(ctx, http.MethodPost, path, token, input, &answer)
+	if model != "" {
+		elapsed := time.Since(started).Milliseconds()
+		result.AskMilliseconds = &elapsed
+	}
 	if result.Outcome != "ok" {
 		result.Match = entry.Expect == result.Outcome
 		return result
 	}
-	if !answer.Finish || answer.Error != "" || answer.Chat != chat.ID || answer.Source != manifest.Datasource ||
+	if !answer.Finish || answer.Error != "" || answer.Chat != chat.ID || answer.Source != manifest.Datasource || answer.Model != model ||
 		answer.Data == nil || answer.Data.Truncated || answer.Data.Audit < 1 ||
 		(entry.Metric == "" && answer.Metric != nil) ||
 		(entry.Metric != "" && (answer.Metric == nil || answer.Metric.ID != entry.Metric || answer.Metric.Version != entry.Version)) {
