@@ -5,6 +5,7 @@ from hashlib import file_digest
 from pathlib import Path
 import json
 import os
+import runpy
 import secrets
 import socket
 import subprocess
@@ -67,8 +68,8 @@ def digest(path):
 
 
 def run():
-    version = "v5.20.0"
-    source = "d23c996179a7003effc3ab23951d8b7c55b12fff"
+    version = "v6.0.0"
+    source = "9e76bce3203faf3f99ef53eb67181bdc586a505d"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
     print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
@@ -83,7 +84,7 @@ def run():
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(root, filter="data")
         binaries = root/f"agentsql-{version}-linux-amd64"
-        network = "v5120-local-qa-" + secrets.token_hex(4)
+        network = "v6000-local-qa-" + secrets.token_hex(4)
         docker("network", "create", "--subnet", "10.249.212.0/28", network)
         stack.callback(docker, "network", "rm", network, check=False)
         pgpass, gwpass, qapass, readerpass = (secrets.token_hex(20) for _ in range(4))
@@ -226,7 +227,7 @@ allow_gateway_http: true
         chat_flags = ["--chatbi-url", qa_http, "--qa-manifest", str(manifest)]
         qa_env = {}
 
-        def verify_delivery(mode, fixture_flags, expected=version, blocked=False):
+        def verify_delivery(mode, fixture_flags, expected=version, blocked=False, blocked_stage=None):
             env = {**identity_env, **qa_env}
             if mode in ("gateway", "combined"):
                 env["AGENTSQL_DELIVERY_AGENT_KEY"] = delivery_agent["api_key"]
@@ -235,9 +236,9 @@ allow_gateway_http: true
                                      *fixture_flags], env=env, capture_output=True, text=True, timeout=280)
             report = json.loads(result.stdout)
             assert report["version"] == expected and report["mode"] == mode, report
-            if blocked:
+            if blocked or blocked_stage:
                 assert result.returncode != 0 and report["status"] == "blocked", report
-                assert report["stage"] == "gateway_health" and "gateway_audit_id" not in report, report
+                assert report["stage"] == (blocked_stage or "gateway_health") and not report.get("gateway_audit_id"), report
             else:
                 assert result.returncode == 0 and report["status"] == "verified" and report["stage"] == "complete", report
                 if mode in ("gateway", "combined"):
@@ -288,6 +289,69 @@ allow_gateway_http: true
         }]}), encoding="utf-8")
         qa_only = verify_delivery("chatbi", chat_flags)
         combined = verify_delivery("combined", gateway_flags+chat_flags)
+        chat = document(qa_http, "/api/v1/chat/start",
+                        {"datasource": "10", "question": "AgentSQL synthetic regression", "origin": 0}, token)
+        answer = document(qa_http, "/api/v1/agentsql/chat/ask",
+                          {"chat_id": chat["id"], "question": question}, token)
+        assert answer["finish"] and answer["data"]["audit_id"] > 0
+        rows = answer["data"]["data"]
+        assert len(rows) == 1 and [str(value) for value in rows[0].values()] == ["3"]
+        record_id = answer["id"]
+        history_path = f"/api/v1/chat/record/{record_id}/data"
+        export_path = f"/api/v1/agentsql/record/{record_id}/export.csv"
+        assert document(qa_http, history_path, token=token)["audit_id"] > 0
+        assert call(qa_http, export_path, token=token)[0] == 200
+
+        endpoint = "/api/v1/agents/delivery-reader/effective-access"
+        sql = "SELECT marker FROM public.agentsql_revocation_probe WHERE id=1"
+        payload = {"datasource_id": "qa-postgres", "sql": sql, "proposed_ceiling": "disabled"}
+        sampled = document(gw_http, endpoint, payload, admin)
+        assert sampled["current"]["sql_state"] == "table_candidate"
+        assert sampled["current"]["sql_objects"][0]["allow_policy_ids"] == ["delivery-select"]
+        assert sampled["proposed"]["key_state"] == "workspace_paused"
+        assert sampled["proposed"]["sql_state"] == "identity_blocked"
+        verify_delivery("gateway", gateway_flags)
+
+        denied = document(gw_http, endpoint, {
+            "datasource_id": "qa-postgres", "sql": "SELECT id FROM public.systemvar_rows",
+        }, admin)
+        assert denied["current"]["sql_state"] == "table_blocked"
+        mcp = runpy.run_path("scripts/test-gateway-query-budget-postgres.py")["MCP"]
+        client = mcp(gw_http, delivery_agent["api_key"])
+        hidden = client.query("SELECT id FROM public.systemvar_rows", "qa-postgres")
+        assert hidden.get("decision") == "deny", "Gateway must match the inventory table denial"
+        assert not (hidden.get("data") or {}).get("result")
+
+        document(gw_http, "/api/v1/mask_rules", {
+            "id": "delivery-mask-marker", "datasource_id": "qa-postgres",
+            "schema_name": "public", "table_name": "agentsql_revocation_probe",
+            "column_name": "marker", "sensitive_type": "generic", "algo": "block",
+        }, admin)
+        sampled = document(gw_http, endpoint, payload, admin)
+        assert any(rule["id"] == "delivery-mask-marker" and rule["method"] == "block" for rule in sampled["mask_rules"])
+        masked = client.query(sql, "qa-postgres")
+        assert masked.get("decision") == "allow", "Approved query must return a masked result"
+        data = masked.get("data") or {}
+        assert data["audit_id"] > 0 and data["result"]["Rows"]
+        assert "agentsql-revocation-canary" not in json.dumps(data["result"])
+
+        ceiling = document(gw_http, "/api/v1/agent-access", token=admin)
+        status, _ = call(gw_http, "/api/v1/agent-access", {"mode": "disabled", "revision": ceiling["revision"]},
+                         admin, method="PUT")
+        assert status == 200, f"Ceiling update returned HTTP {status}"
+        sampled = document(gw_http, endpoint, payload, admin)
+        assert sampled["current"]["key_state"] == "workspace_paused"
+        assert sampled["current"]["sql_state"] == "identity_blocked"
+        verify_delivery("gateway", gateway_flags, blocked_stage="gateway_query")
+        history_status, history_body = call(qa_http, history_path, token=token)
+        export_status, _ = call(qa_http, export_path, token=token)
+        assert history_status in (401, 403, 404, 502, 503) or (
+            history_status == 200 and json.loads(history_body).get("data") is None
+        ), f"Unexpected access to revoked history: HTTP {history_status}"
+        assert export_status in (401, 403, 404, 502, 503), f"Unexpected access to revoked export: HTTP {export_status}"
+        print("V6000_EFFECTIVE_ACCESS=PASS table_allow=true table_deny=true mask=true ceiling_preview=true"
+              f" ceiling_applied=true history_http={history_status} export_http={export_status}", flush=True)
+
         audit_ids = {
             gateway_only["gateway_audit_id"], qa_only["qa"]["cases"][0]["audit_id"],
             combined["gateway_audit_id"], combined["qa"]["cases"][0]["audit_id"],
@@ -295,7 +359,7 @@ allow_gateway_http: true
         assert len(audit_ids) == 4
         audit = document(gw_http, "/api/v1/audit", token=admin)
         assert "agentsql_revocation_probe" in json.dumps(audit) and "systemvar_rows" in json.dumps(audit)
-        print("V5200_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true", flush=True)
+        print("V6000_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true", flush=True)
 
 
 if __name__ == "__main__":
