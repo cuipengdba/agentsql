@@ -131,7 +131,8 @@ jobs:
         run: |
           export AGENTSQL_METRIC_FIXTURE_DIR="$(mktemp -d "$RUNNER_TEMP/agentsql-metrics.XXXXXX")"
           export AGENTSQL_METRIC_TEST_SOURCE="$(git rev-parse HEAD)"
-          go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.4.0-dev' -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
+          export AGENTSQL_METRIC_TEST_VERSION="v6.4.0-dev"
+          go build -ldflags "-X github.com/cuipengdba/agentsql/internal/version.Version=$AGENTSQL_METRIC_TEST_VERSION" -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
           python3 scripts/test-managed-metrics-postgres.py
       - name: Check gofmt
         run: |

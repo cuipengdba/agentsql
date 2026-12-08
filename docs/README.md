@@ -1,6 +1,6 @@
 # AgentSQL 文档
 
-当前发布版本为 **v6.3.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.3.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
+当前发布版本为 **v6.4.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.4.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
@@ -11,6 +11,7 @@
 | 查看当前 Agent 权限并预览权限上限 | [有效权限中心](v6.0.0-effective-access.md) |
 | 接入企业目录、停用用户或签发 Agent 工作负载密钥 | [身份生命周期](v6.1.0-identity-lifecycle.md) |
 | 按标签收紧 PostgreSQL 列权限 | [数据标签](v6.2.0-data-tags.md) |
+| 发布多表指标及已验证问题 | [多表指标与已验证问题](v6.4.0-managed-metric-questions.md) |
 | 按风险分派限时任务授权 | [风险审批与外部工单](v6.3.0-risk-approvals.md) |
 | 控制台、权限、审批、脱敏与审计 | [使用手册](USER_GUIDE.md) |
 | MCP 协议与客户端 | [接入指南](INTEGRATIONS.md) |
@@ -25,7 +26,7 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v6.3.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.3.0)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
+| 当前版本说明 | [v6.4.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.4.0)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 

@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.4.0]
+
+- [多表指标与已验证问题](docs/v6.4.0-managed-metric-questions.md)。支持同一 PostgreSQL 绑定内的登记关联、分组维度与已发布问题。
+
 ## [v6.3.0]
 
 - [风险审批与外部工单](docs/v6.3.0-risk-approvals.md)。高风险数据源使用指定审核角色、双人审批、短有效期和工单关联。

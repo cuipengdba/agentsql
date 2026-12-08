@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+type availableMetric struct {
+	metricRecord
+	VerifiedQuestions []string `json:"verified_questions,omitempty"`
+}
+
 type nativeMetricSnapshot struct {
 	ManagedMetric
 	Revision int64 `json:"revision"`
@@ -28,7 +33,7 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 		failure(w, err)
 		return
 	}
-	items := make([]metricRecord, 0)
+	items := make([]availableMetric, 0)
 	if !databaseBinding(binding) || binding.Dialect != "pg" {
 		okay(w, items)
 		return
@@ -63,7 +68,10 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		if _, err := version.Definition.authorizedSQL(binding, columns); err == nil {
-			items = append(items, metricRecord{metricSelection{metric.ID, metric.Active}, version.Definition.Name})
+			items = append(items, availableMetric{
+				metricRecord:      metricRecord{metricSelection{metric.ID, metric.Active}, version.Definition.Name},
+				VerifiedQuestions: version.Definition.VerifiedQuestions,
+			})
 		}
 	}
 	if err := h.service.bindingUnchanged(ctx, p, binding, revision, digest); err != nil {
