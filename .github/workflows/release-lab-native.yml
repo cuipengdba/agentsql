@@ -3,7 +3,7 @@ name: Isolated native AgentSQL release packages
 on:
   push:
     branches:
-      - release-lab/hosted-native-v5200
+      - release-lab/hosted-native-v6000
 
 permissions:
   contents: read
@@ -17,15 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: v5.20.0
-            source: d23c996179a7003effc3ab23951d8b7c55b12fff
-            epoch: "1796655473"
+          - version: v6.0.0
+            source: 9e76bce3203faf3f99ef53eb67181bdc586a505d
+            epoch: "1796731088"
             arch: amd64
             machine: x86_64
             runner: ubuntu-24.04
-          - version: v5.20.0
-            source: d23c996179a7003effc3ab23951d8b7c55b12fff
-            epoch: "1796655473"
+          - version: v6.0.0
+            source: 9e76bce3203faf3f99ef53eb67181bdc586a505d
+            epoch: "1796731088"
             arch: arm64
             machine: aarch64
             runner: ubuntu-24.04-arm
