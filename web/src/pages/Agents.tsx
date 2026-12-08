@@ -13,6 +13,7 @@ import { agentLevelMeta, agentStatusMeta, configLabel } from "@/constants/labels
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { AgentAccessCeiling } from "./agents/AgentAccessCeiling";
+import { AgentEffectiveAccess } from "./agents/AgentEffectiveAccess";
 import { apiErrorMessage, copyText, formatDateTime, httpStatus, isCanceled } from "./config/utils";
 
 interface AgentFormValues {
@@ -58,6 +59,7 @@ export function Agents() {
   const [submitting, setSubmitting] = useState(false);
   const [credential, setCredential] = useState("");
   const [editing, setEditing] = useState<AgentView | null>(null);
+  const [inspecting, setInspecting] = useState<AgentView | null>(null);
   const [rotation, setRotation] = useState<AgentView | null>(null);
   const [graceMinutes, setGraceMinutes] = useState(0);
   const [keyExpiry, setKeyExpiry] = useState<Dayjs | null>(null);
@@ -266,6 +268,7 @@ export function Agents() {
     {
       title: "操作", key: "action", fixed: "right", width: 300,
       render: (_: unknown, agent: AgentView) => <Space size={6} wrap>
+        {principal?.permissions.includes("strategy.manage") && <Button type="link" size="small" onClick={() => setInspecting(agent)}>{tr("有效权限", "Effective access")}</Button>}
         {principal?.permissions.includes("query.execute") && <Link to={`/task-read-grants?agent_id=${encodeURIComponent(agent.id)}`}>临时授权</Link>}
         {principal?.permissions.includes("audit.view") && <Link to={`/audit?agent_id=${encodeURIComponent(agent.id)}`}>访问审计</Link>}
         <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(agent)}>编辑</Button>
@@ -292,6 +295,10 @@ export function Agents() {
       <div className="cfg-table"><Table<AgentView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_480 }} /></div>
       <div className="cfg-pagination"><Pagination current={page} pageSize={pageSize} total={total} pageSizeOptions={[20, 50, 100]} showSizeChanger onChange={(next, size) => { setPageSize(size); setPage(size !== pageSize ? 1 : next); }} /></div>
 
+      <Drawer open={Boolean(inspecting)} title={inspecting ? `${tr("有效权限", "Effective access")} · ${inspecting.name}` : tr("有效权限", "Effective access")}
+        width="min(860px, 100vw)" onClose={() => setInspecting(null)}>
+        {inspecting && <AgentEffectiveAccess key={inspecting.id} agentID={inspecting.id} />}
+      </Drawer>
       <Modal open={createOpen} title="新建 Agent" width={620} destroyOnClose maskClosable={false} onCancel={() => { setCreateOpen(false); setCredential(""); }} footer={createStep === 0 ? [<Button key="cancel" onClick={() => setCreateOpen(false)}>取消</Button>, <Button key="submit" type="primary" loading={submitting} onClick={() => void submitCreate()}>创建并生成密钥</Button>] : [<Button key="done" type="primary" onClick={() => { setCreateOpen(false); setCredential(""); }}>我已妥善保存</Button>]}>
         <Steps current={createStep} items={[{ title: "基本信息" }, { title: "保存凭证" }]} />
         {createStep === 0 ? <Form<AgentFormValues> className="cfg-form" form={createForm} layout="vertical">

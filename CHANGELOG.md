@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.0.0]
+
+- [Agent 有效权限中心](docs/v6.0.0-effective-access.md)。查看同一元数据快照下的策略、脱敏、凭据与临时授权，并对比当前和拟议权限上限。
+
 ## [v5.20.0]
 
 - [三种部署交付验证](docs/v5.20.0-delivery-baseline.md)。用合成夹具核对独立 MCP Gateway、独立问数入口和组合部署的版本、实际查询、审计和清理。

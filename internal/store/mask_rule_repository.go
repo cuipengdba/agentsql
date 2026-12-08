@@ -114,6 +114,12 @@ func (repository *MaskRuleRepository) listByDatasource(
 	datasourceID string,
 	enabledOnly bool,
 ) ([]model.MaskRule, error) {
+	return repository.listByDatasourceWith(ctx, repository.db, datasourceID, enabledOnly, 0)
+}
+
+func (repository *MaskRuleRepository) listByDatasourceWith(
+	ctx context.Context, queryer policyQueryer, datasourceID string, enabledOnly bool, limit int,
+) ([]model.MaskRule, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("list mask rules: %w", ErrNilContext)
 	}
@@ -135,7 +141,11 @@ ORDER BY schema_name ASC, table_name ASC, column_name ASC, id ASC`
 	if enabledOnly {
 		args = append(args, true)
 	}
-	rows, err := repository.db.QueryContext(ctx, repository.bind(query), args...)
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := queryer.QueryContext(ctx, repository.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list mask rules for datasource %q: %w", datasourceID, err)
 	}

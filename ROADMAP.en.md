@@ -10,11 +10,28 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
-## version status
+## v6 series plan
+
+| Version | Target |
+| --- | --- |
+| v6.0.0 | Agent Effective Access Center, current configuration and ceiling previews |
+| v6.1.0 | Enterprise identity lifecycle, directory sync, and Agent credentials |
+| v6.2.0 | Data tags, row and column policies, and policy change validation |
+| v6.3.0 | Risk-routed approvals, time-limited access, and external tickets |
+| v6.4.0 | Multi-table metrics, dimensions, and verified questions |
+| v6.5.0 | Q&A evaluation and model-change regression checks |
+| v6.6.0 | MCP data tools, parameter scopes, budgets, and revocation |
+| v6.7.0 | Continuous audit reconciliation, external delivery, and export governance |
+| v6.8.0 | Pilot for bounded PostgreSQL data correction templates |
+| v6.9.0 | Governed MySQL Q&A and common workbench tasks |
+| v6.10.0 | Multi-node deployment, upgrade, and recovery for all three modes |
+
+## Version status
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
-| v5.1.0 | In development | [Temporary grant inventory and diagnostics](docs/en/v5.1.0-design.md) |
+| v5.20.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.20.0) | [Three-mode delivery verification](docs/en/v5.20.0-delivery-baseline.md) |
+| v5.1.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.1.0) | [Temporary grant inventory and diagnostics](docs/en/v5.1.0-design.md) |
 | v5.0.0 | [Release page](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent Access Center](docs/en/v5.0.0-agent-access.md) with a workspace access ceiling, temporary grants, revocation, and audit. |
 | v4.26.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0)) | File import, exact query results and per-measure chart units. [Usage guide](docs/en/v4.26.0-query-guide.md) · [Acceptance and limits](docs/en/v4.26.0-acceptance.md). |
 | v4.25.0 | Released ([Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.25.0)) | Authorized source ranking, follow-up context and index recovery. [Usage guide](docs/en/v4.25.0-query-guide.md) · [Acceptance and limits](docs/en/v4.25.0-acceptance.md). |
