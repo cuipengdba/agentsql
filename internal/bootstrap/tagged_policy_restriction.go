@@ -8,7 +8,6 @@ import (
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/store"
-	"github.com/jackc/pgx/v5"
 )
 
 // RestrictTaggedPolicy verifies the current enrolled columns without executing
@@ -35,9 +34,9 @@ func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model
 			return nil, store.ErrTaggedColumnRevision
 		}
 		columns[permission.ColumnOrdinal] = permission
-		projection = append(projection, pgx.Identifier{permission.ColumnName}.Sanitize())
+		projection = append(projection, quoteEnrolledPostgresIdentifier(permission.ColumnName))
 	}
-	relationName := pgx.Identifier{binding.SchemaName, binding.RelationName}.Sanitize()
+	relationName := quoteEnrolledPostgresIdentifier(binding.SchemaName) + "." + quoteEnrolledPostgresIdentifier(binding.RelationName)
 	proof := "SELECT " + strings.Join(projection, ", ") + " FROM " + relationName
 	lease, err := runtime.business.BindPostgresPolicySelect(ctx, datasource, runtime.secret, proof, executor.DefaultLimits)
 	if err != nil {
