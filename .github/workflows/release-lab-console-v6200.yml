@@ -1,0 +1,39 @@
+name: AgentSQL v6.2.0 isolated console build
+on:
+  push:
+    branches: [release-lab/console-v6200]
+permissions:
+  contents: read
+jobs:
+  console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 450e412324c3642eca804bcaa3090003afd4d207
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 450e412324c3642eca804bcaa3090003afd4d207
+          npm ci
+          npm run check:i18n
+          npm test
+          npm run build
+          target="$RUNNER_TEMP/v6200-console"
+          mkdir "$target"
+          tar -C ../internal/webui/dist -cf "$target/embedded-dist.tar" .
+          printf '%s\n' 450e412324c3642eca804bcaa3090003afd4d207 >"$target/source.txt"
+          (cd "$target" && sha256sum embedded-dist.tar source.txt > SHA256SUMS.hosted)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: embedded-console-v6.2.0
+          path: ${{ runner.temp }}/v6200-console
+          if-no-files-found: error
+          retention-days: 2
