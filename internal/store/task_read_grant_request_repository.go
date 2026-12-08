@@ -375,7 +375,7 @@ func (repository *TaskReadGrantRequestRepository) Issue(ctx context.Context, id,
 	}
 	// All issuers acquire identity rows in the same order, including when
 	// reviewers and requesters are exchanged across different datasources.
-	users := append(reviewers, requesterID)
+	users := append([]string{requesterID}, reviewers...)
 	sort.Strings(users)
 	for _, userID := range users {
 		if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, userID, ""); err != nil {
