@@ -37,6 +37,7 @@ func TestSQLiteToPostgresManifestIncludesDiscoveryDraftColumns(t *testing.T) {
 		"sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key",
 		"expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at",
 		"grant_id", "created_at", "max_uses", "review_policy_revision", "required_approvals",
+		"risk_level", "reviewer_role_id", "ticket_reference",
 	}, migrationColumnNames(sqliteToPostgresTableByName(t, "task_read_grant_requests")))
 	maskRuleTable := sqliteToPostgresTableByName(t, "mask_rules")
 	require.Equal(t, []string{
