@@ -184,7 +184,9 @@ func (repository *RBACRepository) UpdateUser(ctx context.Context, user model.Use
 	}
 	result, err := repository.db.ExecContext(ctx, repository.bind(`
 UPDATE users SET username=?,display_name=?,password_hash=?,status=?,auth_provider=?,external_subject=?,updated_at=CURRENT_TIMESTAMP
-WHERE tenant_id=? AND id=?`), user.Username, user.DisplayName, user.PasswordHash, user.Status, user.AuthProvider,
+WHERE tenant_id=? AND id=? AND NOT EXISTS (
+  SELECT 1 FROM scim_directory_users d WHERE d.tenant_id=users.tenant_id AND d.user_id=users.id
+)`), user.Username, user.DisplayName, user.PasswordHash, user.Status, user.AuthProvider,
 		optionalString(user.ExternalSubject), user.TenantID, user.ID)
 	if err != nil {
 		return model.User{}, fmt.Errorf("update user %q: %w", user.ID, err)
@@ -199,7 +201,9 @@ func (repository *RBACRepository) DeleteUser(ctx context.Context, tenantID, id s
 	if ctx == nil || rbacScope(tenantID) != nil || strings.TrimSpace(id) == "" {
 		return errors.New("delete user: context, tenant, and id are required")
 	}
-	result, err := repository.db.ExecContext(ctx, repository.bind(`DELETE FROM users WHERE tenant_id=? AND id=?`), tenantID, id)
+	result, err := repository.db.ExecContext(ctx, repository.bind(`DELETE FROM users WHERE tenant_id=? AND id=? AND NOT EXISTS (
+  SELECT 1 FROM scim_directory_users d WHERE d.tenant_id=users.tenant_id AND d.user_id=users.id
+)`), tenantID, id)
 	if err != nil {
 		return fmt.Errorf("delete user %q: %w", id, err)
 	}
@@ -404,7 +408,9 @@ func (repository *RBACRepository) SetUserRoles(ctx context.Context, tenantID, us
 		return err
 	}
 	var userCount int
-	if err = tx.QueryRowContext(ctx, repository.bind(`SELECT count(*) FROM users WHERE tenant_id=? AND id=?`), tenantID, userID).Scan(&userCount); err != nil || userCount != 1 {
+	if err = tx.QueryRowContext(ctx, repository.bind(`SELECT count(*) FROM users WHERE tenant_id=? AND id=? AND NOT EXISTS (
+  SELECT 1 FROM scim_directory_users d WHERE d.tenant_id=users.tenant_id AND d.user_id=users.id
+)`), tenantID, userID).Scan(&userCount); err != nil || userCount != 1 {
 		if err == nil {
 			err = ErrNotFound
 		}

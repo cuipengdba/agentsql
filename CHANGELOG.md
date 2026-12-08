@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.1.0]
+
+- [企业身份生命周期](docs/v6.1.0-identity-lifecycle.md)。支持绑定工作空间的 SCIM 用户与组同步、离职撤权，以及随目录用户状态撤销的短期 Agent 工作负载密钥。
+
 ## [v6.0.0]
 
 - [Agent 有效权限中心](docs/v6.0.0-effective-access.md)。查看同一元数据快照下的策略、脱敏、凭据与临时授权，并对比当前和拟议权限上限。

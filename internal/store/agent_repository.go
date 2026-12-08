@@ -15,6 +15,7 @@ var ErrAgentNotFound = errors.New("agent not found")
 
 const agentColumns = `id, tenant_id, name, owner, status, api_key_hash, level, expires_at, created_at, updated_at,
        credential_revision, credential_expires_at, previous_api_key_expires_at, credential_revoked_at,
+       credential_owner_user_id,
        COALESCE((SELECT t.agent_access_mode FROM tenants t WHERE t.id = agents.tenant_id), 'disabled')`
 
 // AgentRepository provides CRUD operations for agents.
@@ -255,7 +256,7 @@ func (repository *AgentRepository) Delete(ctx context.Context, id string) error 
 
 func scanAgent(scanner rowScanner) (model.Agent, error) {
 	var agent model.Agent
-	var owner sql.NullString
+	var owner, credentialOwner sql.NullString
 	var expiresAt, createdAt, updatedAt databaseTimestamp
 	var keyExpires, previousExpires, revoked databaseTimestamp
 	if err := scanner.Scan(
@@ -273,6 +274,7 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 		&keyExpires,
 		&previousExpires,
 		&revoked,
+		&credentialOwner,
 		&agent.AccessCeiling,
 	); err != nil {
 		return model.Agent{}, fmt.Errorf("scan agent: %w", err)
@@ -283,6 +285,7 @@ func scanAgent(scanner rowScanner) (model.Agent, error) {
 	agent.Credential.ExpiresAt = keyExpires.pointer()
 	agent.Credential.PreviousExpiresAt = previousExpires.pointer()
 	agent.Credential.RevokedAt = revoked.pointer()
+	agent.Credential.OwnerUserID = stringPointer(credentialOwner)
 	var err error
 	agent.CreatedAt, err = createdAt.required("agents.created_at")
 	if err != nil {

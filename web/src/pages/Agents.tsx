@@ -63,6 +63,7 @@ export function Agents() {
   const [rotation, setRotation] = useState<AgentView | null>(null);
   const [graceMinutes, setGraceMinutes] = useState(0);
   const [keyExpiry, setKeyExpiry] = useState<Dayjs | null>(null);
+  const [credentialOwner, setCredentialOwner] = useState("");
   const [rotatingID, setRotatingID] = useState("");
   const [deletingID, setDeletingID] = useState("");
   const mountedRef = useRef(true);
@@ -192,12 +193,18 @@ export function Agents() {
   };
 
   const rotate = async (agent: AgentView) => {
+    const ownerID = credentialOwner.trim();
+    if ((ownerID || agent.credential?.owner_user_id) && (!ownerID || !keyExpiry || !keyExpiry.isAfter(dayjs()) || keyExpiry.isAfter(dayjs().add(24, "hour")))) {
+      void message.error(tr("请填写目录用户 ID，并选择未来 24 小时内的密钥到期时间。", "Enter a directory user ID and a key expiry within the next 24 hours."));
+      return;
+    }
     setRotatingID(agent.id);
     try {
       const updated = await rotateAgentKey(agent.id, agent.credential ? {
         revision: agent.credential.revision,
-        grace_seconds: graceMinutes * 60,
+        grace_seconds: ownerID ? 0 : graceMinutes * 60,
         expires_at: keyExpiry?.toISOString(),
+        owner_user_id: ownerID || undefined,
       } : undefined);
       if (!mountedRef.current) return;
       setCredential(updated.api_key || "");
@@ -261,6 +268,7 @@ export function Agents() {
       if (key.expires_at && Date.parse(key.expires_at) <= Date.now()) return <Tag color="orange">{tr("已过期", "Expired")}</Tag>;
       return <Space direction="vertical" size={2}>
         {formatDateTime(key.expires_at, tr("无独立到期时间", "No key-specific expiry"))}
+        {key.owner_user_id && <span>{tr("目录凭据所有者", "Directory credential owner")} <code>{key.owner_user_id}</code></span>}
         {key.previous_expires_at && Date.parse(key.previous_expires_at) > Date.now() && <Tag>{tr("旧密钥保留至", "Previous key until")} {formatDateTime(key.previous_expires_at)}</Tag>}
       </Space>;
     } },
@@ -272,7 +280,9 @@ export function Agents() {
         {principal?.permissions.includes("query.execute") && <Link to={`/task-read-grants?agent_id=${encodeURIComponent(agent.id)}`}>临时授权</Link>}
         {principal?.permissions.includes("audit.view") && <Link to={`/audit?agent_id=${encodeURIComponent(agent.id)}`}>访问审计</Link>}
         <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(agent)}>编辑</Button>
-        <Button type="link" size="small" icon={<KeyOutlined />} loading={rotatingID === agent.id} onClick={() => { setGraceMinutes(0); setKeyExpiry(null); setRotation(agent); }}>{tr("轮换", "Rotate")}</Button>
+        <Button type="link" size="small" icon={<KeyOutlined />} loading={rotatingID === agent.id}
+          disabled={Boolean(agent.credential?.owner_user_id) && !principal?.permissions.includes("user.manage")}
+          onClick={() => { setGraceMinutes(0); setKeyExpiry(null); setCredentialOwner(agent.credential?.owner_user_id || ""); setRotation(agent); }}>{tr("轮换", "Rotate")}</Button>
         {agent.credential?.previous_expires_at && Date.parse(agent.credential.previous_expires_at) > Date.now() &&
           <Popconfirm title={tr("立即撤销旧密钥？", "Revoke the previous key now?")} onConfirm={() => revoke(agent, "previous")}>
             <Button type="link" size="small" disabled={rotatingID === agent.id}>{tr("撤销旧密钥", "Revoke previous")}</Button>
@@ -327,8 +337,14 @@ export function Agents() {
         okText={tr("生成新密钥", "Generate a new key")} confirmLoading={Boolean(rotatingID)} maskClosable={false}
         onOk={() => rotation && rotate(rotation)}>
         {rotation?.credential ? <Form layout="vertical">
+          {principal?.permissions.includes("user.manage") && <Form.Item
+            label={tr("目录凭据所有者 ID", "Directory credential owner ID")}
+            extra={tr("填写 ID 可签发有效期最多 24 小时的工作负载密钥。停用该目录用户时自动撤销。", "Enter an ID to issue a workload key for up to 24 hours. Disabling that directory user revokes the key.")}>
+            <Input maxLength={128} value={credentialOwner} onChange={(event) => setCredentialOwner(event.target.value)} />
+          </Form.Item>}
           <Form.Item label={tr("旧密钥保留时长（分钟）", "Previous key grace period (minutes)")}>
-            <InputNumber min={0} max={60} precision={0} value={graceMinutes} onChange={(value) => setGraceMinutes(value ?? 0)} />
+            <InputNumber min={0} max={60} precision={0} disabled={Boolean(credentialOwner.trim())}
+              value={credentialOwner.trim() ? 0 : graceMinutes} onChange={(value) => setGraceMinutes(value ?? 0)} />
           </Form.Item>
           <Form.Item label={tr("新密钥到期时间", "New key expiry")} extra={tr("留空沿用原密钥的到期时间。保留 0 分钟会立即使旧密钥失效。", "Leave blank to retain the existing expiry. A zero-minute grace period invalidates the old key immediately.")}>
             <DatePicker showTime allowClear value={keyExpiry} onChange={setKeyExpiry} className="cfg-full-width" />

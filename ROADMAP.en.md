@@ -30,6 +30,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v6.0.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v6.0.0) | [Agent Effective Access Center](docs/en/v6.0.0-effective-access.md) |
 | v5.20.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.20.0) | [Three-mode delivery verification](docs/en/v5.20.0-delivery-baseline.md) |
 | v5.1.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.1.0) | [Temporary grant inventory and diagnostics](docs/en/v5.1.0-design.md) |
 | v5.0.0 | [Release page](https://github.com/cuipengdba/agentsql/releases/tag/v5.0.0) | [Agent Access Center](docs/en/v5.0.0-agent-access.md) with a workspace access ceiling, temporary grants, revocation, and audit. |

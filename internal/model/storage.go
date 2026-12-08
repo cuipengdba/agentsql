@@ -75,6 +75,7 @@ type AgentCredential struct {
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
 	PreviousExpiresAt *time.Time `json:"previous_expires_at,omitempty"`
 	RevokedAt         *time.Time `json:"revoked_at,omitempty"`
+	OwnerUserID       *string    `json:"owner_user_id,omitempty"`
 }
 
 // TaskReadGrant narrows one Agent to one datasource and one exact SELECT text.

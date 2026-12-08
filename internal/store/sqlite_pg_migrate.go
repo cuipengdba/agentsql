@@ -149,6 +149,7 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "credential_revision", kind: migrationInt64}, {name: "credential_expires_at", kind: migrationTime},
 		{name: "credential_revoked_at", kind: migrationTime}, {name: "previous_api_key_hash", kind: migrationText},
 		{name: "previous_api_key_expires_at", kind: migrationTime},
+		{name: "credential_owner_user_id", kind: migrationText},
 	}},
 	{name: "datasources", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "id", kind: migrationText}, {name: "name", kind: migrationText},
@@ -390,6 +391,22 @@ var sqliteToPostgresTables = []migrationTable{
 	{name: "auth_identities", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "tenant_id", kind: migrationText}, {name: "user_id", kind: migrationText}, {name: "provider", kind: migrationText},
 		{name: "subject", kind: migrationText}, {name: "created_at", kind: migrationTime}, {name: "updated_at", kind: migrationTime},
+	}},
+	{name: "scim_directories", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "id", kind: migrationText}, {name: "provider", kind: migrationText},
+		{name: "binding_sha256", kind: migrationText},
+	}},
+	{name: "scim_directory_users", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "directory_id", kind: migrationText}, {name: "user_id", kind: migrationText},
+		{name: "revision", kind: migrationInt64}, {name: "administratively_disabled", kind: migrationInt32}, {name: "deleted_at", kind: migrationTime},
+	}},
+	{name: "scim_groups", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "directory_id", kind: migrationText}, {name: "id", kind: migrationText},
+		{name: "revision", kind: migrationInt64}, {name: "created_at", kind: migrationTime}, {name: "updated_at", kind: migrationTime},
+	}},
+	{name: "scim_group_members", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "tenant_id", kind: migrationText}, {name: "directory_id", kind: migrationText}, {name: "group_id", kind: migrationText},
+		{name: "user_id", kind: migrationText},
 	}},
 	{name: "user_mfa", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "tenant_id", kind: migrationText}, {name: "user_id", kind: migrationText}, {name: "secret_ciphertext", kind: migrationText},
