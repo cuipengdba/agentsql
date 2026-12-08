@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "949ffcdd1c893f339ba38def9fced02414fb7d18b7132b29ea8780015af761cc"
+      "source_sha256": "a1602aaa7cebaaf0aa9c078dab84a1b8f827afe4b099b9d95821f59a3757741b"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "237527c21a19fb35dc332571eb6c3fc0a306e54d347b1440577b2ca84c68f4a1"
+      "source_sha256": "2bad5bb85dea8f63c08b86b6ec6b45e7c9c2e1c9923b2da6ea786584f4d69f4d"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "b875b3354d23d5e24a5ae95b4295b6ec45e11fe318c9455a13b65ab755caa90c"
+      "source_sha256": "7585abf6291d18899595f47b8222691a0f029767c4355e876bfceda27714a5eb"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1680,6 +1680,11 @@
       "source": "docs/v6.3.0-risk-approvals.md",
       "english": "docs/en/v6.3.0-risk-approvals.md",
       "source_sha256": "54355ef2f6553879520b4b2ca6bd091e7fea22749d9b271e5ebad5c1f81f1033"
+    },
+    {
+      "source": "docs/v6.4.0-managed-metric-questions.md",
+      "english": "docs/en/v6.4.0-managed-metric-questions.md",
+      "source_sha256": "8ec417b5585c6dda22db8d1530bfbc09693d57ce86e7955202d75a1560ab3665"
     }
   ]
 }
