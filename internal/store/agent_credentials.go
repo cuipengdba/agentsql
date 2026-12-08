@@ -15,14 +15,16 @@ var (
 	ErrCredentialConflict    = errors.New("Agent credential revision or state changed")
 	ErrCredentialWindow      = errors.New("invalid Agent credential validity or grace window")
 	ErrCredentialRevokeAudit = errors.New("Agent credential revoked but its audit could not be recorded")
+	ErrCredentialOwner       = errors.New("workload credential owner must be an active directory user in this workspace")
 )
 
 type AgentCredentialChange struct {
-	Revision  int64
-	KeyDigest string
-	ExpiresAt *time.Time
-	Grace     time.Duration
-	Revoke    string
+	Revision    int64
+	KeyDigest   string
+	ExpiresAt   *time.Time
+	Grace       time.Duration
+	Revoke      string
+	OwnerUserID string
 }
 
 // ChangeAgentCredential commits rotation with its audit. Revocation still
@@ -41,6 +43,29 @@ func (store *Store) ChangeAgentCredential(ctx context.Context, id, actorID strin
 		return model.Agent{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if change.OwnerUserID != "" {
+		if change.Revoke != "" || change.Grace != 0 || change.ExpiresAt == nil ||
+			!change.ExpiresAt.After(now) || change.ExpiresAt.After(now.Add(24*time.Hour)) {
+			return model.Agent{}, ErrCredentialWindow
+		}
+		// Lock the human subject before the Agent. Directory offboarding
+		// uses the same order before revoking that subject's workload keys.
+		result, err := tx.ExecContext(ctx, repository.bind(`
+UPDATE users SET updated_at=updated_at WHERE tenant_id=? AND id=? AND status='active' AND EXISTS (
+  SELECT 1 FROM scim_directory_users d WHERE d.tenant_id=users.tenant_id AND d.user_id=users.id
+    AND d.deleted_at IS NULL AND d.administratively_disabled=0)
+  AND EXISTS (SELECT 1 FROM user_roles r WHERE r.tenant_id=users.tenant_id AND r.user_id=users.id)`),
+			tenantID, change.OwnerUserID)
+		if err != nil {
+			return model.Agent{}, err
+		}
+		if err := checkRowsAffected(result, "credential owner", change.OwnerUserID); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return model.Agent{}, ErrCredentialOwner
+			}
+			return model.Agent{}, err
+		}
+	}
 	current, err := scanAgent(tx.QueryRowContext(ctx, repository.bind(`SELECT `+agentColumns+` FROM agents WHERE id = ? AND tenant_id = ?`), id, tenantID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Agent{}, ErrNotFound
@@ -58,6 +83,9 @@ func (store *Store) ChangeAgentCredential(ctx context.Context, id, actorID strin
 	currentHash := current.APIKeyHash
 	switch change.Revoke {
 	case "":
+		if credential.OwnerUserID != nil && change.OwnerUserID == "" {
+			return model.Agent{}, ErrCredentialOwner
+		}
 		if validateAPIKeyHash(change.KeyDigest) != nil || change.KeyDigest == currentHash || change.Grace < 0 || change.Grace > time.Hour ||
 			(change.ExpiresAt != nil && (!change.ExpiresAt.After(now) || change.ExpiresAt.After(now.Add(365*24*time.Hour)))) {
 			return model.Agent{}, ErrCredentialWindow
@@ -81,6 +109,10 @@ func (store *Store) ChangeAgentCredential(ctx context.Context, id, actorID strin
 		currentHash = change.KeyDigest
 		credential.RevokedAt = nil
 		action = "agent_credential_rotate"
+		if change.OwnerUserID != "" {
+			credential.OwnerUserID = &change.OwnerUserID
+			action = "agent_workload_credential_rotate"
+		}
 	case "previous", "all":
 		if change.KeyDigest != "" || change.ExpiresAt != nil || change.Grace != 0 {
 			return model.Agent{}, ErrCredentialWindow
@@ -99,11 +131,12 @@ func (store *Store) ChangeAgentCredential(ctx context.Context, id, actorID strin
 
 	updated, err := scanAgent(tx.QueryRowContext(ctx, repository.bind(`
 UPDATE agents SET api_key_hash = ?, credential_expires_at = ?, credential_revoked_at = ?,
+    credential_owner_user_id = ?,
     previous_api_key_hash = ?, previous_api_key_expires_at = ?, credential_revision = credential_revision + 1,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = ? AND tenant_id = ? AND credential_revision = ?
 RETURNING `+agentColumns), currentHash, optionalTime(credential.ExpiresAt), optionalTime(credential.RevokedAt),
-		optionalString(previousHash), optionalTime(credential.PreviousExpiresAt), id, tenantID, change.Revision))
+		optionalString(credential.OwnerUserID), optionalString(previousHash), optionalTime(credential.PreviousExpiresAt), id, tenantID, change.Revision))
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Agent{}, ErrCredentialConflict
 	}

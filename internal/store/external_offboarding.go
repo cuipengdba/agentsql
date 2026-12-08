@@ -28,11 +28,12 @@ UPDATE users SET updated_at=updated_at WHERE tenant_id=? AND id=? AND status='ac
 }
 
 type ExternalOffboardingResult struct {
-	UserID           string `json:"user_id"`
-	Status           string `json:"status"`
-	SessionsRevoked  int64  `json:"sessions_revoked"`
-	GrantsRevoked    int64  `json:"grants_revoked"`
-	RequestsCanceled int64  `json:"requests_canceled"`
+	UserID              string `json:"user_id"`
+	Status              string `json:"status"`
+	SessionsRevoked     int64  `json:"sessions_revoked"`
+	GrantsRevoked       int64  `json:"grants_revoked"`
+	RequestsCanceled    int64  `json:"requests_canceled"`
+	WorkloadKeysRevoked int64  `json:"workload_keys_revoked,omitempty"`
 }
 
 // OffboardExternalUser disables a mapped identity without deleting its provider
@@ -62,26 +63,14 @@ UPDATE users SET status='disabled', updated_at=? WHERE tenant_id=? AND id=? AND 
 	if err := checkRowsAffected(updated, "user", userID); err != nil {
 		return ExternalOffboardingResult{}, err
 	}
-	result := ExternalOffboardingResult{UserID: userID, Status: "disabled"}
-	steps := []struct {
-		query string
-		args  []any
-		count *int64
-	}{
-		{`UPDATE admin_refresh_families SET revoked_at=? WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.SessionsRevoked},
-		{`UPDATE task_read_grant_requests SET status='rejected', reviewer_user_id=NULL, reviewed_at=?
-WHERE tenant_id=? AND requester_user_id=? AND status IN ('pending','approved')`, []any{now, tenantID, userID}, &result.RequestsCanceled},
-		{`UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND issuer_user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.GrantsRevoked},
+	if _, err := tx.ExecContext(scoped, repository.bind(`
+UPDATE scim_directory_users SET administratively_disabled=1, revision=revision+1
+WHERE tenant_id=? AND user_id=? AND administratively_disabled=0`), tenantID, userID); err != nil {
+		return ExternalOffboardingResult{}, fmt.Errorf("hold directory user: %w", err)
 	}
-	for _, step := range steps {
-		rows, err := tx.ExecContext(scoped, repository.bind(step.query), step.args...)
-		if err != nil {
-			return ExternalOffboardingResult{}, fmt.Errorf("revoke external user access: %w", err)
-		}
-		*step.count, err = rows.RowsAffected()
-		if err != nil {
-			return ExternalOffboardingResult{}, err
-		}
+	result, err := revokeExternalUserAccess(scoped, tx, repository.repositoryBase, tenantID, userID, now)
+	if err != nil {
+		return ExternalOffboardingResult{}, err
 	}
 	details, err := json.Marshal(result)
 	if err != nil {
@@ -94,6 +83,34 @@ WHERE tenant_id=? AND requester_user_id=? AND status IN ('pending','approved')`,
 	}
 	if err := tx.Commit(); err != nil {
 		return ExternalOffboardingResult{}, err
+	}
+	return result, nil
+}
+
+func revokeExternalUserAccess(ctx context.Context, tx *sql.Tx, repository repositoryBase, tenantID, userID string, now time.Time) (ExternalOffboardingResult, error) {
+	result := ExternalOffboardingResult{UserID: userID, Status: "disabled"}
+	steps := []struct {
+		query string
+		args  []any
+		count *int64
+	}{
+		{`UPDATE admin_refresh_families SET revoked_at=? WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.SessionsRevoked},
+		{`UPDATE task_read_grant_requests SET status='rejected', reviewer_user_id=NULL, reviewed_at=?
+WHERE tenant_id=? AND requester_user_id=? AND status IN ('pending','approved')`, []any{now, tenantID, userID}, &result.RequestsCanceled},
+		{`UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND issuer_user_id=? AND revoked_at IS NULL`, []any{now, tenantID, userID}, &result.GrantsRevoked},
+		{`UPDATE agents SET credential_revoked_at=?, credential_revision=credential_revision+1,
+    previous_api_key_hash=NULL, previous_api_key_expires_at=NULL, updated_at=CURRENT_TIMESTAMP
+WHERE tenant_id=? AND credential_owner_user_id=? AND credential_revoked_at IS NULL`, []any{now, tenantID, userID}, &result.WorkloadKeysRevoked},
+	}
+	for _, step := range steps {
+		rows, err := tx.ExecContext(ctx, repository.bind(step.query), step.args...)
+		if err != nil {
+			return ExternalOffboardingResult{}, fmt.Errorf("revoke external user access: %w", err)
+		}
+		*step.count, err = rows.RowsAffected()
+		if err != nil {
+			return ExternalOffboardingResult{}, err
+		}
 	}
 	return result, nil
 }

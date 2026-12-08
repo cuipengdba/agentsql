@@ -107,6 +107,7 @@ type Handler struct {
 	chainVerifying map[string]bool
 	chainLastStart map[string]time.Time
 	oidc           *oidcProvider
+	scim           *scimConnector
 	ldap           *ldapAuthenticator
 	loginAttempts  *loginAttemptLimiter
 }
@@ -177,6 +178,13 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 			return nil, fmt.Errorf("create admin handler: initialize LDAP: %w", authenticatorErr)
 		}
 		handler.ldap = authenticator
+	}
+	if deps.Config.Auth.SCIM.Enabled {
+		connector, err := newSCIMConnector(context.Background(), deps.Config.Auth, deps.Runtime.Store)
+		if err != nil {
+			return nil, fmt.Errorf("create admin handler: initialize SCIM: %w", err)
+		}
+		handler.scim = connector
 	}
 	if streamEnabled {
 		handler.streamSlots = make(chan struct{}, deps.Config.Server.EventStreamMaxConnections)
@@ -327,8 +335,16 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 		mux.HandleFunc("GET /api/v1/stream", handler.stream)
 	}
 	root := handler.recover(handler.adminAuth(mux))
+	var directory http.Handler
+	if handler.scim != nil {
+		directory = executor.SealedHTTP(handler.recover(handler.scim), executor.DefaultLimits.EnvelopeBytes)
+	}
 	sealed := executor.SealedHTTP(root, executor.DefaultLimits.EnvelopeBytes)
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if directory != nil && strings.HasPrefix(request.URL.Path, scimPath+"/") {
+			directory.ServeHTTP(writer, request)
+			return
+		}
 		// The audit event stream is not a SQL/result transport. It remains a
 		// deliberate streaming endpoint; every SQL-bearing admin route is sealed.
 		if request.URL.Path == "/api/v1/stream" {

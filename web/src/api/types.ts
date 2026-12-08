@@ -64,6 +64,7 @@ export interface AgentView {
     expires_at?: string;
     previous_expires_at?: string;
     revoked_at?: string;
+    owner_user_id?: string;
   };
 }
 

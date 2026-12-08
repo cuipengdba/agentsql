@@ -21,7 +21,7 @@ export function deleteAgent(id: string): Promise<DeleteView> {
   return request<DeleteView>({ method: "DELETE", url: `/agents/${encodeURIComponent(id)}` });
 }
 
-export function rotateAgentKey(id: string, input?: { revision: number; grace_seconds: number; expires_at?: string }): Promise<AgentView> {
+export function rotateAgentKey(id: string, input?: { revision: number; grace_seconds: number; expires_at?: string; owner_user_id?: string }): Promise<AgentView> {
   return request<AgentView>({ method: "POST", url: `/agents/${encodeURIComponent(id)}/rotate-key`, data: input });
 }
 

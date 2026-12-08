@@ -253,20 +253,27 @@ func (repository *HumanAuthRepository) CreateExternalIdentity(ctx context.Contex
 	if user.Status == "" {
 		user.Status = "active"
 	}
-	// The legacy auth_provider constraint accepts oidc. auth_identities is the
-	// authoritative provider discriminator for both OIDC and LDAP identities.
-	_, err = tx.ExecContext(ctx, repository.bind(`INSERT INTO users(id,tenant_id,username,display_name,password_hash,status,auth_provider,external_subject) VALUES(?,?,?,?,?,?,'oidc',?)`), user.ID, user.TenantID, user.Username, user.DisplayName, "!external-login-disabled!", user.Status, subject)
-	if err != nil {
-		return model.User{}, fmt.Errorf("create external user: %w", err)
-	}
-	_, err = tx.ExecContext(ctx, repository.bind(`INSERT INTO auth_identities(tenant_id,user_id,provider,subject) VALUES(?,?,?,?)`), user.TenantID, user.ID, provider, subject)
-	if err != nil {
-		return model.User{}, fmt.Errorf("create external identity: %w", err)
+	if err = repository.insertExternalIdentity(ctx, tx, user, provider, subject); err != nil {
+		return model.User{}, err
 	}
 	if err = tx.Commit(); err != nil {
 		return model.User{}, err
 	}
 	return repository.UserByExternalSubject(ctx, user.TenantID, provider, subject)
+}
+
+func (repository *HumanAuthRepository) insertExternalIdentity(ctx context.Context, tx *sql.Tx, user model.User, provider, subject string) error {
+	// The legacy auth_provider constraint accepts oidc. auth_identities is the
+	// authoritative provider discriminator for both OIDC and LDAP identities.
+	_, err := tx.ExecContext(ctx, repository.bind(`INSERT INTO users(id,tenant_id,username,display_name,password_hash,status,auth_provider,external_subject) VALUES(?,?,?,?,?,?,'oidc',?)`), user.ID, user.TenantID, user.Username, user.DisplayName, "!external-login-disabled!", user.Status, subject)
+	if err != nil {
+		return fmt.Errorf("create external user: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, repository.bind(`INSERT INTO auth_identities(tenant_id,user_id,provider,subject) VALUES(?,?,?,?)`), user.TenantID, user.ID, provider, subject)
+	if err != nil {
+		return fmt.Errorf("create external identity: %w", err)
+	}
+	return nil
 }
 
 func checkExactlyOne(result sql.Result, operation string) error {

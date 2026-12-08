@@ -15,6 +15,7 @@ type AuthConfig struct {
 	MFA  MFAConfig  `yaml:"mfa"`
 	OIDC OIDCConfig `yaml:"oidc"`
 	LDAP LDAPConfig `yaml:"ldap"`
+	SCIM SCIMConfig `yaml:"scim"`
 }
 
 type MFAConfig struct {
@@ -63,7 +64,10 @@ func (config AuthConfig) Validate() error {
 	if err := config.OIDC.validate(); err != nil {
 		return err
 	}
-	return config.LDAP.validate()
+	if err := config.LDAP.validate(); err != nil {
+		return err
+	}
+	return config.validateSCIM()
 }
 
 func (config OIDCConfig) validate() error {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/cuipengdba/agentsql/internal/store"
 )
 
@@ -13,6 +14,7 @@ func (handler *Handler) agentsRotate(writer http.ResponseWriter, request *http.R
 		Revision     int64      `json:"revision"`
 		GraceSeconds int        `json:"grace_seconds"`
 		ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+		OwnerUserID  string     `json:"owner_user_id,omitempty"`
 	}
 	principal, ok := requestPrincipal(request)
 	if !ok {
@@ -32,6 +34,10 @@ func (handler *Handler) agentsRotate(writer http.ResponseWriter, request *http.R
 		handler.fail(writer, http.StatusUnprocessableEntity, "a credential revision and a grace window of at most 3600 seconds are required")
 		return
 	}
+	if input.OwnerUserID != "" && !principal.Has(rbac.PermissionUserManage) {
+		handler.fail(writer, http.StatusForbidden, "user management permission is required to bind a workload credential")
+		return
+	}
 	plain, hash, err := store.GenerateAPIKey()
 	if err != nil {
 		handler.internal(writer, err)
@@ -39,6 +45,7 @@ func (handler *Handler) agentsRotate(writer http.ResponseWriter, request *http.R
 	}
 	updated, err := handler.deps.Runtime.Store.ChangeAgentCredential(request.Context(), id, principal.UserID, store.AgentCredentialChange{
 		Revision: input.Revision, KeyDigest: hash, ExpiresAt: input.ExpiresAt, Grace: time.Duration(input.GraceSeconds) * time.Second,
+		OwnerUserID: input.OwnerUserID,
 	}, time.Now().UTC())
 	if err != nil {
 		handler.credentialFailure(writer, err)
@@ -80,6 +87,8 @@ func (handler *Handler) credentialFailure(writer http.ResponseWriter, err error)
 		handler.fail(writer, http.StatusConflict, "credential state changed; reload the Agent")
 	case errors.Is(err, store.ErrCredentialWindow):
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid credential validity or grace window")
+	case errors.Is(err, store.ErrCredentialOwner):
+		handler.fail(writer, http.StatusUnprocessableEntity, "workload key requires an active directory owner in this workspace")
 	case errors.Is(err, store.ErrCredentialRevokeAudit):
 		handler.logger.Error().Msg("Agent credential revoked; audit persistence failed")
 		handler.fail(writer, http.StatusServiceUnavailable, "credential revoked; audit could not be recorded")

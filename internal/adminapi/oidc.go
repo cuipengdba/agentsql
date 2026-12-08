@@ -345,6 +345,25 @@ func (provider *oidcProvider) signingKey(ctx context.Context, kid string) (*rsa.
 }
 
 func (handler *Handler) externalPrincipal(ctx context.Context, provider, subject, username string, groups []string, tenantID string, autoProvision bool, mapping map[string][]string) (rbac.Principal, error) {
+	repository := handler.deps.Runtime.Store.HumanAuth()
+	user, err := repository.UserByExternalSubject(ctx, tenantID, provider, subject)
+	if err == nil {
+		directory, directoryErr := repository.SCIMDirectoryForUser(ctx, tenantID, user.ID)
+		if directoryErr == nil {
+			if handler.scim == nil || handler.scim.directory != directory || directory.Provider != provider ||
+				user.Status != "active" || user.Username != username {
+				return rbac.Principal{}, errors.New("directory identity is not authorized")
+			}
+			principal, principalErr := handler.rbac.Principal(ctx, tenantID, user.ID)
+			if principalErr != nil || len(principal.RoleIDs) == 0 {
+				return rbac.Principal{}, errors.New("directory identity has no mapped roles")
+			}
+			return principal, nil
+		}
+		if !errors.Is(directoryErr, store.ErrNotFound) {
+			return rbac.Principal{}, directoryErr
+		}
+	}
 	roleSet := make(map[string]struct{})
 	for _, group := range groups {
 		for _, role := range mapping[group] {
@@ -359,8 +378,6 @@ func (handler *Handler) externalPrincipal(ctx context.Context, provider, subject
 	if len(roleIDs) == 0 {
 		return rbac.Principal{}, errors.New("external identity has no mapped roles")
 	}
-	repository := handler.deps.Runtime.Store.HumanAuth()
-	user, err := repository.UserByExternalSubject(ctx, tenantID, provider, subject)
 	if errors.Is(err, store.ErrNotFound) && autoProvision {
 		user, err = repository.CreateExternalIdentity(ctx, model.User{ID: rbac.NewID("user"), TenantID: tenantID, Username: username, DisplayName: username}, provider, subject)
 	}
