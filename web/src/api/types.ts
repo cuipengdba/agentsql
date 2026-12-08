@@ -112,6 +112,7 @@ export interface TaskReadGrantView {
 }
 
 export interface TaskReadGrantRequestInput {
+  ticket_reference?: string;
   agent_id: string;
   datasource_id: string;
   sql: string;
@@ -121,6 +122,8 @@ export interface TaskReadGrantRequestInput {
 }
 
 export interface TaskReadGrantRequestView {
+  risk_level?: "standard" | "high";
+  ticket_reference?: string;
   id: string;
   tenant_id: string;
   requester_user_id: string;
@@ -150,6 +153,8 @@ export interface TaskReadGrantRequestView {
 }
 
 export interface TaskReadGrantReviewPolicy {
+  risk_level?: "standard" | "high";
+  reviewer_role_id?: string;
   datasource_id: string;
   revision: number;
   required_approvals: 1 | 2;

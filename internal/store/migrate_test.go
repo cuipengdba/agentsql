@@ -141,8 +141,8 @@ func TestMigrateIsIdempotentAndMatchesFrozenSchema(t *testing.T) {
 		"tenants":                         {"id", "name", "status", "created_at", "updated_at", "agent_access_mode", "agent_access_revision"},
 		"users":                           {"id", "tenant_id", "username", "display_name", "password_hash", "status", "auth_provider", "external_subject", "created_at", "updated_at"},
 		"task_read_grants":                {"id", "tenant_id", "issuer_user_id", "agent_id", "datasource_id", "sql_sha256", "key_hash", "expires_at", "revoked_at", "created_at", "max_uses", "used_count"},
-		"task_read_grant_requests":        {"id", "tenant_id", "requester_user_id", "agent_id", "datasource_id", "sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key", "expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at", "grant_id", "created_at", "max_uses", "review_policy_revision", "required_approvals"},
-		"task_read_grant_review_policies": {"tenant_id", "datasource_id", "revision", "required_approvals", "max_validity_seconds", "max_uses", "updated_by", "updated_at"},
+		"task_read_grant_requests":        {"id", "tenant_id", "requester_user_id", "agent_id", "datasource_id", "sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key", "expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at", "grant_id", "created_at", "max_uses", "review_policy_revision", "required_approvals", "risk_level", "reviewer_role_id", "ticket_reference"},
+		"task_read_grant_review_policies": {"tenant_id", "datasource_id", "revision", "required_approvals", "max_validity_seconds", "max_uses", "updated_by", "updated_at", "risk_level", "reviewer_role_id"},
 		"task_read_grant_review_steps":    {"tenant_id", "request_id", "step", "reviewer_user_id", "request_digest", "decision", "created_at"},
 		"user_mfa":                        {"tenant_id", "user_id", "secret_ciphertext", "status", "last_counter", "created_at", "updated_at"},
 		"user_mfa_recovery_codes":         {"tenant_id", "user_id", "code_hash", "used_at", "created_at"},
@@ -298,8 +298,8 @@ func TestSQLiteAuditErrorCodeMigrationFromV5(t *testing.T) {
 	require.NoError(t, Migrate(ctx, database, DialectSQLite))
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, false)
 	require.NoError(t, err)
-	require.Equal(t, 34, current)
-	require.Equal(t, 34, latest)
+	require.Equal(t, 35, current)
+	require.Equal(t, 35, latest)
 	require.Contains(t, tableColumnNames(t, database, "audit_logs"), "error_code")
 
 	var legacyCode sql.NullString
@@ -385,8 +385,8 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, true)
 	require.NoError(t, err)
-	require.Equal(t, 32, current)
-	require.Equal(t, 32, latest)
+	require.Equal(t, 33, current)
+	require.Equal(t, 33, latest)
 	require.NoError(t, VerifyMetadataSchema(ctx, database, DialectSQLite, true))
 }
 
@@ -421,9 +421,9 @@ VALUES('legacy','ds-1','users',' Email ','email','mask')`)
 			var current, enabled int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 34, current)
+				require.Equal(t, 35, current)
 			} else {
-				require.Equal(t, 32, current)
+				require.Equal(t, 33, current)
 			}
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT enabled FROM mask_rules WHERE id='legacy'").Scan(&enabled))
 			require.Equal(t, 1, enabled)
@@ -488,9 +488,9 @@ VALUES('legacy-v3','ds-1','users','phone','phone','mask',1)`)
 			var current int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 34, current)
+				require.Equal(t, 35, current)
 			} else {
-				require.Equal(t, 32, current)
+				require.Equal(t, 33, current)
 			}
 			require.Equal(t, []string{
 				"id", "datasource_id", "table_name", "column_name", "sensitive_type", "algo",

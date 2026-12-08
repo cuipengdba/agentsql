@@ -359,12 +359,14 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "grant_id", kind: migrationText}, {name: "created_at", kind: migrationTime},
 		{name: "max_uses", kind: migrationInt64},
 		{name: "review_policy_revision", kind: migrationInt64}, {name: "required_approvals", kind: migrationInt32},
+		{name: "risk_level", kind: migrationText}, {name: "reviewer_role_id", kind: migrationText}, {name: "ticket_reference", kind: migrationText},
 	}},
 	{name: "task_read_grant_review_policies", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "tenant_id", kind: migrationText}, {name: "datasource_id", kind: migrationText},
 		{name: "revision", kind: migrationInt64}, {name: "required_approvals", kind: migrationInt32},
 		{name: "max_validity_seconds", kind: migrationInt32}, {name: "max_uses", kind: migrationInt64},
 		{name: "updated_by", kind: migrationText}, {name: "updated_at", kind: migrationTime},
+		{name: "risk_level", kind: migrationText}, {name: "reviewer_role_id", kind: migrationText},
 	}},
 	{name: "task_read_grant_review_steps", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "tenant_id", kind: migrationText}, {name: "request_id", kind: migrationText},

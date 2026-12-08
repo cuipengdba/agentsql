@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.3.0]
+
+- [Risk-based approvals and external tickets](docs/en/v6.3.0-risk-approvals.md). High-risk data sources require assigned reviewers, two approvals, short validity and a ticket reference.
+
 ## [v6.2.0]
 
 - [Data tags and column permissions](docs/en/v6.2.0-data-tags.md). Preview revocations for one enrolled PostgreSQL column policy, verify current catalog fingerprints, and audit the change.

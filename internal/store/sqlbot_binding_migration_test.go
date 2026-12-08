@@ -27,9 +27,9 @@ func TestSQLBotSQLiteUpgradeFromV302(t *testing.T) {
 			require.NoError(t, MigrateMetadata(ctx, db, DialectSQLite, separate))
 			current, latest, err := MetadataMigrationVersions(ctx, db, DialectSQLite, separate)
 			require.NoError(t, err)
-			expected := 34
+			expected := 35
 			if separate {
-				expected = 32
+				expected = 33
 			}
 			require.Equal(t, expected, current)
 			require.Equal(t, current, latest)
@@ -49,8 +49,8 @@ func TestSQLBotChildBindingMigrationFromV410PreservesRoot(t *testing.T) {
 		previous, current int
 		separate          bool
 	}{
-		{name: "combined", directory: "migrations/sqlite", previous: 27, current: 34},
-		{name: "separate", directory: "migrations/metadata/sqlite", previous: 25, current: 32, separate: true},
+		{name: "combined", directory: "migrations/sqlite", previous: 27, current: 35},
+		{name: "separate", directory: "migrations/metadata/sqlite", previous: 25, current: 33, separate: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -116,9 +116,9 @@ func TestSQLBotPostgres18UpgradePersistenceAndAuditRollbackE2E(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			current, latest, err := MetadataMigrationVersions(ctx, s.metaDB, DialectPostgres, separate)
 			require.NoError(t, err)
-			expected := 36
+			expected := 37
 			if separate {
-				expected = 34
+				expected = 35
 			}
 			require.Equal(t, expected, current)
 			require.Equal(t, current, latest)
