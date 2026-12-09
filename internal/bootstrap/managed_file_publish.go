@@ -13,9 +13,9 @@ import (
 	"github.com/cuipengdba/agentsql/internal/store"
 )
 
-// PostgreSQL identifier quoting here only formats names that the physical
-// capability already validated and created. It does not open a DB connection.
-func quoteManagedIdentifier(name string) string {
+// quoteEnrolledPostgresIdentifier formats names from reviewed PostgreSQL
+// metadata for binder input.
+func quoteEnrolledPostgresIdentifier(name string) string {
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
@@ -88,7 +88,7 @@ func (runtime *Runtime) PublishSQLBotFile(ctx context.Context, principal rbac.Pr
 				return cleanup(ErrManagedFileStage)
 			}
 			columnNames[columnIndex] = column.Name
-			quoted[columnIndex] = quoteManagedIdentifier(column.Name)
+			quoted[columnIndex] = quoteEnrolledPostgresIdentifier(column.Name)
 		}
 		policyID, idErr := managedfile.PolicyID(operation, index)
 		if idErr != nil {
@@ -110,7 +110,7 @@ func (runtime *Runtime) PublishSQLBotFile(ctx context.Context, principal rbac.Pr
 		if err != nil {
 			return cleanup(err)
 		}
-		query := "SELECT " + strings.Join(quoted, ",") + " FROM " + quoteManagedIdentifier("agentsql_files") + "." + quoteManagedIdentifier(tables[index].Name)
+		query := "SELECT " + strings.Join(quoted, ",") + " FROM " + quoteEnrolledPostgresIdentifier("agentsql_files") + "." + quoteEnrolledPostgresIdentifier(tables[index].Name)
 		if _, err := runtime.BindPostgresColumnPolicy(tenantCtx, policyID, policy.Revision, query); err != nil {
 			return cleanup(err)
 		}

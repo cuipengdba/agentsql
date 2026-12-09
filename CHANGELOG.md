@@ -2,6 +2,14 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.3.0]
+
+- [风险审批与外部工单](docs/v6.3.0-risk-approvals.md)。高风险数据源使用指定审核角色、双人审批、短有效期和工单关联。
+
+## [v6.2.0]
+
+- [数据标签与列权限](docs/v6.2.0-data-tags.md)。对一条 PostgreSQL 列授权策略预览标签关联的撤销范围，核对当前目录指纹后应用并审计。
+
 ## [v6.1.0]
 
 - [企业身份生命周期](docs/v6.1.0-identity-lifecycle.md)。支持绑定工作空间的 SCIM 用户与组同步、离职撤权，以及随目录用户状态撤销的短期 Agent 工作负载密钥。

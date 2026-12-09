@@ -33,6 +33,10 @@ on:
         description: 'Verify directory lifecycle and workload-key revocation across shared PostgreSQL connections'
         type: boolean
         default: false
+      tagged_policy_postgres:
+        description: 'Verify tag-driven column restriction against a real PostgreSQL catalog'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -183,6 +187,12 @@ jobs:
           set -o pipefail
           go test -v ./internal/store -run '^TestSCIMDirectoryPostgresRevokesAcrossStores$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/scim-directory.log"
           grep -q '^--- PASS: TestSCIMDirectoryPostgresRevokesAcrossStores' "$RUNNER_TEMP/scim-directory.log"
+      - name: Verify data tag restrictions on a real PostgreSQL catalog
+        if: ${{ inputs.tagged_policy_postgres == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/bootstrap -run '^TestTaggedPolicyRestrictionWithPostgresCatalog$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/tagged-policy.log"
+          grep -q '^--- PASS: TestTaggedPolicyRestrictionWithPostgresCatalog' "$RUNNER_TEMP/tagged-policy.log"
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.

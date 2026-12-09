@@ -24,7 +24,7 @@ func TestSQLiteToPostgresTableOrderIsFrozen(t *testing.T) {
 		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens",
 		"users", "task_read_grants", "task_read_grant_requests", "task_read_grant_review_policies", "task_read_grant_review_steps",
 		"permissions", "roles", "user_roles", "role_permissions", "role_inheritance",
-		"auth_identities", "scim_directories", "scim_directory_users", "scim_groups", "scim_group_members", "user_mfa", "user_mfa_recovery_codes", "auth_login_challenges", "oidc_auth_requests",
+		"auth_identities", "scim_directories", "scim_directory_users", "scim_groups", "scim_group_members", "data_tags", "data_tag_policy_columns", "user_mfa", "user_mfa_recovery_codes", "auth_login_challenges", "oidc_auth_requests",
 		"b5_sessions", "b5_transactions", "b5_dml_grants", "b5_result_receipts", "b5_tx_events",
 	}, names)
 }
@@ -37,6 +37,7 @@ func TestSQLiteToPostgresManifestIncludesDiscoveryDraftColumns(t *testing.T) {
 		"sql_sha256", "sql_ciphertext", "request_digest", "idempotency_key",
 		"expires_at", "status", "reviewer_user_id", "reviewed_at", "issued_at",
 		"grant_id", "created_at", "max_uses", "review_policy_revision", "required_approvals",
+		"risk_level", "reviewer_role_id", "ticket_reference",
 	}, migrationColumnNames(sqliteToPostgresTableByName(t, "task_read_grant_requests")))
 	maskRuleTable := sqliteToPostgresTableByName(t, "mask_rules")
 	require.Equal(t, []string{
@@ -334,6 +335,6 @@ func TestVerifyMigrationSourceRejectsNonLatestAndOrphan(t *testing.T) {
 		require.NoError(t, err)
 		defer tx.Rollback()
 		err = verifyMigrationSource(ctx, tx)
-		require.ErrorContains(t, err, "current=31 latest=33")
+		require.ErrorContains(t, err, "current=33 latest=35")
 	})
 }

@@ -2,6 +2,14 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.3.0]
+
+- [Risk-based approvals and external tickets](docs/en/v6.3.0-risk-approvals.md). High-risk data sources require assigned reviewers, two approvals, short validity and a ticket reference.
+
+## [v6.2.0]
+
+- [Data tags and column permissions](docs/en/v6.2.0-data-tags.md). Preview revocations for one enrolled PostgreSQL column policy, verify current catalog fingerprints, and audit the change.
+
 ## [v6.1.0]
 
 - [Enterprise identity lifecycle](docs/en/v6.1.0-identity-lifecycle.md). Workspace-scoped SCIM users and groups, offboarding, and short-lived Agent workload keys that follow directory-user status.
