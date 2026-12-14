@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.26.11-bookworm AS build
+FROM golang:1.26.12-bookworm AS build
 
 # Overridable module proxy for restricted networks, e.g.
 # `docker build --build-arg GOPROXY=https://goproxy.cn,direct`.
@@ -39,7 +39,7 @@ RUN case "${TARGETARCH}" in \
 
 # The repository includes internal/webui/dist; frontend tooling is not run here.
 COPY . .
-ARG VERSION=v6.3.0
+ARG VERSION=v6.4.0
 RUN --mount=type=cache,target=/root/.cache/go-build mkdir -p /out \
     && GOFLAGS= CGO_ENABLED=1 go build -tags yashan -trimpath \
         -ldflags "-s -w -X github.com/cuipengdba/agentsql/internal/version.Version=${VERSION}" \
@@ -51,7 +51,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build mkdir -p /out \
 
 FROM debian:bookworm-slim AS runtime
 
-ARG VERSION=v6.3.0
+ARG VERSION=v6.4.0
 ARG REVISION
 LABEL org.opencontainers.image.title="AgentSQL" \
       org.opencontainers.image.source="https://github.com/cuipengdba/agentsql" \
