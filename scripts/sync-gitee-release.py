@@ -195,6 +195,10 @@ def sync(tag, check_only, wait_seconds):
             raise MirrorError("Gitee tag must match the exact GitHub tag and commit")
         time.sleep(10)
     files = load_verification_assets(assets, tag)
+    provenance = json.loads(files["provenance.json"])
+    if (provenance["version"] != tag or provenance["source"]["commit"] != source or
+            provenance["source"]["repository"] != GITHUB or provenance["source"]["dirtyAtBuild"] is not False):
+        raise MirrorError("Signed build provenance differs from the mirrored release")
     if check_only:
         return {"tag": tag, "source": source, "githubAssets": len(assets), "verifiedOriginals": len(files), "checkOnly": True}
     token = os.environ.get("GITEE_TOKEN", "")
@@ -231,6 +235,9 @@ def sync(tag, check_only, wait_seconds):
     if (published["id"] != release["id"] or published["target_commitish"] != source or published["prerelease"] or
             any(f"]({item['browser_download_url']})" not in published["body"] for item in assets.values())):
         raise MirrorError("Anonymous Gitee release verification failed")
+    latest = api(f"{GITHUB_API}/releases/latest", token=os.environ.get("GH_TOKEN", ""))["tag_name"]
+    if latest == tag and api(f"{GITEE_API}/latest")["tag_name"] != tag:
+        raise MirrorError("The latest published GitHub release is missing from Gitee latest")
     return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files),
             "githubOnly": sorted(assets.keys() - files.keys() - existing.keys()),
             "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"],
