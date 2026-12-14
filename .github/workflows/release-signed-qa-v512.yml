@@ -1,7 +1,7 @@
 name: AgentSQL v6.3.0 isolated local Qwen Q&A smoke
 on:
   push:
-    branches: [release-lab/v6.3-live-verification]
+    branches: [release-lab/v6.3-live-verification-go12612]
 permissions:
   contents: read
   actions: read
@@ -16,7 +16,7 @@ jobs:
       - name: Check out the exact product source for the MCP client fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 332afc52973a04daf6b2b32ad3c6ecff69ae85ed
+          ref: 089e6a2cb682016ff622c29a9eb9556d09eb1fb8
           path: reviewed-source
           persist-credentials: false
       - name: Verify current production binary and local model with isolated PostgreSQL
@@ -28,14 +28,14 @@ jobs:
           arg="$RUNNER_TEMP/qa-native"
           mkdir -p "$arg" "$RUNNER_TEMP/qa-model"
           for i in $(seq 1 70); do
-            state=$(gh run view 48093634832 --repo cuipengdba/agentsql --json status --jq .status)
+            state=$(gh run view 49220862914 --repo cuipengdba/agentsql --json status --jq .status)
             if test "$state" = completed; then break; fi
             sleep 15
           done
-          gh run view 48093634832 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; d=json.load(sys.stdin); assert d == {'headSha':'8cf0264cc6d35960b1eb46421e250a9470f9e504','conclusion':'success'}"
-          gh run download 48093634832 --repo cuipengdba/agentsql --name native-v6.3.0-amd64 --dir "$arg"
+          gh run view 49220862914 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; d=json.load(sys.stdin); assert d == {'headSha':'06f9928ffd6b8ae19502ddbf561eb2ec4ee46380','conclusion':'success'}"
+          gh run download 49220862914 --repo cuipengdba/agentsql --name native-v6.3.0-amd64 --dir "$arg"
           (cd "$arg" && sha256sum -c SHA256SUMS.hosted)
-          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="332afc52973a04daf6b2b32ad3c6ecff69ae85ed"' "$arg/build-receipt.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["source"]=="089e6a2cb682016ff622c29a9eb9556d09eb1fb8"' "$arg/build-receipt.json"
           export AGENTSQL_QA_NATIVE_ARCHIVE="$arg/agentsql-v6.3.0-linux-amd64.tar.gz"
           model=Qwen3-0.6B-Q8_0.gguf
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 2             -o "$RUNNER_TEMP/qa-model/$model" "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/$model"
