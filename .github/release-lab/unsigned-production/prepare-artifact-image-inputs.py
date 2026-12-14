@@ -27,7 +27,7 @@ if a.unsigned_local_source:
     assert re.fullmatch('[a-f0-9]{40}',a.unsigned_local_source)
     provenance=json.loads((a.assets/'provenance.json').read_text('utf-8-sig'))
     assert provenance['source']['commit']==a.unsigned_local_source and provenance['source']['dirtyAtBuild'] is False
-    assert provenance['version']==a.version and provenance['builder']['go']=='1.26.11'
+    assert provenance['version']==a.version and provenance['builder']['go']=='1.26.12'
     for subject in provenance['subjects']:
         assert subject['name'] not in manifest
         manifest[subject['name']]=subject['digest']['sha256']
