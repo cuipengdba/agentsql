@@ -69,7 +69,7 @@ def digest(path):
 
 def run():
     version = "v6.2.0"
-    source = "ae0cae6b568cafe8a42c67bc8b10de9428dbe0e6"
+    source = "1e12e3d0c5c3303567b4da280a3b571d216c3a3b"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
     print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
