@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Mirror an already published, signed AgentSQL release to Gitee."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+import uuid
+
+
+GITHUB = "https://github.com/cuipengdba/agentsql"
+GITHUB_API = "https://api.github.com/repos/cuipengdba/agentsql"
+GITEE = "https://gitee.com/dbaer/agentsql"
+GITEE_API = "https://gitee.com/api/v5/repos/dbaer/agentsql/releases"
+KEY_HASH = "83d507dd59659aff490725184b2e65a5c1036181fc79c350028905df723a1542"
+KEY_NAME = "ed25519-release-public-key.json"
+FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,179}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+NOTES_MARKER = "<!-- agentsql-github-release-assets -->"
+MAX_VERIFICATION_BYTES = 4_000_000
+
+
+class MirrorError(RuntimeError):
+    pass
+
+
+class Redirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        host = urlsplit(newurl)
+        if req.has_header("Authorization") or host.scheme != "https" or host.username or host.password:
+            raise MirrorError("Unsafe release download redirect")
+        if not (host.hostname in {"github.com", "gitee.com"} or
+                (host.hostname or "").endswith((".githubusercontent.com", ".gitee.com", ".giteeusercontent.com"))):
+            raise MirrorError("Unexpected release download host")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def request(url, *, method="GET", token="", data=None, content_type="", limit=MAX_VERIFICATION_BYTES):
+    headers = {"User-Agent": "AgentSQL-release-mirror"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if content_type:
+        headers["Content-Type"] = content_type
+    try:
+        with build_opener(Redirects()).open(Request(url, data=data, headers=headers, method=method), timeout=45) as stream:
+            data = stream.read(limit + 1)
+    except HTTPError as exc:
+        raise MirrorError(f"Release request {method} failed with HTTP {exc.code}") from None
+    except (URLError, TimeoutError, OSError):
+        raise MirrorError(f"Release request {method} failed to connect or read") from None
+    if len(data) > limit:
+        raise MirrorError("Response exceeded the permitted download size")
+    return data
+
+
+def api(url, *, method="GET", token="", fields=None):
+    form = None if fields is None else urlencode(fields).encode()
+    return json.loads(request(url, method=method, token=token, data=form,
+                              content_type="application/x-www-form-urlencoded" if form else ""))
+
+
+def refs(repo, tag):
+    ref = f"refs/tags/{tag}"
+    result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", f"{repo}.git", ref, ref + "^{}"],
+                            capture_output=True, text=True, timeout=25, check=False,
+                            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    if result.returncode:
+        raise MirrorError("Could not read the public Git references")
+    return dict(line.split("\t", 1)[::-1] for line in result.stdout.splitlines())
+
+
+def github_release(tag):
+    report = api(f"{GITHUB_API}/releases/tags/{tag}", token=os.environ.get("GH_TOKEN", ""))
+    if report["tag_name"] != tag or report["draft"] or report["prerelease"]:
+        raise MirrorError("The exact GitHub tag must be a public stable release")
+    assets = {}
+    for asset in report["assets"]:
+        name = asset["name"]
+        expected_url = f"{GITHUB}/releases/download/{tag}/{name}"
+        digest = asset.get("digest") or ""
+        if not (FILE_NAME.fullmatch(name) and name not in assets and SHA256.fullmatch(digest.removeprefix("sha256:")) and
+                digest.startswith("sha256:") and asset["browser_download_url"] == expected_url and
+                asset["state"] == "uploaded" and asset["size"] > 0):
+            raise MirrorError("GitHub release asset metadata is incomplete or inconsistent")
+        assets[name] = asset
+    return report, assets
+
+
+def validate_bytes(name, data, asset):
+    if len(data) != asset["size"] or f"sha256:{hashlib.sha256(data).hexdigest()}" != asset["digest"]:
+        raise MirrorError(f"Asset SHA-256 or size differs for {name}")
+
+
+def decode_base64(value):
+    return base64.b64decode(value + "=" * (-len(value) % 4), validate=True)
+
+
+def verify_signatures(files, tag):
+    key_data = files[KEY_NAME]
+    if hashlib.sha256(key_data).hexdigest() != KEY_HASH:
+        raise MirrorError("Release public key does not match the independently pinned key")
+    key = json.loads(key_data)
+    public_der = bytes.fromhex("302a300506032b6570032100") + decode_base64(key["publicKeyBase64"])
+    with tempfile.TemporaryDirectory(prefix="agentsql-gitee-signatures-") as directory:
+        root = Path(directory)
+        (root / "public.der").write_bytes(public_der)
+        for name in ("SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"):
+            content = files[name]
+            signature = json.loads(files[f"{name}.sig.json"])
+            if (signature["signedArtifact"] != name or signature["keyId"] != key["keyId"] or
+                    signature["keyClass"] != "release" or signature["algorithm"] != "Ed25519" or
+                    signature["artifactSHA256"] != hashlib.sha256(content).hexdigest()):
+                raise MirrorError(f"Signature envelope differs for {name}")
+            (root / "payload").write_bytes(content)
+            (root / "signature").write_bytes(decode_base64(signature["signatureBase64"]))
+            verified = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
+                                       "-inkey", "public.der", "-rawin", "-in", "payload", "-sigfile", "signature"],
+                                      cwd=root, capture_output=True, timeout=15, check=False)
+            if verified.returncode:
+                raise MirrorError(f"Ed25519 verification failed for {name}")
+
+
+def load_verification_assets(assets, tag):
+    sbom = f"agentsql-{tag}.spdx.json"
+    outer = f"agentsql-{tag}-offline.tar.gz"
+    names = (KEY_NAME, "SHA256SUMS", "SHA256SUMS.sig.json", "VERIFYING-SIGNATURES.md",
+             "provenance.json", "provenance.json.sig.json", sbom, f"{sbom}.sig.json", f"{outer}.sig.json")
+    files = {}
+    for name in names:
+        asset = assets.get(name)
+        if not asset or asset["size"] > MAX_VERIFICATION_BYTES:
+            raise MirrorError(f"Required verification asset is missing or too large: {name}")
+        files[name] = request(asset["browser_download_url"])
+        validate_bytes(name, files[name], asset)
+    verify_signatures(files, tag)
+    manifest = {}
+    for line in files["SHA256SUMS"].decode("utf-8").splitlines():
+        digest, name = line.split("  ", 1)
+        if not SHA256.fullmatch(digest) or name in manifest:
+            raise MirrorError("Invalid entry in the signed SHA-256 manifest")
+        manifest[name] = f"sha256:{digest}"
+    unhashed = {"SHA256SUMS", "SHA256SUMS.sig.json", outer, f"{outer}.sig.json"}
+    if set(manifest) != assets.keys() - unhashed or any(assets[n]["digest"] != value for n, value in manifest.items()):
+        raise MirrorError("GitHub assets differ from the signed SHA-256 inventory")
+    outer_signature = json.loads(files[f"{outer}.sig.json"])
+    if outer_signature["signedArtifact"] != outer or f"sha256:{outer_signature['artifactSHA256']}" != assets[outer]["digest"]:
+        raise MirrorError("The offline archive metadata differs from its detached signature")
+    return files
+
+
+def release_notes(report, tag, assets, body=None):
+    github_body = (report["body"] or "").replace(f"{GITHUB}/blob/{tag}/", f"{GITEE}/blob/{tag}/")
+    body = github_body if body is None else body.partition(NOTES_MARKER)[0].rstrip()
+    links = [
+        f"- [{name}]({asset['browser_download_url']})" +
+        ("（超过 Gitee 普通仓库单文件上限）" if asset["size"] > 100_000_000 else "")
+        for name, asset in sorted(assets.items())
+    ]
+    return "\n".join([body.rstrip(), "", NOTES_MARKER, "", "## GitHub 原始发行版与完整下载",
+                     "", f"[GitHub 原始发行版]({GITHUB}/releases/tag/{tag})",
+                     "", "Gitee 提供验签附件。下列链接指向同一批 GitHub 原件。", "", *links, ""])
+
+
+def upload(url, token, name, data):
+    boundary = f"agentsql-{uuid.uuid4().hex}"
+    header = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
+              "Content-Type: application/octet-stream\r\n\r\n").encode()
+    end = f"\r\n--{boundary}--\r\n".encode()
+    request(url, method="POST", token=token, data=header + data + end,
+            content_type=f"multipart/form-data; boundary={boundary}")
+
+
+def sync(tag, check_only, wait_seconds):
+    report, assets = github_release(tag)
+    gh_ref = refs(GITHUB, tag)
+    ref = f"refs/tags/{tag}"
+    source = gh_ref.get(ref + "^{}", gh_ref.get(ref, ""))
+    if not re.fullmatch(r"[a-f0-9]{40}", source):
+        raise MirrorError("GitHub did not expose the release tag")
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        mirror_ref = refs(GITEE, tag)
+        if mirror_ref == gh_ref:
+            break
+        if mirror_ref or time.monotonic() >= deadline:
+            raise MirrorError("Gitee tag must match the exact GitHub tag and commit")
+        time.sleep(10)
+    files = load_verification_assets(assets, tag)
+    if check_only:
+        return {"tag": tag, "source": source, "githubAssets": len(assets), "verifiedOriginals": len(files), "checkOnly": True}
+    token = os.environ.get("GITEE_TOKEN", "")
+    if not token:
+        raise MirrorError("The GITEE_TOKEN release secret is not configured")
+    release_url = f"{GITEE_API}/tags/{tag}"
+    release = api(release_url, token=token)
+    if release is None:
+        release = api(GITEE_API, method="POST", token=token, fields={
+            "tag_name": tag, "name": report["name"], "target_commitish": source,
+            "body": release_notes(report, tag, assets), "prerelease": "false",
+        })
+    if (release["tag_name"] != tag or release["target_commitish"] != source or release["prerelease"] or
+            not isinstance(release["id"], int) or release["id"] < 1):
+        raise MirrorError("Gitee release does not match the GitHub release commit")
+    gitee_release = f"{GITEE_API}/{release['id']}"
+    gitee_assets = f"{gitee_release}/attach_files"
+    attachments = api(gitee_assets, token=token)
+    existing = {asset["name"]: asset["browser_download_url"] for asset in attachments}
+    if len(existing) != len(attachments):
+        raise MirrorError("Duplicate Gitee attachment names require review")
+    for name, data in files.items():
+        public = f"{GITEE}/releases/download/{tag}/{name}"
+        if name in existing and existing[name] != public:
+            raise MirrorError(f"Unexpected Gitee attachment URL for {name}")
+        if name not in existing:
+            upload(gitee_assets, token, name, data)
+        validate_bytes(name, request(public), assets[name])
+
+    body = release_notes(report, tag, assets, release["body"] or None)
+    if (release["body"] or "").strip() != body.strip():
+        api(gitee_release, method="PATCH", token=token, fields={"body": body})
+    published = api(release_url)
+    if (published["id"] != release["id"] or published["target_commitish"] != source or published["prerelease"] or
+            any(f"]({item['browser_download_url']})" not in published["body"] for item in assets.values())):
+        raise MirrorError("Anonymous Gitee release verification failed")
+    return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files),
+            "githubOnly": sorted(assets.keys() - files.keys() - existing.keys()),
+            "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"],
+            "url": f"{GITEE}/releases/tag/{tag}"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tag")
+    parser.add_argument("--check", action="store_true", help="Verify public Git references and signed assets without publishing")
+    parser.add_argument("--wait-for-tag", type=int, default=0)
+    args = parser.parse_args()
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag) or not 0 <= args.wait_for_tag <= 300:
+        parser.error("an exact stable release tag and a wait of up to 300 seconds are required")
+    try:
+        print(json.dumps(sync(args.tag, args.check, args.wait_for_tag), ensure_ascii=False))
+    except MirrorError as exc:
+        parser.exit(1, f"{exc}\n")
+    except (KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired):
+        parser.exit(1, "Release API data, signatures, or local verification tools were not usable\n")
+
+
+if __name__ == "__main__":
+    main()
