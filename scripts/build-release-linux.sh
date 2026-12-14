@@ -4,7 +4,7 @@ set -eu
 
 ARCH=${ARCH:-amd64}
 VERSION=${VERSION:-v4.6.0}
-GO_VERSION=${GO_VERSION:-1.26.11}
+GO_VERSION=${GO_VERSION:-1.26.12}
 GOPROXY=${GOPROXY:-https://goproxy.cn,direct}
 YASHAN_CLIENT_VERSION=${YASHAN_CLIENT_VERSION:-23.4.7.100}
 YASHAN_CLIENT_REVISION=${YASHAN_CLIENT_REVISION:-a72b24d63ba0e43820c43d7443c0e4fd0ab304fd}
@@ -39,11 +39,11 @@ dnf -y install --nodocs --setopt=install_weak_deps=False gcc glibc-devel glibc-c
 
 go_filename="go${GO_VERSION}.linux-${ARCH}.tar.gz"
 if [ -n "${GO_RELEASE_CACHE:-}" ]; then
-  # Digests from https://go.dev/dl/?mode=json&include=all for go1.26.11.
+  # Digests from https://go.dev/dl/?mode=json&include=all for go1.26.12.
   # A caller-provided archive must not become a new trust root.
   case "${GO_VERSION}/${ARCH}" in
-    1.26.11/amd64) expected_go_sha=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec ;;
-    1.26.11/arm64) expected_go_sha=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e ;;
+    1.26.12/amd64) expected_go_sha=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
+    1.26.12/arm64) expected_go_sha=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
     *) die "No pinned digest for cached Go toolchain ${GO_VERSION}/${ARCH}." ;;
   esac
   [ -f "${GO_RELEASE_CACHE}/${go_filename}" ] || die "Cached Go toolchain is missing: ${go_filename}."
