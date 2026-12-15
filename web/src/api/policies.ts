@@ -14,12 +14,40 @@ export function createPolicy(input: PolicyInput): Promise<PolicyView> {
   return request<PolicyView>({ method: "POST", url: "/policies", data: input });
 }
 
-export function updatePolicy(id: string, input: PolicyInput): Promise<PolicyView> {
-  return request<PolicyView>({ method: "PUT", url: `/policies/${encodeURIComponent(id)}`, data: input });
+export function updatePolicy(id: string, input: PolicyInput, revision: string): Promise<PolicyView> {
+  return request<PolicyView>({
+    method: "PUT", url: `/policies/${encodeURIComponent(id)}`, data: input,
+    headers: { "If-Match": revision }, suppressErrorMessage: true,
+  });
 }
 
-export function deletePolicy(id: string): Promise<DeleteView> {
-  return request<DeleteView>({ method: "DELETE", url: `/policies/${encodeURIComponent(id)}` });
+export function deletePolicy(id: string, revision: string): Promise<DeleteView> {
+  return request<DeleteView>({
+    method: "DELETE", url: `/policies/${encodeURIComponent(id)}`,
+    headers: { "If-Match": revision }, suppressErrorMessage: true,
+  });
+}
+
+// The previewed policy, not a newly fetched revision, is the user's intent.
+export async function confirmedPolicyRevision(before: PolicyView, editing: boolean): Promise<string> {
+  if (!Number.isSafeInteger(before.revision) || (before.revision ?? 0) < 1) {
+    throw new Error("缺少策略版本，请刷新后重新选择");
+  }
+  const { data: current, revision } = await requestWithRevision<PolicyView>({
+    method: "GET", url: `/policies/${encodeURIComponent(before.id)}`, suppressErrorMessage: true,
+  });
+  if (current.id !== before.id || current.agent_id !== before.agent_id ||
+      current.datasource_id !== before.datasource_id || current.revision !== before.revision ||
+      current.created_at !== before.created_at || current.updated_at !== before.updated_at ||
+      current.object_type !== before.object_type || current.object_name !== before.object_name ||
+      current.relation_binding_id !== before.relation_binding_id ||
+      current.action !== before.action || current.columns !== before.columns || current.row_filter !== before.row_filter) {
+    throw new Error("策略已变化，请刷新并重新选择");
+  }
+  if (editing && (current.legacy_unrepresentable || current.relation_binding_id || current.column_permissions?.length)) {
+    throw new Error("此策略含结构化列授权，不能使用普通表单覆盖");
+  }
+  return revision;
 }
 
 export function preflightPolicy(input: { agent_id: string; datasource_id: string; sql: string }): Promise<PolicyPreflightView> {

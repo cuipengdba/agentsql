@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listAgents } from "@/api/agents";
 import { me } from "@/api/auth";
 import { listDatasources } from "@/api/datasources";
-import { bindMySQLColumnPolicy, createPolicy, deletePolicy, listPolicies, preflightPolicy, readPolicyRevision, updatePolicy } from "@/api/policies";
+import { bindMySQLColumnPolicy, confirmedPolicyRevision, createPolicy, deletePolicy, listPolicies, preflightPolicy, readPolicyRevision, updatePolicy } from "@/api/policies";
 import type { MySQLColumnGrant } from "@/api/policies";
 import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
@@ -15,7 +15,7 @@ import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { PolicyDataTags } from "./PolicyDataTags";
 
-import { apiErrorMessage, isCanceled } from "./config/utils";
+import { apiErrorMessage, httpStatus, isCanceled } from "./config/utils";
 
 type PolicyChangeKind = "create" | "update" | "delete";
 
@@ -297,15 +297,23 @@ export function Policies() {
   };
 
   const commit = async () => {
-    if (changes.length === 0) return;
+    if (saving || changes.length === 0) return;
     setSaving(true);
     let succeeded = 0;
     try {
       for (const change of changes) {
         if (!mountedRef.current) return;
-        if (change.kind === "create" && change.after) await createPolicy(change.after);
-        else if (change.kind === "update" && change.after) await updatePolicy(change.id, change.after);
-        else if (change.kind === "delete") await deletePolicy(change.id);
+        if (change.kind === "create" && change.after) {
+          await createPolicy(change.after);
+        } else if (change.kind !== "create" && change.before?.id === change.id) {
+          const revision = await confirmedPolicyRevision(change.before, change.kind === "update");
+          if (!mountedRef.current) return;
+          if (change.kind === "delete") await deletePolicy(change.id, revision);
+          else if (change.after) await updatePolicy(change.id, change.after, revision);
+          else throw new Error("策略变更不完整，请刷新后重新选择");
+        } else {
+          throw new Error("策略变更不完整，请刷新后重新选择");
+        }
         succeeded += 1;
       }
       if (!mountedRef.current) return;
@@ -316,7 +324,11 @@ export function Policies() {
       if (mountedRef.current) {
         setChanges((current) => current.slice(succeeded));
         setPreviewOpen(false);
-        void message.error(`提交在第 ${succeeded + 1} 项停止，已成功 ${succeeded} 项：${apiErrorMessage(error, "策略保存失败")}`);
+        const status = httpStatus(error);
+        const reason = status === 412 || status === 404
+          ? "策略已变化或已删除，请刷新后重新选择"
+          : status === 428 ? "未收到策略版本，请检查控制台版本及代理请求头" : apiErrorMessage(error, "策略保存失败");
+        void message.error(`提交在第 ${succeeded + 1} 项停止，已成功 ${succeeded} 项：${reason}`);
       }
     } finally {
       if (mountedRef.current) {
@@ -415,7 +427,7 @@ export function Policies() {
       {tagPolicy && <PolicyDataTags key={tagPolicy.id} policy={tagPolicy}
         onClose={() => setTagPolicy(null)}
         onApplied={() => { setTagPolicy(null); void load(); }} />}
-      <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交" confirmLoading={saving} onOk={() => void commit()} onCancel={() => setPreviewOpen(false)}>
+      <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交" confirmLoading={saving} onOk={() => void commit()} onCancel={() => { if (!saving) setPreviewOpen(false); }}>
         <div className="cfg-diff-list">{changes.map((change, index) => <div className="cfg-diff" key={`${change.id}-${index}`}><Tag color={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "processing"}>{change.kind === "create" ? "新增" : change.kind === "update" ? "修改" : "删除"}</Tag><code>{change.id}</code><div><span>变更前</span><p>{policySummary(change.before)}</p></div><div><span>变更后</span><p>{policySummary(change.after)}</p></div></div>)}</div>
       </Modal>
     </PageContainer>

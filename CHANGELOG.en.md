@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.10.1]
+
+- [Editing and deleting policies](docs/en/v6.10.1-policy-commit.md) · Fix HTTP 428 when committing policy edits or deletions. The console checks the previewed revision and stops if the policy changes.
+
 ## [v6.10.0]
 
 - [Multi-instance upgrade and recovery checks](docs/en/v6.10.0-rollout.md). Check instances, versions and readiness before and after an upgrade and following recovery in Gateway, Q&A or combined mode.
