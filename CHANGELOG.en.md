@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.6.0]
+
+- [MCP task tool catalog](docs/en/v6.6.0-task-tool-catalog.md). Inspect query parameters, expiry and remaining results with the current task key.
+
 ## [v6.5.0]
 
 - [Q&A model regression](docs/en/v6.5.0-model-regression.md). Compare two models with the same access rules and expected results in an isolated synthetic workspace.

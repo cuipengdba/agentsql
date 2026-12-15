@@ -164,7 +164,7 @@ func TestModernHTTPProtocolErrorsAndAllowedMethods(t *testing.T) {
 	}
 }
 
-func TestTaskGrantMCPServerRegistersOnlyQuery(t *testing.T) {
+func TestTaskGrantMCPServerRegistersOnlyQueryAndBoundCatalog(t *testing.T) {
 	fixture := newMCPFixture(t, "dml")
 	agent := fixture.agent
 	agent.TaskGrantID = "task-grant"
@@ -188,8 +188,8 @@ func TestTaskGrantMCPServerRegistersOnlyQuery(t *testing.T) {
 	})
 	listed, err := session.ListTools(ctx, nil)
 	require.NoError(t, err)
-	require.Len(t, listed.Tools, 1)
-	require.Equal(t, "query", listed.Tools[0].Name)
+	require.Len(t, listed.Tools, 2)
+	require.ElementsMatch(t, []string{"list_data_tools", "query"}, []string{listed.Tools[0].Name, listed.Tools[1].Name})
 	for _, name := range []string{"execute_approved", "execute_write", "request_approval", "open_session", "begin_transaction"} {
 		_, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
 		require.Error(t, err, name)
@@ -222,15 +222,32 @@ func TestTaskReadKeyHTTPRoutesBindToolsSessionsAndRevocation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Both endpoints resolve the temporary key as the original Agent with a
-	// separate key hash, and expose only the ordinary read-only query tool.
+	// separate key hash and expose only its catalog and read-only query.
 	taskLegacy := serveMCPWithSession(t, handler, taskKey, http.MethodPost, initializeRequest, "")
 	require.Equal(t, http.StatusOK, taskLegacy.Code, taskLegacy.Body.String())
 	taskSession := taskLegacy.Header().Get(mcpSessionIDHeader)
 	require.NotEmpty(t, taskSession)
 	taskTools := serveMCPWithSession(t, handler, taskKey, http.MethodPost, listToolsRequest, taskSession)
 	require.Equal(t, http.StatusOK, taskTools.Code, taskTools.Body.String())
-	require.Equal(t, []string{"query"}, decodeToolNames(t, taskTools.Body.Bytes()))
+	require.ElementsMatch(t, []string{"list_data_tools", "query"}, decodeToolNames(t, taskTools.Body.Bytes()))
 
+	catalog := func(key string, args map[string]any) *httptest.ResponseRecorder {
+		req := modernRequest(key, modernToolCall("list_data_tools", args))
+		req.Header.Set("Mcp-Name", "list_data_tools")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	view := catalog(taskKey, map[string]any{})
+	require.Equal(t, http.StatusOK, view.Code)
+	for _, visible := range []string{"ds-allowed", "exact_sql_required", "required_parameters", "expires_at", "used_count"} {
+		require.Contains(t, view.Body.String(), visible)
+	}
+	for _, hidden := range []string{taskKey, taskHash, issuerID, "task-mcp", "ds-hidden", grant.SQLSHA256, "customers", "remaining_uses"} {
+		require.NotContains(t, view.Body.String(), hidden)
+	}
+	require.NotContains(t, catalog(taskKey, map[string]any{"datasource_id": "ds-hidden"}).Body.String(), "exact_sql_required")
+	require.NotContains(t, catalog(fixture.handlers.apiKey, map[string]any{}).Body.String(), "exact_sql_required")
 	modernList := strings.Replace(modernDiscoverCall(), "server/discover", "tools/list", 1)
 	modernTaskRequest := func(key string) *http.Request {
 		request := modernRequest(key, modernList)
@@ -241,7 +258,7 @@ func TestTaskReadKeyHTTPRoutesBindToolsSessionsAndRevocation(t *testing.T) {
 	modernTask := httptest.NewRecorder()
 	handler.ServeHTTP(modernTask, modernTaskRequest(taskKey))
 	require.Equal(t, http.StatusOK, modernTask.Code, modernTask.Body.String())
-	require.Equal(t, []string{"query"}, decodeToolNames(t, modernTask.Body.Bytes()))
+	require.ElementsMatch(t, []string{"list_data_tools", "query"}, decodeToolNames(t, modernTask.Body.Bytes()))
 	for _, toolName := range []string{"execute_approved", "execute_write", "request_approval", "open_session", "begin_transaction"} {
 		legacyCall, err := json.Marshal(map[string]any{
 			"jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -314,6 +331,7 @@ func TestTaskReadKeyHTTPRoutesBindToolsSessionsAndRevocation(t *testing.T) {
 
 	_, err = fixture.runtime.Store.TaskReadGrants().Revoke(ctx, grant.ID)
 	require.NoError(t, err)
+	require.Equal(t, http.StatusUnauthorized, catalog(taskKey, map[string]any{}).Code)
 	afterModernRevoke := httptest.NewRecorder()
 	handler.ServeHTTP(afterModernRevoke, modernTaskRequest(taskKey))
 	require.Equal(t, http.StatusUnauthorized, afterModernRevoke.Code, afterModernRevoke.Body.String())

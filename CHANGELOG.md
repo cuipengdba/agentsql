@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.6.0]
+
+- [MCP 任务工具目录](docs/v6.6.0-task-tool-catalog.md)。持临时密钥查看本任务的查询参数、截止时间和剩余结果次数。
+
 ## [v6.5.0]
 
 - [问数模型切换回归](docs/v6.5.0-model-regression.md)。在独立合成工作空间用相同授权和预期结果对比两款模型。
