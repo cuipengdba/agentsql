@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.9.0]
+
+- [MySQL 单表指标问数](docs/v6.9.0-mysql-metrics.md)。在问数工作台选择 MySQL 指标和常用问题，按当前权限汇总单表，核对版本与审计编号。
+
 ## [v6.8.0]
 
 - [PostgreSQL 单行修复计划](docs/v6.8.0-customer-tier.md)。按客户主键、原等级和修订号生成预览与修复语句。修复和补偿分别提交审批。

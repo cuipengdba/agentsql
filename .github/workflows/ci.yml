@@ -164,6 +164,17 @@ jobs:
       - name: Verify live MySQL 8.4.13 column authorization
         if: ${{ inputs.mysql_column_join == true }}
         run: bash scripts/test-mysql-column-join.sh
+      - name: Verify single-table metrics with MySQL
+        if: ${{ inputs.mysql_column_join == true }}
+        run: |
+          set -euo pipefail
+          export AGENTSQL_METRIC_FIXTURE_DIR="$(mktemp -d "$RUNNER_TEMP/agentsql-mysql.XXXXXX")"
+          export AGENTSQL_METRIC_TEST_SOURCE="$(git rev-parse HEAD)"
+          export AGENTSQL_METRIC_TEST_VERSION="v6.9.0-dev"
+          go build -ldflags "-X github.com/cuipengdba/agentsql/internal/version.Version=$AGENTSQL_METRIC_TEST_VERSION" -o "$AGENTSQL_METRIC_FIXTURE_DIR/agentsql" ./cmd/agentsql
+          AGENTSQL_METRIC_MYSQL=1 python3 scripts/test-managed-metrics-postgres.py | tee "$RUNNER_TEMP/mysql-questions.log"
+          grep -q '^MANAGED_AGGREGATE_MYSQL=PASS' "$RUNNER_TEMP/mysql-questions.log"
+          grep -q '^METRIC_SOURCE_PERMISSION_WITHDRAWAL=PASS' "$RUNNER_TEMP/mysql-questions.log"
       - name: Verify PostgreSQL shared query budgets across connections
         if: ${{ inputs.postgres_shared_query_budget == true }}
         run: |

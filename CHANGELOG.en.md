@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.9.0]
+
+- [MySQL single-table metrics](docs/en/v6.9.0-mysql-metrics.md). Choose a published MySQL metric and a frequent question. Check the version and audit ID for each authorized aggregate.
+
 ## [v6.8.0]
 
 - [PostgreSQL single-row repair plans](docs/en/v6.8.0-customer-tier.md). Prepare a tier correction for one customer with an expected value and revision. Review the change and compensation separately.
