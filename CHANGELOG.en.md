@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.10.0]
+
+- [Multi-instance upgrade and recovery checks](docs/en/v6.10.0-rollout.md). Check instances, versions and readiness before and after an upgrade and following recovery in Gateway, Q&A or combined mode.
+
 ## [v6.9.0]
 
 - [MySQL single-table metrics](docs/en/v6.9.0-mysql-metrics.md). Choose a published MySQL metric and a frequent question. Check the version and audit ID for each authorized aggregate.

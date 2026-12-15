@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "1078bc27ef6dbaa18a6ee3a175d9a57aacff384be6a7787bf002ced5693e0524"
+      "source_sha256": "8283db32c1e7a61ebb5ae933c672cc9253880920c86f53e4c3c06b23fcaf93b9"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "4b8778c992ec58ac0495401df1a5812bd94cbba86920dabca9d6a98da3557282"
+      "source_sha256": "e65241a6e1af28a5fc1dd72370b8ebfc6fe48486562caec50d0bb282680ee821"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "b3ab76d2817b8eefb32eb725a56f8e4beb1941aaeb30ddb3f42d268a8e3067be"
+      "source_sha256": "1c012adb1909b901c21eb8e924a119447c8f677246942350e6a98fe62372916f"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1710,6 +1710,11 @@
       "source": "docs/v6.9.0-mysql-metrics.md",
       "english": "docs/en/v6.9.0-mysql-metrics.md",
       "source_sha256": "f3ea76f400e459fe8e966b555ec4cddee12c0e737d8937bf166f090e5d06032c"
+    },
+    {
+      "source": "docs/v6.10.0-rollout.md",
+      "english": "docs/en/v6.10.0-rollout.md",
+      "source_sha256": "bcbfb2c465ebefe082ebb00487966715d3a22933639c2f9f1b732ac65c674669"
     }
   ]
 }
