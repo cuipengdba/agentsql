@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.10.0]
+
+- [多实例升级与恢复核验](docs/v6.10.0-rollout.md)。对比网关、问数或组合部署在升级前、升级后及恢复后的实例、版本和就绪状态。
+
 ## [v6.9.0]
 
 - [MySQL 单表指标问数](docs/v6.9.0-mysql-metrics.md)。在问数工作台选择 MySQL 指标和常用问题，按当前权限汇总单表，核对版本与审计编号。
