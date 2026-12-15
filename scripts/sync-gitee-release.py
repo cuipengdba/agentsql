@@ -51,9 +51,16 @@ def request(url, *, method="GET", token="", data=None, content_type="", limit=MA
     if content_type:
         headers["Content-Type"] = content_type
     try:
-        with build_opener(Redirects()).open(Request(url, data=data, headers=headers, method=method), timeout=45) as stream:
+        timeout = 165 if method == "POST" else 60
+        with build_opener(Redirects()).open(Request(url, data=data, headers=headers, method=method), timeout=timeout) as stream:
             data = stream.read(limit + 1)
     except HTTPError as exc:
+        if method == "POST" and url.endswith("/attach_files") and exc.code in (400, 413, 422):
+            msg = exc.read(4096).decode("utf-8", "replace").lower()
+            reasons = [word for word in ("size", "limit", "already exists", "quota", "too large", "timeout",
+                       "容量", "超出", "上限", "大小", "重复", "格式", "频繁", "数量", "超时", "已存在", "违规")
+                       if word in msg]
+            print("Attachment upload rejected", exc.code, reasons, flush=True)
         raise MirrorError(f"Release request {method} failed with HTTP {exc.code}") from None
     except (URLError, TimeoutError, OSError):
         raise MirrorError(f"Release request {method} failed to connect or read") from None
@@ -220,12 +227,25 @@ def sync(tag, check_only, wait_seconds):
     existing = {asset["name"]: asset["browser_download_url"] for asset in attachments}
     if len(existing) != len(attachments):
         raise MirrorError("Duplicate Gitee attachment names require review")
-    for name, data in files.items():
+    for name, data in sorted(files.items(), key=lambda pair: len(pair[1])):
+        print(f"Checking {name} ({len(data)} bytes)", flush=True)
         public = f"{GITEE}/releases/download/{tag}/{name}"
         if name in existing and existing[name] != public:
             raise MirrorError(f"Unexpected Gitee attachment URL for {name}")
         if name not in existing:
-            upload(gitee_assets, token, name, data)
+            for attempt in range(3):
+                try:
+                    upload(gitee_assets, token, name, data)
+                    break
+                except MirrorError as error:
+                    print(f"{name} attempt {attempt+1}: {error}", flush=True)
+                    time.sleep(5 + attempt * 5)
+                    refreshed = api(gitee_assets, token=token)
+                    matches = [a for a in refreshed if a["name"] == name]
+                    if len(matches) == 1 and matches[0]["browser_download_url"] == public:
+                        break
+                    if matches or attempt == 2 or "HTTP 403" in str(error) or "HTTP 401" in str(error):
+                        raise
         validate_bytes(name, request(public), assets[name])
 
     body = release_notes(report, tag, assets, release["body"] or None)
