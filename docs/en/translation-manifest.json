@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "8283db32c1e7a61ebb5ae933c672cc9253880920c86f53e4c3c06b23fcaf93b9"
+      "source_sha256": "434157e9e77a37aeb1c5d0f5fdd51fc9ac4d661781a71426a49b27351dd5692f"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "e65241a6e1af28a5fc1dd72370b8ebfc6fe48486562caec50d0bb282680ee821"
+      "source_sha256": "19558375ff6560d1f3406ea479020476f0fc02cf3149ae1839fe76474e574edd"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "1c012adb1909b901c21eb8e924a119447c8f677246942350e6a98fe62372916f"
+      "source_sha256": "4cb35991f5639ec08d2a619e02fd096060056f2560c3d8b64aaccb0943ff347b"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1715,6 +1715,11 @@
       "source": "docs/v6.10.0-rollout.md",
       "english": "docs/en/v6.10.0-rollout.md",
       "source_sha256": "bcbfb2c465ebefe082ebb00487966715d3a22933639c2f9f1b732ac65c674669"
+    },
+    {
+      "source": "docs/v6.10.1-policy-commit.md",
+      "english": "docs/en/v6.10.1-policy-commit.md",
+      "source_sha256": "8f711a1d6455e6de32658bb6b166497f0e0bb32c521c9e00b7551481a4334d2b"
     }
   ]
 }

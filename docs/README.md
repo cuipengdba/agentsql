@@ -1,6 +1,6 @@
 # AgentSQL 文档
 
-当前发布版本为 **v6.10.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.10.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
+当前发布版本为 **v6.10.1**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.10.1)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
@@ -11,6 +11,7 @@
 | 查看当前 Agent 权限并预览权限上限 | [有效权限中心](v6.0.0-effective-access.md) |
 | 接入企业目录、停用用户或签发 Agent 工作负载密钥 | [身份生命周期](v6.1.0-identity-lifecycle.md) |
 | 按标签收紧 PostgreSQL 列权限 | [数据标签](v6.2.0-data-tags.md) |
+| 策略编辑与删除 | [HTTP 428](v6.10.1-policy-commit.md) |
 | 核对升级与恢复后的实例 | [多实例升级与恢复核验](v6.10.0-rollout.md) |
 | 查 MySQL 订单金额 | [MySQL 单表指标问数](v6.9.0-mysql-metrics.md) |
 | 修正客户服务等级 | [PostgreSQL 单行修复计划](v6.8.0-customer-tier.md) |
@@ -32,7 +33,7 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v6.10.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.10.0)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
+| 当前版本说明 | [v6.10.1 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.10.1)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 
