@@ -33,6 +33,10 @@ class MirrorError(RuntimeError):
     pass
 
 
+class AttachmentTooLarge(MirrorError):
+    pass
+
+
 class Redirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         host = urlsplit(newurl)
@@ -57,10 +61,8 @@ def request(url, *, method="GET", token="", data=None, content_type="", limit=MA
     except HTTPError as exc:
         if method == "POST" and url.endswith("/attach_files") and exc.code in (400, 413, 422):
             msg = exc.read(4096).decode("utf-8", "replace").lower()
-            reasons = [word for word in ("size", "limit", "already exists", "quota", "too large", "timeout",
-                       "容量", "超出", "上限", "大小", "重复", "格式", "频繁", "数量", "超时", "已存在", "违规")
-                       if word in msg]
-            print("Attachment upload rejected", exc.code, reasons, flush=True)
+            if exc.code == 413 or ("大小" in msg and "超出" in msg) or "file too large" in msg:
+                raise AttachmentTooLarge("Gitee rejected the attachment size") from None
         raise MirrorError(f"Release request {method} failed with HTTP {exc.code}") from None
     except (URLError, TimeoutError, OSError):
         raise MirrorError(f"Release request {method} failed to connect or read") from None
@@ -164,12 +166,13 @@ def load_verification_assets(assets, tag):
     return files
 
 
-def release_notes(report, tag, assets, body=None):
+def release_notes(report, tag, assets, body=None, limited=()):
     github_body = (report["body"] or "").replace(f"{GITHUB}/blob/{tag}/", f"{GITEE}/blob/{tag}/")
     body = github_body if body is None else body.partition(NOTES_MARKER)[0].rstrip()
     links = [
         f"- [{name}]({asset['browser_download_url']})" +
-        ("（超过 Gitee 普通仓库单文件上限）" if asset["size"] > 100_000_000 else "")
+        ("（因 Gitee 附件大小限制未上传，请下载 GitHub 原件）"
+         if name in limited or asset["size"] > 100_000_000 else "")
         for name, asset in sorted(assets.items())
     ]
     return "\n".join([body.rstrip(), "", NOTES_MARKER, "", "## GitHub 原始发行版与完整下载",
@@ -227,6 +230,7 @@ def sync(tag, check_only, wait_seconds):
     existing = {asset["name"]: asset["browser_download_url"] for asset in attachments}
     if len(existing) != len(attachments):
         raise MirrorError("Duplicate Gitee attachment names require review")
+    limited = set()
     for name, data in sorted(files.items(), key=lambda pair: len(pair[1])):
         print(f"Checking {name} ({len(data)} bytes)", flush=True)
         public = f"{GITEE}/releases/download/{tag}/{name}"
@@ -237,6 +241,13 @@ def sync(tag, check_only, wait_seconds):
                 try:
                     upload(gitee_assets, token, name, data)
                     break
+                except AttachmentTooLarge:
+                    if name != f"agentsql-{tag}.spdx.json":
+                        raise
+                    if any(a["name"] == name for a in api(gitee_assets, token=token)):
+                        raise MirrorError("Check the conflicting Gitee attachment")
+                    limited.add(name)
+                    break
                 except MirrorError as error:
                     print(f"{name} attempt {attempt+1}: {error}", flush=True)
                     time.sleep(5 + attempt * 5)
@@ -246,20 +257,27 @@ def sync(tag, check_only, wait_seconds):
                         break
                     if matches or attempt == 2 or "HTTP 403" in str(error) or "HTTP 401" in str(error):
                         raise
-        validate_bytes(name, request(public), assets[name])
+        if name not in limited:
+            validate_bytes(name, request(public), assets[name])
 
-    body = release_notes(report, tag, assets, release["body"] or None)
+    body = release_notes(report, tag, assets, release["body"] or None, limited)
     if (release["body"] or "").strip() != body.strip():
-        api(gitee_release, method="PATCH", token=token, fields={"body": body})
+        api(gitee_release, method="PATCH", token=token, fields={
+            "tag_name": tag, "name": release["name"], "body": body, "prerelease": "false",
+            "target_commitish": source,
+        })
     published = api(release_url)
     if (published["id"] != release["id"] or published["target_commitish"] != source or published["prerelease"] or
+            published["name"] != report["name"] or
+            any(f"]({assets[n]['browser_download_url']})（因 Gitee 附件大小限制未上传" not in published["body"] for n in limited) or
             any(f"]({item['browser_download_url']})" not in published["body"] for item in assets.values())):
         raise MirrorError("Anonymous Gitee release verification failed")
     latest = api(f"{GITHUB_API}/releases/latest", token=os.environ.get("GH_TOKEN", ""))["tag_name"]
     if latest == tag and api(f"{GITEE_API}/latest")["tag_name"] != tag:
         raise MirrorError("The latest published GitHub release is missing from Gitee latest")
-    return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files),
-            "githubOnly": sorted(assets.keys() - files.keys() - existing.keys()),
+    return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files.keys() - limited),
+            "githubOnly": sorted(assets.keys() - (files.keys() - limited) - existing.keys()),
+            "sizeRejected": sorted(limited),
             "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"],
             "url": f"{GITEE}/releases/tag/{tag}"}
 
