@@ -92,7 +92,9 @@ type auditEvidenceReconciliation struct {
 }
 
 func newAuditReconcileEvidenceCommand() *cobra.Command {
-	var catalogPath, public, workspace, first, last, previous, expectedHead, format string
+	var catalogPath, public, workspace, first, last, previous, expectedHead, format, receiver string
+	var initialize bool
+	var maxEvents int
 	var maxAge time.Duration
 	command := &cobra.Command{
 		Use: "evidence-reconcile", Short: "Reconcile signed archive windows against an external audit receipt", Args: cobra.NoArgs,
@@ -113,6 +115,10 @@ func newAuditReconcileEvidenceCommand() *cobra.Command {
 					return fmt.Errorf("reconcile evidence entry %d: %w", entry, issue)
 				}
 				return issue
+			}
+			receiving := command.Flags().Changed("receiver-dir")
+			if receiving && (receiver == "" || maxEvents < 1) || !receiving && (command.Flags().Changed("max-events") || command.Flags().Changed("initialize-receiver")) {
+				return reject(0, "invalid_receiver_options")
 			}
 			from, err := time.Parse(time.RFC3339Nano, first)
 			if err != nil {
@@ -169,6 +175,11 @@ func newAuditReconcileEvidenceCommand() *cobra.Command {
 			if err != nil {
 				return reject(0, evidenceIssue(err))
 			}
+			if receiving {
+				if err := recordAuditBatch(receiver, initialize, maxEvents, key, workspace, from, until, previous, expectedHead, packages, events); err != nil {
+					return reject(0, evidenceIssue(err))
+				}
+			}
 			if format == "json" {
 				report.Status, report.Packages, report.Events, report.CheckpointHash = "verified", packages, events, expectedHead
 				return json.NewEncoder(command.OutOrStdout()).Encode(report)
@@ -186,6 +197,9 @@ func newAuditReconcileEvidenceCommand() *cobra.Command {
 	command.Flags().StringVar(&previous, "trusted-predecessor", "", "trusted checkpoint digest preceding the catalog")
 	command.Flags().StringVar(&expectedHead, "expected-head", "", "externally pinned final checkpoint digest")
 	command.Flags().DurationVar(&maxAge, "max-age", 0, "maximum accepted age of each verified checkpoint and archive")
+	command.Flags().StringVar(&receiver, "receiver-dir", "", "private receiver directory outside the evidence catalog")
+	command.Flags().BoolVar(&initialize, "initialize-receiver", false, "create the first receipt only if absent")
+	command.Flags().IntVar(&maxEvents, "max-events", 0, "positive verified event budget per received batch")
 	command.Flags().StringVar(&format, "format", "text", "report format: text or JSON")
 	for _, option := range []string{"catalog", "public-key-file", "workspace", "from", "until", "expected-head", "max-age"} {
 		_ = command.MarkFlagRequired(option)
