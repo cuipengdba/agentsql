@@ -98,3 +98,35 @@ func TestManagedMetricUsesOnlyCurrentlyAuthorizedPostgresColumns(t *testing.T) {
 		t.Fatalf("unrecognized operation must not produce a query, got %q, %v", sql, err)
 	}
 }
+
+func TestManagedMetricJoinUsesRegisteredAndAuthorizedColumns(t *testing.T) {
+	definition := MetricDefinition{
+		Name: "Sales by priority", Schema: "public", Table: "sales", Column: "amount", Aggregate: "sum",
+		Join:              &MetricJoin{FactColumn: "region", LookupKey: MetricColumn{Schema: "public", Table: "orders", Name: "sales_region"}},
+		Dimension:         &MetricColumn{Schema: "public", Table: "orders", Name: "priority"},
+		VerifiedQuestions: []string{"What are sales by priority?"},
+	}
+	binding := Binding{Datasource: "10", Dialect: "pg", TableRelations: relationTestGraph("10")}
+	visible := []Column{
+		{Schema: "public", Table: "sales", Name: "region", DataType: "text"},
+		{Schema: "public", Table: "sales", Name: "amount", DataType: "numeric"},
+		{Schema: "public", Table: "orders", Name: "sales_region", DataType: "text"},
+		{Schema: "public", Table: "orders", Name: "priority", DataType: "text"},
+	}
+	sql, err := definition.authorizedSQL(binding, visible)
+	want := `SELECT "lookup"."priority" AS "dimension", pg_catalog.sum("fact"."amount") AS "value" FROM "public"."sales" AS "fact" INNER JOIN "public"."orders" AS "lookup" ON "fact"."region" = "lookup"."sales_region" GROUP BY "lookup"."priority" ORDER BY "lookup"."priority"`
+	if err != nil || sql != want {
+		t.Fatalf("expected registered grouped metric, got %q, %v", sql, err)
+	}
+	if sql, err := definition.authorizedSQL(binding, visible[:3]); sql != "" || !errors.Is(err, ErrGateway) {
+		t.Fatalf("removed dimension must not produce a query: %q, %v", sql, err)
+	}
+	binding.TableRelations = "[]"
+	if sql, err := definition.authorizedSQL(binding, visible); sql != "" || !errors.Is(err, ErrGateway) {
+		t.Fatalf("unregistered join must not produce a query: %q, %v", sql, err)
+	}
+	definition.VerifiedQuestions = append(definition.VerifiedQuestions, "what are sales by priority?")
+	if definition.valid() {
+		t.Fatal("case-folded duplicate question accepted")
+	}
+}

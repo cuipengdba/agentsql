@@ -152,18 +152,48 @@ Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题�
   metricName:'指标名称',metricSchema:'模式',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
   metricCount:'行数',metricSum:'求和',metricAvg:'平均值',metricMin:'最小值',metricMax:'最大值',metricDraft:'草稿',
   metricDraftSaved:'草稿已保存。',metricActive:'生效中',metricPublish:'发布草稿',metricRestore:'恢复此版本',
+  metricScope:'关联与分组',metricJoinHelp:'需先在当前数据源登记关联。聚合按匹配行计算。',
+  metricJoinFact:'主表关联列',metricJoinSchema:'关联表模式',metricJoinTable:'关联表名',metricJoinKey:'关联表匹配列',
+  metricGroupSchema:'分组维度模式',metricGroupTable:'分组维度表',metricGroupColumn:'分组维度列',
+  metricVerifiedQuestions:'已验证问题',metricExampleHelp:'每行一个，最多五个，随当前口径发布。',
+  metricScopeIncomplete:'请填写完整的关联或分组字段。',
   metricPublishConfirm:'发布这份草稿作为当前口径？',metricRestoreConfirm:'恢复此历史版本为当前口径？'});
 Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL from my question',metricVersion:'Metric version',
   metricName:'Metric name',metricSchema:'Schema',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
   metricCount:'Row count',metricSum:'Sum',metricAvg:'Average',metricMin:'Minimum',metricMax:'Maximum',metricDraft:'Draft',
   metricDraftSaved:'Draft saved.',metricActive:'Active',metricPublish:'Publish draft',metricRestore:'Restore this version',
+  metricScope:'Join and grouping',metricJoinHelp:'Register the relationship on this data source first. Aggregates use matching rows.',
+  metricJoinFact:'Fact join column',metricJoinSchema:'Lookup schema',metricJoinTable:'Lookup table',metricJoinKey:'Lookup match column',
+  metricGroupSchema:'Dimension schema',metricGroupTable:'Dimension table',metricGroupColumn:'Dimension column',
+  metricVerifiedQuestions:'Verified questions',metricExampleHelp:'One per line, up to five, published with the metric version.',
+  metricScopeIncomplete:'Complete the selected join or grouping fields.',
   metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
 const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,refresh:loadSemantics});
 let metricEpoch=0;
+let availableMetrics=new Map();
+function showMetricQuestions(){
+  const list=$('metric-verified-question-list'),box=$('metric-verified-questions');
+  list.replaceChildren();
+  const chosen=$('question-metric').selectedOptions[0];
+  const metric=availableMetrics.get(chosen?.value);
+  if(metric && chosen.dataset.version===String(metric.version)){
+    for(const question of metric.verified_questions || []){
+      if(typeof question!=='string')continue;
+      const button=node('button',question);button.type='button';
+      button.onclick=()=>{
+        if(controller)return;
+        $('question').value=question;$('question').focus();
+      };
+      list.append(button);
+    }
+  }
+  box.hidden=!list.childElementCount;
+}
+$('question-metric').onchange=showMetricQuestions;
 async function loadMetrics(){
   const epoch=++metricEpoch,source=$('datasource').value,requestToken=token;
   const picker=$('question-metric'),box=$('question-metric-box');
-  box.hidden=true;picker.replaceChildren();
+  box.hidden=true;picker.replaceChildren();availableMetrics=new Map();showMetricQuestions();
   if(!source||!requestToken)return;
   try{
     const items=await api('/agentsql/metrics/available/'+encodeURIComponent(source));
@@ -172,7 +202,9 @@ async function loadMetrics(){
     for(const item of items){
       const option=node('option',item.name+' · v'+item.version);option.value=String(item.id);option.dataset.version=String(item.version);picker.append(option);
     }
+    availableMetrics=new Map(items.map(item=>[String(item.id),item]));
     box.hidden=false;
+    showMetricQuestions();
   }catch{ /* The current datasource may no longer be available. */ }
 }
 async function loadSuggestions(){

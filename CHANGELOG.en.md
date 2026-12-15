@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.4.0]
+
+- [Joined metrics and verified questions](docs/en/v6.4.0-managed-metric-questions.md). Add a registered join, a grouping dimension, and published questions within one PostgreSQL binding.
+
 ## [v6.3.0]
 
 - [Risk-based approvals and external tickets](docs/en/v6.3.0-risk-approvals.md). High-risk data sources require assigned reviewers, two approvals, short validity and a ticket reference.

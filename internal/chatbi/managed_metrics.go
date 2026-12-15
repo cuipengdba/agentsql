@@ -13,15 +13,29 @@ var ErrInvalidMetric = errors.New("invalid managed metric definition")
 
 const maxMetricVersions = 50
 
-// A managed metric is a bounded aggregate over one currently authorized
-// PostgreSQL table. It is not a stored SQL statement or an access grant.
+// A managed metric defines a bounded PostgreSQL aggregate over the
+// current authorized schema. Every read still goes through the gateway.
 type MetricDefinition struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Schema      string `json:"schema"`
-	Table       string `json:"table"`
-	Column      string `json:"column,omitempty"`
-	Aggregate   string `json:"aggregate"`
+	Name              string        `json:"name"`
+	Description       string        `json:"description"`
+	Schema            string        `json:"schema"`
+	Table             string        `json:"table"`
+	Column            string        `json:"column,omitempty"`
+	Aggregate         string        `json:"aggregate"`
+	Dimension         *MetricColumn `json:"dimension,omitempty"`
+	Join              *MetricJoin   `json:"join,omitempty"`
+	VerifiedQuestions []string      `json:"verified_questions,omitempty"`
+}
+
+type MetricColumn struct {
+	Schema string `json:"schema"`
+	Table  string `json:"table"`
+	Name   string `json:"name"`
+}
+
+type MetricJoin struct {
+	FactColumn string       `json:"fact_column"`
+	LookupKey  MetricColumn `json:"lookup_key"`
 }
 
 type MetricVersion struct {
@@ -82,7 +96,7 @@ func validMetricIdentifier(value string) bool {
 func (definition MetricDefinition) valid() bool {
 	if strings.TrimSpace(definition.Name) == "" || len(definition.Name) > 200 ||
 		len(definition.Description) > 4000 || !validMetricIdentifier(definition.Schema) ||
-		!validMetricIdentifier(definition.Table) {
+		!validMetricIdentifier(definition.Table) || !definition.validMetricScope() {
 		return false
 	}
 	switch definition.Aggregate {
@@ -101,6 +115,9 @@ func (definition MetricDefinition) authorizedSQL(binding Binding, columns []Colu
 	}
 	if !databaseBinding(binding) || binding.Dialect != "pg" {
 		return "", ErrGateway
+	}
+	if definition.Dimension != nil || definition.Join != nil {
+		return definition.authorizedGroupedSQL(binding, columns)
 	}
 	for _, column := range columns {
 		if column.Schema != definition.Schema || column.Table != definition.Table {

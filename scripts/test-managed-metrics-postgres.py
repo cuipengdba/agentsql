@@ -12,6 +12,7 @@ from urllib import error, request
 
 root = Path(os.environ["AGENTSQL_METRIC_FIXTURE_DIR"]).resolve()
 source = os.environ["AGENTSQL_METRIC_TEST_SOURCE"]
+version = os.environ.get("AGENTSQL_METRIC_TEST_VERSION", "v6.4.0-dev")
 binary = root / "agentsql"
 network = "agentsql-metric-private-" + str(os.getpid())
 prefix = network + "-"
@@ -95,10 +96,12 @@ def execute():
         wait_for("fixture PostgreSQL", lambda: run("exec", pg, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "metricdb", check=False).returncode == 0)
         pg_sql = f"""
         CREATE ROLE metric_reader LOGIN PASSWORD '{reader_password}';
-        CREATE TABLE public.orders(id int PRIMARY KEY, amount numeric(12,2), hidden_amount numeric(12,2));
-        INSERT INTO public.orders VALUES (1,10,700),(2,20,800),(3,30,900);
+        CREATE TABLE public.orders(id int PRIMARY KEY, amount numeric(12,2), hidden_amount numeric(12,2), region text);
+        CREATE TABLE public.service_regions(id int PRIMARY KEY, region text, region_name text);
+        INSERT INTO public.orders VALUES (1,10,700,'e'),(2,20,800,'w'),(3,30,900,'e');
+        INSERT INTO public.service_regions VALUES (1,'e','East'),(2,'e','East'),(3,'w','West');
         GRANT USAGE ON SCHEMA public TO metric_reader;
-        GRANT SELECT ON public.orders TO metric_reader;
+        GRANT SELECT ON public.orders, public.service_regions TO metric_reader;
         """
         run("exec", "-i", pg, "psql", "-U", "postgres", "-d", "metricdb", "-v", "ON_ERROR_STOP=1", stdin=pg_sql)
         native = ["--mount", f"type=bind,src={binary},dst=/native/agentsql,readonly", "--entrypoint", "/native/agentsql"]
@@ -124,7 +127,7 @@ def execute():
                 for value in [*admin_env.values(), pg_password, reader_password, chat_password]:
                     details = details.replace(value, "[fixture value]")
                 raise ValueError(f"Development gateway failed at startup ({status}): {details[-600:]}")
-            return val(gateway_base, "/healthz")["version"] == "v5.4.0-dev"
+            return val(gateway_base, "/healthz")["version"] == version
         wait_for("exact development gateway", gateway_is_ready)
         print("EXACT_GATEWAY_AND_POSTGRES_READY", flush=True)
         login = val(gateway_base, "/api/v1/auth/login", {"username": "metric-admin", "password": control_password})
@@ -201,7 +204,7 @@ def execute():
                        "binding_id": binding["binding"]["id"], "connector_token": binding["connector_token"], "agent_key": agent["api_key"]}]}
         run("exec", "-i", chat, *chat_cmd, "configure", "--from", "/dev/stdin", stdin=json.dumps(enrollment))
         run("exec", "-d", chat, *chat_cmd, "serve")
-        wait_for("exact development ChatBI", lambda: val(chat_base, "/healthz")["version"] == "v5.4.0-dev")
+        wait_for("exact development ChatBI", lambda: val(chat_base, "/healthz")["version"] == version)
         for name in [chat, gateway]:
             assert run("exec", name, "sha256sum", "/native/agentsql").stdout.split()[0] == binary_hash
         logged = val(chat_base, "/api/v1/agentsql/login", {"username": "admin", "password": chat_password})
@@ -252,6 +255,51 @@ def execute():
         result = bi(metric_url + "/ask", {"chat_id":chat_id,"question":"恢复后的订单总金额","version":1})
         assert Decimal(str(result["data"]["data"][0]["value"])) == Decimal("60")
         print("PUBLICATION_STALE_SELECTION_AND_RESTORE=PASS", flush=True)
+        region_policy = manage("/policies", {"id": "metric-regions", "agent_id": agent["id"],
+            "datasource_id": ds["id"], "object_type": "table", "object_name": "public.service_regions", "action": "allow"})
+        table_ids = {row["table_name"]: str(row["id"]) for row in bi("/datasource/tableList/10", {})}
+        orders_id, regions_id = table_ids["orders"], table_ids["service_regions"]
+
+        def region_field(table_id):
+            fields = bi(f"/datasource/fieldList/10/{table_id}", {})
+            return str(next(row["id"] for row in fields if row["field_name"] == "region"))
+
+        graph = [
+            {"id": orders_id, "shape": "er-rect", "position": {"x": 10, "y": 10}},
+            {"id": regions_id, "shape": "er-rect", "position": {"x": 200, "y": 10}},
+            {"id": "region-join", "shape": "edge", "source": {"cell": orders_id, "port": region_field(orders_id)},
+             "target": {"cell": regions_id, "port": region_field(regions_id)}},
+        ]
+        bi("/table_relation/save/10", graph)
+        question = "各服务区域的订单金额是多少？"
+        grouped_definition = {**definition, "name": "按服务区域统计订单金额",
+            "join": {"fact_column": "region", "lookup_key": {"schema": "public", "table": "service_regions", "name": "region"}},
+            "dimension": {"schema": "public", "table": "service_regions", "name": "region_name"},
+            "verified_questions": [question]}
+        grouped = bi("/agentsql/metrics", {"datasource": "10", "definition": grouped_definition, "revision": 0}, "PUT")
+        grouped_url = "/agentsql/metrics/" + grouped["id"]
+        bi(grouped_url + "/activate", {"revision": grouped["revision"]})
+        available = bi("/agentsql/metrics/available/10")
+        assert next(item for item in available if item["id"] == grouped["id"])["verified_questions"] == [question]
+        grouped_chat = bi("/chat/start", {"datasource": "10", "question": question, "origin": 0})["id"]
+        grouped_input = {"chat_id": grouped_chat, "question": question, "version": 1}
+        answer = bi(grouped_url + "/ask", grouped_input)
+        groups = {row["dimension"]: Decimal(str(row["value"])) for row in answer["data"]["data"]}
+        assert groups == {"East": Decimal("80"), "West": Decimal("20")}
+        assert answer["data"]["audit_id"] > 0 and answer["metric"]["version"] == 1
+        print("REGISTERED_GROUPED_METRIC_AND_VERIFIED_QUESTION=PASS matching_pairs=5", flush=True)
+        bi("/table_relation/save/10", [])
+        rejected = bi(grouped_url + "/ask", grouped_input, expected=(403, 404))
+        assert isinstance(rejected, str) or isinstance(rejected, dict) and "sql" not in rejected and "data" not in rejected
+        assert all(item["id"] != grouped["id"] for item in bi("/agentsql/metrics/available/10"))
+        bi("/table_relation/save/10", graph)
+        encoded_regions = urlsafe_b64encode(b"metric-regions").decode().rstrip("=")
+        req(gateway_base, "/api/v1/policies/metric-regions", auth=gw_auth, method="DELETE", expected=(200, 204),
+            extra_headers={"If-Match": f'"policy-{encoded_regions}-r{region_policy["revision"]}"'})
+        rejected = bi(grouped_url + "/ask", grouped_input, expected=(403, 404))
+        assert isinstance(rejected, str) or isinstance(rejected, dict) and "sql" not in rejected and "data" not in rejected
+        assert all(item["id"] != grouped["id"] for item in bi("/agentsql/metrics/available/10"))
+        print("GROUPED_METRIC_RELATION_AND_PERMISSION_WITHDRAWAL=PASS", flush=True)
         encoded_policy = urlsafe_b64encode(b"metric-orders").decode().rstrip("=")
         etag = f'"policy-{encoded_policy}-r{policy["revision"]}"'
         req(gateway_base, "/api/v1/policies/metric-orders", auth=gw_auth, method="DELETE",

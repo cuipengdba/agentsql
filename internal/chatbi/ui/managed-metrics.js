@@ -46,6 +46,16 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     for (const [field, fallback] of Object.entries({name:'',description:'',schema:'public',table:'',column:'',aggregate:'count'})) {
       $('metric-'+field).value = definition?.[field] ?? fallback;
     }
+    const join = definition?.join;
+    const dimension = definition?.dimension;
+    $('metric-join-fact').value = join?.fact_column ?? '';
+    $('metric-join-schema').value = join?.lookup_key.schema ?? '';
+    $('metric-join-table').value = join?.lookup_key.table ?? '';
+    $('metric-join-key').value = join?.lookup_key.name ?? '';
+    $('metric-group-schema').value = dimension?.schema ?? '';
+    $('metric-group-table').value = dimension?.table ?? '';
+    $('metric-group-column').value = dimension?.name ?? '';
+    $('metric-questions').value = (definition?.verified_questions ?? []).join('\n');
     updateColumn();
     $('metric-publish').disabled = !item?.draft;
     $('metric-save').disabled = !datasource.value;
@@ -84,6 +94,25 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     const request = ++epoch, previous = current;
     const definition = Object.fromEntries(['name','description','schema','table','column','aggregate'].map(key=>[key,$('metric-'+key).value]));
     if (definition.aggregate === 'count') definition.column='';
+    const [factColumn, joinSchema, joinTable, lookupColumn] =
+      ['join-fact','join-schema','join-table','join-key'].map(field => $('metric-'+field).value);
+    const [groupSchema, groupTable, groupColumn] =
+      ['group-schema','group-table','group-column'].map(field => $('metric-'+field).value);
+    if ([factColumn, joinSchema, joinTable, lookupColumn].some(Boolean)) {
+      if (![factColumn, joinSchema, joinTable, lookupColumn].every(Boolean)) {
+        say(t('metricScopeIncomplete'), true); return;
+      }
+      definition.join = {fact_column:factColumn, lookup_key:{schema:joinSchema, table:joinTable, name:lookupColumn}};
+    }
+    if ([groupSchema, groupTable, groupColumn].some(Boolean)) {
+      if (![groupSchema, groupTable, groupColumn].every(Boolean)) {
+        say(t('metricScopeIncomplete'), true); return;
+      }
+      definition.dimension = {schema:groupSchema, table:groupTable, name:groupColumn};
+    }
+    const questions = $('metric-questions').value.split('\n').map(question => question.trim()).filter(Boolean);
+    if (questions.length > 5) { say(t('metricExampleHelp'), true); return; }
+    if (questions.length) definition.verified_questions = questions;
     $('metric-save').disabled = true;
     try {
       const body = {datasource:$('metric-source').value, revision:previous?.revision ?? 0, definition};
