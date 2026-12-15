@@ -18,6 +18,7 @@ import (
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/pipeline"
+	"github.com/cuipengdba/agentsql/internal/repair"
 	"github.com/cuipengdba/agentsql/internal/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -101,6 +102,46 @@ func TestPostgresApprovedWriteRealE2E(t *testing.T) {
 		require.NoError(t, err)
 		return string(encoded)
 	}
+	t.Run("customer tier repair and compensation", func(t *testing.T) {
+		if os.Getenv("AGENTSQL_TEST_REPAIR") != "1" {
+			t.Skip("requires the customer tier fixture")
+		}
+		plan, err := repair.CustomerTier("ds-allowed", 1, 4, 0, 2)
+		require.NoError(t, err)
+		read := func(sql string) {
+			t.Helper()
+			var id, tier, rev int
+			require.NoError(t, business.QueryRowContext(ctx, sql).Scan(&id, &tier, &rev))
+			require.Equal(t, 1, id)
+		}
+		read(plan.Preview)
+		approve := func(r repair.Request) map[string]any {
+			t.Helper()
+			require.Contains(t, call("request_approval", map[string]any{"datasource_id": r.DatasourceID, "sql": r.SQL, "reason": r.Reason}), `"decision":"approve"`)
+			page, err := fixture.runtime.Store.Approvals().ListPage(ctx, "pending", 1, 10)
+			require.NoError(t, err)
+			require.Len(t, page.List, 1)
+			id := page.List[0].ID
+			_, err = fixture.runtime.Store.Approvals().DecidePending(ctx, id, "approved", "test-dba", nil, time.Now().UTC())
+			require.NoError(t, err)
+			return map[string]any{"approval_id": id}
+		}
+		apply := approve(plan.Apply)
+		read(plan.Preview)
+		require.Contains(t, call("execute_approved", apply), `"decision":"allow"`)
+		read(plan.Verify)
+		require.Contains(t, call("execute_approved", apply), `"decision":"deny"`)
+		undo := approve(plan.Compensate)
+		read(plan.Verify)
+		require.NotEqual(t, apply, undo)
+		require.Contains(t, call("execute_approved", undo), `"decision":"allow"`)
+		const restored = "SELECT id,support_tier,revision FROM public.customers WHERE id=1 AND support_tier=0 AND revision=6"
+		read(restored)
+		stale := approve(plan.Apply)
+		result := call("execute_approved", stale)
+		require.Contains(t, result, `"decision":"allow"`)
+		read(restored)
+	})
 	requested := call("request_approval", map[string]any{
 		"datasource_id": "ds-allowed", "sql": "UPDATE public.customers SET phone='after' WHERE id=1",
 		"reason": "approved-write integration test",
