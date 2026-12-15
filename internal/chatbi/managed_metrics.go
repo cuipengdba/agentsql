@@ -3,6 +3,7 @@ package chatbi
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -273,14 +274,30 @@ func (definition MetricDefinition) mysqlSingleTableSQL(columns []Column) (string
 			if col.Name != definition.Column {
 				continue
 			}
-			switch strings.ToLower(col.DataType) {
-			case "tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "numeric", "float", "double":
-				operand = quote(col.Name)
-			default:
+			if !mysqlNumericMetricType(col.DataType) {
 				return "", ErrInvalidMetric
 			}
+			operand = quote(col.Name)
 		}
 		return "SELECT " + strings.ToUpper(definition.Aggregate) + "(" + operand + ") AS `value` FROM " + quote(col.Schema) + "." + quote(col.Table), nil
 	}
 	return "", ErrGateway
+}
+
+// The gateway reports DATA_TYPE/COLUMN_TYPE when MySQL supplies precision,
+// display width or signedness. Neither metadata field is interpolated in SQL.
+var mysqlMetricDetail = regexp.MustCompile(`^([a-z]+)(?:\([0-9]{1,3}(?:,[0-9]{1,3})?\))?(?: unsigned)?(?: zerofill)?$`)
+
+func mysqlNumericMetricType(raw string) bool {
+	base, detail, hasDetail := strings.Cut(strings.ToLower(raw), "/")
+	switch base {
+	case "tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "numeric", "float", "double":
+		if !hasDetail {
+			return true
+		}
+		m := mysqlMetricDetail.FindStringSubmatch(detail)
+		return m != nil && m[1] == base
+	default:
+		return false
+	}
 }

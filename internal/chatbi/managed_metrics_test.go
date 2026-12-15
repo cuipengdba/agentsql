@@ -134,7 +134,7 @@ func TestManagedMetricJoinUsesRegisteredAndAuthorizedColumns(t *testing.T) {
 func TestMySQLMetricHonorsCurrentFieldVisibilityAndDialect(t *testing.T) {
 	d := MetricDefinition{Name: "Sales", Schema: "shop", Table: "orders", Column: "net`amount", Aggregate: "sum"}
 	b := Binding{Dialect: "mysql"}
-	cols := []Column{{Schema: "shop", Table: "orders", Name: d.Column, DataType: "decimal"}}
+	cols := []Column{{Schema: "shop", Table: "orders", Name: d.Column, DataType: "decimal/decimal(12,2)"}}
 	sql, err := d.authorizedSQL(b, cols)
 	if err != nil || sql != "SELECT SUM(`net``amount`) AS `value` FROM `shop`.`orders`" {
 		t.Fatalf("unexpected statement %q: %v", sql, err)
@@ -166,4 +166,17 @@ func TestMySQLMetricHonorsCurrentFieldVisibilityAndDialect(t *testing.T) {
 	deny()
 	cols = nil
 	deny()
+}
+
+func TestMySQLMetricNumericMetadata(t *testing.T) {
+	for _, kind := range []string{"int", "bigint/bigint unsigned", "decimal/decimal(12,2)", "int/int(11) unsigned zerofill", "double"} {
+		if !mysqlNumericMetricType(kind) {
+			t.Errorf("unexpected rejection: %s", kind)
+		}
+	}
+	for _, kind := range []string{"varchar/varchar(20)", "decimal/", "decimal/varchar(2)", "int/int(11)/int", "int/int(foo)", "decimal/decimal(10,2) text"} {
+		if mysqlNumericMetricType(kind) {
+			t.Errorf("unexpected numeric type: %s", kind)
+		}
+	}
 }
