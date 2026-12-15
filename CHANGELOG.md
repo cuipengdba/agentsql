@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.8.0]
+
+- [PostgreSQL 单行修复计划](docs/v6.8.0-customer-tier.md)。按客户主键、原等级和修订号生成预览与修复语句。修复和补偿分别提交审批。
+
 ## [v6.7.0]
 
 - [审计归档连续接收](docs/v6.7.0-audit-receiver.md)。在独立接收机核对签名、前驱摘要和每批事件数，验证后更新本地进度。

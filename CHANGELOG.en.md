@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.8.0]
+
+- [PostgreSQL single-row repair plans](docs/en/v6.8.0-customer-tier.md). Prepare a tier correction for one customer with an expected value and revision. Review the change and compensation separately.
+
 ## [v6.7.0]
 
 - [Continuous audit archive intake](docs/en/v6.7.0-audit-receiver.md). Check signatures, continuity and event limits on a separate receiver before advancing its receipt.

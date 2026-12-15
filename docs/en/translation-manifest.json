@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "cf27cb83b358b7061b93dba38ab530dc36d11da70b3e3beafe4247df03689734"
+      "source_sha256": "ba009d88828c91dfee49cf7264edf4608faaf67cc62bbba318778d1b8e330994"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "dc42a9b1353acddae67a77b2d6fc5ceaf35e7903a001639ce920e7c64bb3495f"
+      "source_sha256": "d2d4d9b89c9da10e0f3e37ca337c9bdcb056ce895499ad62f203444e7165fba9"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "4471cbe03e3afb67bea13b62d94de406d8125044ef2e0a3d873576696e6e25f8"
+      "source_sha256": "493b0f9805a25b649320e8c7647fa2acbcf6dc30dad3b632d71343dce0c73262"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1700,6 +1700,11 @@
       "source": "docs/v6.7.0-audit-receiver.md",
       "english": "docs/en/v6.7.0-audit-receiver.md",
       "source_sha256": "903924eb572821d93ff5bb7a74c74acf00a5ae931108f963acdd545a8e783015"
+    },
+    {
+      "source": "docs/v6.8.0-customer-tier.md",
+      "english": "docs/en/v6.8.0-customer-tier.md",
+      "source_sha256": "0b9b789681b215d1a6a95cd36e25c35421df4c498dfd4410a19c852b62234125"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # AgentSQL documentation
 
-The current release is **v6.7.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.7.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
+The current release is **v6.8.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.8.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
@@ -11,6 +11,7 @@ The current release is **v6.7.0**. See the [official release notes](https://gith
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
 | Connect a directory, offboard users, or issue an Agent workload key | [Identity lifecycle](v6.1.0-identity-lifecycle.md) |
 | Restrict PostgreSQL column grants using tags | [Data tags](v6.2.0-data-tags.md) |
+| Correct a customer support tier | [PostgreSQL single-row repair plans](v6.8.0-customer-tier.md) |
 | Receive signed audit archives | [Continuous audit archive intake](v6.7.0-audit-receiver.md) |
 | Inspect task parameters and remaining results | [MCP task tool catalog](v6.6.0-task-tool-catalog.md) |
 | Compare baseline and candidate Q&A models | [Q&A model regression](v6.5.0-model-regression.md) |
@@ -29,7 +30,7 @@ The current release is **v6.7.0**. See the [official release notes](https://gith
 | Task-level temporary authorization | [Temporary read-only authorization](task-read-grants.md) |
 | Architecture and Security Contracts | [Engineering Specifications](SPEC.md), [Safety Policy](../../SECURITY.en.md) |
 | Issuance and signature verification | [ delivery process ](RELEASE_ROUTINE.md), [ issuance process ](RELEASE_PROCESS.md), [ asset list ](RELEASE_ASSETS.md) |
-| Current release scope | [v6.7.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.7.0), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
+| Current release scope | [v6.8.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.8.0), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
 
 The English version is compared section by section with the same Chinese source document, retaining executable examples and historical evidence, without replacing the full text with an abstract. The operation and maintenance entrance of the current version is `OPERATIONS.md`.
 
