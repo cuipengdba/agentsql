@@ -1687,5 +1687,13 @@
   "保留输出列": "Retain output columns",
   "请通过有效权限中心核对同一对象上的其它策略。": "Check other policies on this object in Effective Access.",
   "确认应用以上列权限变更？": "Apply these column permission changes?",
-  "应用收紧": "Apply restriction"
+  "应用收紧": "Apply restriction",
+  "数据源风险级别": "Data source risk level",
+  "普通": "Standard",
+  "高风险": "High risk",
+  "指定审批角色": "Assigned reviewer role",
+  "高风险申请须关联外部工单，由该角色的两名直接成员审批。": "High-risk requests require a ticket and two direct members of this role.",
+  "风险与工单": "Risk and ticket",
+  "外部工单编号": "External ticket reference",
+  "高风险数据源必须填写工单编号，有效期最多 10 分钟，结果预算为 1 次。": "High-risk sources require a ticket, up to 10 minutes of validity, and one result."
 }

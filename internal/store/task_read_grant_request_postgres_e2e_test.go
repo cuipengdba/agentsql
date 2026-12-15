@@ -134,4 +134,42 @@ func TestTaskReadGrantRequestPostgresSplitAuditE2E(t *testing.T) {
 	require.Equal(t, pending, tenantPending)
 	require.Zero(t, retrying)
 	require.GreaterOrEqual(t, oldestAge, time.Duration(0))
+
+	const roleID = "pg-risk-reviewers"
+	_, err = opened.metaDB.ExecContext(ctx, `INSERT INTO roles(id,tenant_id,name) VALUES($1,$2,$3)`, roleID, DefaultTenantID, roleID)
+	require.NoError(t, err)
+	for _, reviewer := range []string{"pg-reviewer", "pg-second-reviewer"} {
+		_, err = opened.metaDB.ExecContext(ctx, `INSERT INTO user_roles(tenant_id,user_id,role_id) VALUES($1,$2,$3)`, DefaultTenantID, reviewer, roleID)
+		require.NoError(t, err)
+	}
+	policy.RiskLevel, policy.ReviewerRoleID = model.TaskReadGrantRiskHigh, roleID
+	policy.MaxValiditySeconds, policy.MaxUses = 600, 1
+	policy, err = repository.SaveReviewPolicy(ctx, policy, "pg-reviewer")
+	require.NoError(t, err)
+	previousGrant, err := opened.TaskReadGrants().Get(ctx, "pg-task-grant")
+	require.NoError(t, err)
+	require.NotNil(t, previousGrant.RevokedAt)
+	protected := input
+	protected.ID, protected.IdempotencyKey = "pg-risk-request", "pg-risk-reference"
+	protected.TicketReference, protected.ExpiresAt = "OPS-202", time.Now().Add(5*time.Minute)
+	protected, err = repository.Create(ctx, protected)
+	require.NoError(t, err)
+	require.Equal(t, "OPS-202", protected.TicketReference)
+	for _, reviewer := range []string{"pg-reviewer", "pg-second-reviewer"} {
+		_, err = repository.Review(ctx, protected.ID, reviewer, true)
+		require.NoError(t, err)
+	}
+	_, err = opened.metaDB.ExecContext(ctx, `DELETE FROM user_roles WHERE tenant_id=$1 AND user_id=$2 AND role_id=$3`,
+		DefaultTenantID, "pg-reviewer", roleID)
+	require.NoError(t, err)
+	_, err = repository.Issue(ctx, protected.ID, input.RequesterUserID, "pg-risk-key", HashAPIKey("witness-risk-key"))
+	require.ErrorIs(t, err, ErrTaskReviewRoleRequired)
+	_, err = opened.metaDB.ExecContext(ctx, `INSERT INTO user_roles(tenant_id,user_id,role_id) VALUES($1,$2,$3)`,
+		DefaultTenantID, "pg-reviewer", roleID)
+	require.NoError(t, err)
+	protected, err = repository.Issue(ctx, protected.ID, input.RequesterUserID, "pg-risk-key", HashAPIKey("witness-risk-key"))
+	require.NoError(t, err)
+	require.Equal(t, "issued", protected.Status)
+	t.Log("high-risk role revoke and restore verified before task key issuance")
+
 }

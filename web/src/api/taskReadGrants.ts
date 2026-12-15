@@ -1,7 +1,7 @@
 import { request } from "./client";
 import type { TaskReadGrantRequestInput, TaskReadGrantRequestView, TaskReadGrantReviewPolicy, TaskReadGrantView } from "./types";
 
-type ReviewPolicyInput = Pick<TaskReadGrantReviewPolicy, "revision" | "required_approvals" | "max_validity_seconds" | "max_uses">;
+type ReviewPolicyInput = Pick<TaskReadGrantReviewPolicy, "revision" | "required_approvals" | "max_validity_seconds" | "max_uses" | "risk_level" | "reviewer_role_id">;
 
 export function taskReadGrantReviewPolicy(datasourceID: string): Promise<TaskReadGrantReviewPolicy> {
   return request<TaskReadGrantReviewPolicy>({ method: "GET", url: `/task-read-grant-review-policies/${encodeURIComponent(datasourceID)}` });

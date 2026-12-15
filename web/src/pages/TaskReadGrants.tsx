@@ -25,6 +25,7 @@ interface RequestFormValues {
   sql: string;
   expires_at: Dayjs;
   max_uses: number;
+  ticket_reference?: string;
 }
 
 function requestStatus(item: TaskReadGrantRequestView): { label: string; color: string } {
@@ -178,6 +179,7 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         agent_id: values.agent_id.trim(), datasource_id: values.datasource_id.trim(),
         sql: values.sql, expires_at: values.expires_at.toISOString(),
         idempotency_key: idempotencyKey.current, max_uses: values.max_uses,
+        ticket_reference: values.ticket_reference?.trim() || undefined,
       });
       if (!mounted.current) return;
       form.resetFields();
@@ -259,6 +261,10 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     { title: "申请人", dataIndex: "requester_user_id", width: 155, ellipsis: true },
     { title: "Agent", dataIndex: "agent_id", width: 155, ellipsis: true },
     { title: "数据源", dataIndex: "datasource_id", width: 155, ellipsis: true },
+    { title: t("风险与工单", "Risk and ticket"), width: 155, render: (_: unknown, item: TaskReadGrantRequestView) => <Space direction="vertical" size={2}>
+      {item.risk_level === "high" && <Tag color="volcano">{t("高风险", "High risk")}</Tag>}
+      {item.ticket_reference && <code>{item.ticket_reference}</code>}
+    </Space> },
     { title: "状态", width: 95, render: (_: unknown, item: TaskReadGrantRequestView) => { const state = requestStatus(item); return <Tag color={state.color}>{state.label}</Tag>; } },
     { title: t("审批进度", "Approval progress"), width: 120, render: (_: unknown, item: TaskReadGrantRequestView) =>
       `${item.completed_approvals} / ${item.required_approvals}` },
@@ -304,7 +310,7 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
 
   return <PageContainer title="任务授权" subtitle="申请人提交精确只读查询，按数据源规则完成审批后一次性领取密钥" extra={<Space wrap>
     <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
-    {canConfigureReview && <TaskReadGrantReviewPolicyButton sources={datasources} onSaved={() => void load()} />}
+    {canConfigureReview && <TaskReadGrantReviewPolicyButton sources={datasources} tenantID={principal?.tenant_id ?? ""} onSaved={() => void load()} />}
     <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建申请</Button>
   </Space>}>
     {agentID && <Alert type="info" showIcon message={<Space><span>当前 Agent</span><code>{agentID}</code></Space>} action={<Link to="/task-read-grants">查看全部授权</Link>} style={{ marginBottom: 16 }} />}
@@ -381,6 +387,11 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         </Form.Item>
         <Form.Item name="sql" label="唯一允许的 SQL" rules={[{ required: true, whitespace: true }]} extra="原始 SQL 文本必须精确匹配；空格、大小写或参数变化都会被拒绝。当前只接受简单 SELECT。">
           <Input.TextArea rows={5} placeholder="SELECT id FROM public.orders WHERE id = 1 LIMIT 1" />
+        </Form.Item>
+        <Form.Item name="ticket_reference" label={t("外部工单编号", "External ticket reference")}
+          rules={[{ pattern: /^[A-Z][A-Z0-9_]{1,29}-[1-9][0-9]{0,11}$/ }]}
+          extra={t("高风险数据源必须填写工单编号，有效期最多 10 分钟，结果预算为 1 次。", "High-risk sources require a ticket, up to 10 minutes of validity, and one result.")}>
+          <Input placeholder="OPS-42" maxLength={43} />
         </Form.Item>
         <Form.Item name="expires_at" label="到期时间" rules={[{ required: true }]}><DatePicker showTime className="cfg-full-width" /></Form.Item>
         <Form.Item name="max_uses" label="最多返回结果次数" rules={[{ required: true, type: "number", min: 1, max: 10 }]} extra="默认 1 次，允许 1–10 次。结果通过审计后、返回给客户端前扣减；网络中断或进程异常可能消耗一次。">

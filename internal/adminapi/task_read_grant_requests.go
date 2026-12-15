@@ -17,15 +17,19 @@ import (
 )
 
 type taskReadGrantRequestInput struct {
-	AgentID        string    `json:"agent_id"`
-	DatasourceID   string    `json:"datasource_id"`
-	SQL            string    `json:"sql"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	MaxUses        *int64    `json:"max_uses,omitempty"`
+	AgentID         string    `json:"agent_id"`
+	DatasourceID    string    `json:"datasource_id"`
+	SQL             string    `json:"sql"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	IdempotencyKey  string    `json:"idempotency_key"`
+	MaxUses         *int64    `json:"max_uses,omitempty"`
+	TicketReference string    `json:"ticket_reference,omitempty"`
 }
 
 type taskReadGrantRequestView struct {
+	RiskLevel            string                          `json:"risk_level"`
+	ReviewerRoleID       string                          `json:"reviewer_role_id,omitempty"`
+	TicketReference      string                          `json:"ticket_reference,omitempty"`
 	ID                   string                          `json:"id"`
 	TenantID             string                          `json:"tenant_id"`
 	RequesterUserID      string                          `json:"requester_user_id"`
@@ -55,8 +59,9 @@ func taskReadGrantRequestToView(request model.TaskReadGrantRequest) taskReadGran
 		AgentID: request.AgentID, DatasourceID: request.DatasourceID, SQLSHA256: request.SQLSHA256,
 		ReviewPolicyRevision: request.ReviewPolicyRevision, RequiredApprovals: request.RequiredApprovals,
 		ReviewPolicyChanged: request.ReviewPolicyChanged,
-		CompletedApprovals:  request.CompletedApprovals,
-		MaxUses:             request.MaxUses, ExpiresAt: request.ExpiresAt, Status: request.Status,
+		RiskLevel:           request.RiskLevel, ReviewerRoleID: request.ReviewerRoleID, TicketReference: request.TicketReference,
+		CompletedApprovals: request.CompletedApprovals,
+		MaxUses:            request.MaxUses, ExpiresAt: request.ExpiresAt, Status: request.Status,
 		ReviewerUserID: request.ReviewerUserID, ReviewedAt: request.ReviewedAt,
 		IssuedAt: request.IssuedAt, GrantID: request.GrantID,
 		GrantRevokedAt: request.GrantRevokedAt, CreatedAt: request.CreatedAt,
@@ -136,6 +141,7 @@ func (handler *Handler) taskReadGrantRequestsCreate(writer http.ResponseWriter, 
 		AgentID: agent.ID, DatasourceID: datasource.ID, SQLSHA256: hex.EncodeToString(digest[:]),
 		SQLCiphertext:  ciphertext,
 		IdempotencyKey: input.IdempotencyKey, MaxUses: input.MaxUses, ExpiresAt: input.ExpiresAt.UTC(),
+		TicketReference: strings.TrimSpace(input.TicketReference),
 	})
 	if err != nil {
 		switch {
@@ -183,9 +189,19 @@ func (handler *Handler) taskReadGrantRequestsGet(writer http.ResponseWriter, req
 		handler.internal(writer, err)
 		return
 	}
-	if item.RequesterUserID != principal.UserID && !principal.Has(rbac.PermissionStrategyManage) {
-		handler.notFound(writer)
-		return
+	if item.RequesterUserID != principal.UserID {
+		if !principal.Has(rbac.PermissionStrategyManage) {
+			handler.notFound(writer)
+			return
+		}
+		if err := handler.deps.Runtime.Store.TaskReadGrantRequests().CanReviewRequest(request.Context(), item, principal.UserID); err != nil {
+			if errors.Is(err, store.ErrTaskReviewRoleRequired) || errors.Is(err, store.ErrNotFound) {
+				handler.notFound(writer)
+			} else {
+				handler.internal(writer, err)
+			}
+			return
+		}
 	}
 	view := taskReadGrantRequestToView(item)
 	view.ReviewTimeline, err = handler.deps.Runtime.Store.TaskReadGrantRequests().ReviewTimeline(request.Context(), item.ID)
@@ -248,6 +264,10 @@ func (handler *Handler) reviewTaskReadGrantRequest(writer http.ResponseWriter, r
 		}
 	}
 	item, err := handler.deps.Runtime.Store.TaskReadGrantRequests().Review(request.Context(), request.PathValue("id"), principal.UserID, approve)
+	if errors.Is(err, store.ErrTaskReviewRoleRequired) {
+		handler.fail(writer, http.StatusForbidden, "current risk review role is required")
+		return
+	}
 	if errors.Is(err, store.ErrTaskReadGrantRequestConflict) {
 		handler.fail(writer, http.StatusConflict, "request cannot be reviewed under the current approval policy")
 		return
@@ -280,6 +300,8 @@ func (handler *Handler) taskReadGrantReviewPolicy(writer http.ResponseWriter, re
 			RequiredApprovals  int    `json:"required_approvals"`
 			MaxValiditySeconds int64  `json:"max_validity_seconds"`
 			MaxUses            int64  `json:"max_uses"`
+			RiskLevel          string `json:"risk_level,omitempty"`
+			ReviewerRoleID     string `json:"reviewer_role_id,omitempty"`
 		}
 		if decodeJSON(writer, request, &input) != nil || input.Revision == nil {
 			handler.fail(writer, http.StatusBadRequest, "invalid review policy or missing revision")
@@ -288,6 +310,7 @@ func (handler *Handler) taskReadGrantReviewPolicy(writer http.ResponseWriter, re
 		policy, err = repository.SaveReviewPolicy(request.Context(), model.TaskReadGrantReviewPolicy{
 			DatasourceID: datasourceID, Revision: *input.Revision, RequiredApprovals: input.RequiredApprovals,
 			MaxValiditySeconds: input.MaxValiditySeconds, MaxUses: input.MaxUses,
+			RiskLevel: input.RiskLevel, ReviewerRoleID: input.ReviewerRoleID,
 		}, principal.UserID)
 	}
 	switch {
@@ -344,6 +367,10 @@ func (handler *Handler) taskReadGrantRequestsIssue(writer http.ResponseWriter, r
 	grantID := candidate.ID
 	item, err := handler.deps.Runtime.Store.TaskReadGrantRequests().Issue(request.Context(),
 		request.PathValue("id"), principal.UserID, grantID, hash)
+	if errors.Is(err, store.ErrTaskReviewRoleRequired) {
+		handler.fail(writer, http.StatusConflict, "a reviewer is no longer assigned to the current risk role")
+		return
+	}
 	if errors.Is(err, store.ErrTaskReadGrantRequestConflict) {
 		handler.fail(writer, http.StatusConflict, "request is not approved, has expired, or was already issued")
 		return

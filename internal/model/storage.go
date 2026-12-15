@@ -101,6 +101,9 @@ type TaskReadGrant struct {
 // SQL is encrypted for authorized reviewer inspection; the execution key is
 // stored only as a digest on the issued grant.
 type TaskReadGrantRequest struct {
+	RiskLevel            string
+	ReviewerRoleID       string
+	TicketReference      string
 	ID                   string
 	TenantID             string
 	RequesterUserID      string
@@ -125,7 +128,14 @@ type TaskReadGrantRequest struct {
 	CreatedAt            time.Time
 }
 
+const (
+	TaskReadGrantRiskStandard = "standard"
+	TaskReadGrantRiskHigh     = "high"
+)
+
 type TaskReadGrantReviewPolicy struct {
+	RiskLevel          string     `json:"risk_level"`
+	ReviewerRoleID     string     `json:"reviewer_role_id,omitempty"`
 	DatasourceID       string     `json:"datasource_id"`
 	Revision           int64      `json:"revision"`
 	RequiredApprovals  int        `json:"required_approvals"`

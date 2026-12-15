@@ -34,11 +34,11 @@ func (repository *TaskReadGrantRequestRepository) reviewPolicy(ctx context.Conte
 	err := database.QueryRowContext(ctx, repository.bind(`
 SELECT COALESCE(p.revision,0), COALESCE(p.required_approvals,1),
        COALESCE(p.max_validity_seconds,?), COALESCE(p.max_uses,?),
-       COALESCE(p.updated_by,''), p.updated_at
+       COALESCE(p.updated_by,''), p.updated_at, COALESCE(p.risk_level,'standard'), COALESCE(p.reviewer_role_id,'')
 FROM datasources AS d LEFT JOIN task_read_grant_review_policies AS p
   ON p.tenant_id=d.tenant_id AND p.datasource_id=d.id
 WHERE d.tenant_id=? AND d.id=?`), maxTaskGrantValiditySeconds, MaxTaskReadGrantUses, tenantID, datasourceID).
-		Scan(&policy.Revision, &policy.RequiredApprovals, &policy.MaxValiditySeconds, &policy.MaxUses, &policy.UpdatedBy, &updatedAt)
+		Scan(&policy.Revision, &policy.RequiredApprovals, &policy.MaxValiditySeconds, &policy.MaxUses, &policy.UpdatedBy, &updatedAt, &policy.RiskLevel, &policy.ReviewerRoleID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return policy, ErrNotFound
 	}
@@ -58,6 +58,22 @@ func (repository *TaskReadGrantRequestRepository) SaveReviewPolicy(ctx context.C
 	tenantID, err := repository.requireTenant(ctx, "change task grant review policy")
 	if err != nil {
 		return policy, err
+	}
+	implicitStandard := policy.RiskLevel == ""
+	if implicitStandard {
+		policy.RiskLevel = model.TaskReadGrantRiskStandard
+	}
+	switch policy.RiskLevel {
+	case model.TaskReadGrantRiskStandard:
+		if policy.ReviewerRoleID != "" {
+			return policy, ErrTaskReadGrantRequestInvalid
+		}
+	case model.TaskReadGrantRiskHigh:
+		if policy.ReviewerRoleID == "" || policy.RequiredApprovals != 2 || policy.MaxValiditySeconds > 600 || policy.MaxUses != 1 {
+			return policy, ErrTaskReadGrantRequestInvalid
+		}
+	default:
+		return policy, ErrTaskReadGrantRequestInvalid
 	}
 	if policy.Revision < 0 || (policy.RequiredApprovals != 1 && policy.RequiredApprovals != 2) ||
 		policy.MaxValiditySeconds < 1 || policy.MaxValiditySeconds > maxTaskGrantValiditySeconds ||
@@ -79,23 +95,49 @@ func (repository *TaskReadGrantRequestRepository) SaveReviewPolicy(ctx context.C
 	if err != nil {
 		return policy, err
 	}
+	if implicitStandard && current.RiskLevel == model.TaskReadGrantRiskHigh {
+		return policy, ErrTaskReadGrantRequestInvalid
+	}
 	if current.Revision != policy.Revision {
 		return policy, ErrTaskReadGrantRequestConflict
 	}
+	if policy.RiskLevel == model.TaskReadGrantRiskHigh {
+		var assignedRole string
+		err := tx.QueryRowContext(ctx, repository.bind(`SELECT id FROM roles WHERE tenant_id=? AND id=?`),
+			tenantID, policy.ReviewerRoleID).Scan(&assignedRole)
+		if errors.Is(err, sql.ErrNoRows) {
+			return policy, ErrTaskReadGrantRequestInvalid
+		}
+		if err != nil {
+			return policy, err
+		}
+	}
 	now := time.Now().UTC()
+	highRiskChange := (current.RiskLevel == model.TaskReadGrantRiskHigh || policy.RiskLevel == model.TaskReadGrantRiskHigh) &&
+		(current.RiskLevel != policy.RiskLevel || current.ReviewerRoleID != policy.ReviewerRoleID ||
+			current.MaxValiditySeconds != policy.MaxValiditySeconds || current.MaxUses != policy.MaxUses)
+	if highRiskChange {
+		_, err := tx.ExecContext(ctx, repository.bind(`
+UPDATE task_read_grants SET revoked_at=? WHERE tenant_id=? AND datasource_id=?
+  AND revoked_at IS NULL AND expires_at>?`), now, tenantID, policy.DatasourceID, now)
+		if err != nil {
+			return policy, err
+		}
+	}
 	policy.Revision++
 	policy.UpdatedAt = &now
 	policy.UpdatedBy = actorID
 	_, err = tx.ExecContext(ctx, repository.bind(`
 INSERT INTO task_read_grant_review_policies
-  (tenant_id,datasource_id,revision,required_approvals,max_validity_seconds,max_uses,updated_by,updated_at)
-VALUES (?,?,?,?,?,?,?,?)
+  (tenant_id,datasource_id,revision,required_approvals,max_validity_seconds,max_uses,updated_by,updated_at,risk_level,reviewer_role_id)
+VALUES (?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT (tenant_id,datasource_id) DO UPDATE SET
   revision=excluded.revision, required_approvals=excluded.required_approvals,
   max_validity_seconds=excluded.max_validity_seconds, max_uses=excluded.max_uses,
-  updated_by=excluded.updated_by, updated_at=excluded.updated_at`),
+  updated_by=excluded.updated_by, updated_at=excluded.updated_at,
+  risk_level=excluded.risk_level, reviewer_role_id=excluded.reviewer_role_id`),
 		tenantID, policy.DatasourceID, policy.Revision, policy.RequiredApprovals,
-		policy.MaxValiditySeconds, policy.MaxUses, actorID, now)
+		policy.MaxValiditySeconds, policy.MaxUses, actorID, now, policy.RiskLevel, policy.ReviewerRoleID)
 	if err != nil {
 		return policy, err
 	}
@@ -160,13 +202,14 @@ FROM task_read_grant_requests WHERE id=? AND tenant_id=?`), id, tenantID))
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
-	if policy.Revision != request.ReviewPolicyRevision || policy.RequiredApprovals != request.RequiredApprovals {
+	if policy.Revision != request.ReviewPolicyRevision || policy.RequiredApprovals != request.RequiredApprovals ||
+		policy.RiskLevel != request.RiskLevel || policy.ReviewerRoleID != request.ReviewerRoleID {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
 	// Legacy PostgreSQL requests hashed the original nanoseconds, which are
 	// absent from their stored timestamps. Preserve those single-review
 	// requests while requiring an exact digest for configured policies.
-	legacyPostgres := repository.dialect == DialectPostgres && request.ReviewPolicyRevision == 0
+	legacyPostgres := repository.dialect == DialectPostgres && request.ReviewPolicyRevision == 0 && request.TicketReference == ""
 	if !legacyPostgres && taskRequestDigest(request) != request.RequestDigest {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
@@ -202,4 +245,38 @@ WHERE tenant_id=? AND request_id=? AND decision='approved' AND request_digest=?
 		return nil, ErrTaskReadGrantRequestConflict
 	}
 	return reviewers, nil
+}
+
+var ErrTaskReviewRoleRequired = errors.New("current risk review role is required")
+
+// CanReviewRequest checks the role allocation for protected requests. The
+// caller still checks the administrator's strategy-management permission.
+func (repository *TaskReadGrantRequestRepository) CanReviewRequest(ctx context.Context, request model.TaskReadGrantRequest, reviewerID string) error {
+	tenantID, err := repository.requireTenant(ctx, "check risk review access")
+	if err != nil {
+		return err
+	}
+	if request.TenantID != tenantID {
+		return ErrNotFound
+	}
+	return repository.checkTaskRiskReviewer(ctx, repository.db, request, reviewerID, false)
+}
+
+func (repository *TaskReadGrantRequestRepository) checkTaskRiskReviewer(ctx context.Context, db taskReviewPolicyReader, request model.TaskReadGrantRequest, reviewerID string, lock bool) error {
+	if request.RiskLevel == model.TaskReadGrantRiskStandard {
+		return nil
+	}
+	if request.RiskLevel != model.TaskReadGrantRiskHigh || request.ReviewerRoleID == "" {
+		return ErrTaskReviewRoleRequired
+	}
+	query := `SELECT 1 FROM user_roles WHERE tenant_id=? AND user_id=? AND role_id=?`
+	if lock && repository.dialect == DialectPostgres {
+		query += ` FOR SHARE`
+	}
+	var exists int
+	err := db.QueryRowContext(ctx, repository.bind(query), request.TenantID, reviewerID, request.ReviewerRoleID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTaskReviewRoleRequired
+	}
+	return err
 }
