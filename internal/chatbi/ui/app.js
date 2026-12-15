@@ -149,7 +149,7 @@ const qaDisplay={sql:true,log:true};
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
 const permissions=setupDataPermissions({api,t,node,get:$,canOpen:()=>!controller&&isAdmin});
 Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题生成 SQL',metricVersion:'口径版本',
-  metricName:'指标名称',metricSchema:'模式',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
+  metricName:'指标名称',metricSchema:'模式或 MySQL 数据库名',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
   metricCount:'行数',metricSum:'求和',metricAvg:'平均值',metricMin:'最小值',metricMax:'最大值',metricDraft:'草稿',
   metricDraftSaved:'草稿已保存。',metricActive:'生效中',metricPublish:'发布草稿',metricRestore:'恢复此版本',
   metricScope:'关联与分组',metricJoinHelp:'需先在当前数据源登记关联。聚合按匹配行计算。',
@@ -159,7 +159,7 @@ Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题�
   metricScopeIncomplete:'请填写完整的关联或分组字段。',
   metricPublishConfirm:'发布这份草稿作为当前口径？',metricRestoreConfirm:'恢复此历史版本为当前口径？'});
 Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL from my question',metricVersion:'Metric version',
-  metricName:'Metric name',metricSchema:'Schema',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
+  metricName:'Metric name',metricSchema:'Schema or MySQL database',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
   metricCount:'Row count',metricSum:'Sum',metricAvg:'Average',metricMin:'Minimum',metricMax:'Maximum',metricDraft:'Draft',
   metricDraftSaved:'Draft saved.',metricActive:'Active',metricPublish:'Publish draft',metricRestore:'Restore this version',
   metricScope:'Join and grouping',metricJoinHelp:'Register the relationship on this data source first. Aggregates use matching rows.',

@@ -35,9 +35,10 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     form.reset();
     const datasource = $('metric-source');
     datasource.replaceChildren();
-    for (const source of sources.filter(source => source.type === 'pg')) {
+    for (const source of sources.filter(source => source.type === 'pg' || source.type === 'mysql')) {
       const option = node('option', source.name);
       option.value = String(source.id);
+      option.dataset.dialect = source.type;
       datasource.append(option);
     }
     if (item) datasource.value = String(item.datasource);
@@ -56,6 +57,19 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     $('metric-group-table').value = dimension?.table ?? '';
     $('metric-group-column').value = dimension?.name ?? '';
     $('metric-questions').value = (definition?.verified_questions ?? []).join('\n');
+    const setDialect = () => {
+      const mysql = datasource.selectedOptions[0]?.dataset.dialect === 'mysql';
+      const scope = $('metric-join-fact').closest('details');
+      if (scope) scope.hidden = mysql;
+      if (!item) $('metric-schema').value = mysql ? '' : 'public';
+      for (const id of ['join-fact','join-schema','join-table','join-key','group-schema','group-table','group-column']) {
+        const input = $('metric-'+id);
+        input.disabled = mysql;
+        if (mysql) input.value = '';
+      }
+    };
+    datasource.onchange = setDialect;
+    setDialect();
     updateColumn();
     $('metric-publish').disabled = !item?.draft;
     $('metric-save').disabled = !datasource.value;

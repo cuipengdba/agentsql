@@ -3,6 +3,7 @@ package chatbi
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -13,7 +14,7 @@ var ErrInvalidMetric = errors.New("invalid managed metric definition")
 
 const maxMetricVersions = 50
 
-// A managed metric defines a bounded PostgreSQL aggregate over the
+// A managed metric defines a bounded aggregate over the
 // current authorized schema. Every read still goes through the gateway.
 type MetricDefinition struct {
 	Name              string        `json:"name"`
@@ -113,11 +114,17 @@ func (definition MetricDefinition) authorizedSQL(binding Binding, columns []Colu
 	if !definition.valid() {
 		return "", ErrInvalidMetric
 	}
-	if !databaseBinding(binding) || binding.Dialect != "pg" {
+	if !databaseBinding(binding) {
 		return "", ErrGateway
 	}
 	if definition.Dimension != nil || definition.Join != nil {
+		if binding.Dialect != "pg" {
+			return "", ErrGateway
+		}
 		return definition.authorizedGroupedSQL(binding, columns)
+	}
+	if binding.Dialect == "mysql" {
+		return definition.mysqlSingleTableSQL(columns)
 	}
 	for _, column := range columns {
 		if column.Schema != definition.Schema || column.Table != definition.Table {
@@ -252,4 +259,45 @@ func (service *Service) validateMetricManagement(ctx context.Context, p Principa
 		return err
 	}
 	return service.semanticAdmin(ctx, p)
+}
+
+// mysqlSingleTableSQL runs only after definition.valid has checked the fixed aggregate set.
+// Do not let an unqualified name select a different table in the current database.
+func (definition MetricDefinition) mysqlSingleTableSQL(columns []Column) (string, error) {
+	quote := func(s string) string { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
+	for _, col := range columns {
+		if col.Schema != definition.Schema || col.Table != definition.Table {
+			continue
+		}
+		operand := "*"
+		if definition.Aggregate != "count" {
+			if col.Name != definition.Column {
+				continue
+			}
+			if !mysqlNumericMetricType(col.DataType) {
+				return "", ErrInvalidMetric
+			}
+			operand = quote(col.Name)
+		}
+		return "SELECT " + strings.ToUpper(definition.Aggregate) + "(" + operand + ") AS `value` FROM " + quote(col.Schema) + "." + quote(col.Table), nil
+	}
+	return "", ErrGateway
+}
+
+// The gateway reports DATA_TYPE/COLUMN_TYPE when MySQL supplies precision,
+// display width or signedness. Neither metadata field is interpolated in SQL.
+var mysqlMetricDetail = regexp.MustCompile(`^([a-z]+)(?:\([0-9]{1,3}(?:,[0-9]{1,3})?\))?(?: unsigned)?(?: zerofill)?$`)
+
+func mysqlNumericMetricType(raw string) bool {
+	base, detail, hasDetail := strings.Cut(strings.ToLower(raw), "/")
+	switch base {
+	case "tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "numeric", "float", "double":
+		if !hasDetail {
+			return true
+		}
+		m := mysqlMetricDetail.FindStringSubmatch(detail)
+		return m != nil && m[1] == base
+	default:
+		return false
+	}
 }

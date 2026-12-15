@@ -34,7 +34,7 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	items := make([]availableMetric, 0)
-	if !databaseBinding(binding) || binding.Dialect != "pg" {
+	if !databaseBinding(binding) {
 		okay(w, items)
 		return
 	}

@@ -90,7 +90,7 @@ func TestManagedMetricUsesOnlyCurrentlyAuthorizedPostgresColumns(t *testing.T) {
 	}
 	definition.Aggregate = "count"
 	definition.Column = ""
-	if _, err := definition.authorizedSQL(Binding{Dialect: "mysql"}, visible); !errors.Is(err, ErrGateway) {
+	if _, err := definition.authorizedSQL(Binding{Dialect: "unknown"}, visible); !errors.Is(err, ErrGateway) {
 		t.Fatalf("expected unsupported dialect to close, got %v", err)
 	}
 	definition.Aggregate = "sum(amount)"
@@ -128,5 +128,55 @@ func TestManagedMetricJoinUsesRegisteredAndAuthorizedColumns(t *testing.T) {
 	definition.VerifiedQuestions = append(definition.VerifiedQuestions, "what are sales by priority?")
 	if definition.valid() {
 		t.Fatal("case-folded duplicate question accepted")
+	}
+}
+
+func TestMySQLMetricHonorsCurrentFieldVisibilityAndDialect(t *testing.T) {
+	d := MetricDefinition{Name: "Sales", Schema: "shop", Table: "orders", Column: "net`amount", Aggregate: "sum"}
+	b := Binding{Dialect: "mysql"}
+	cols := []Column{{Schema: "shop", Table: "orders", Name: d.Column, DataType: "decimal/decimal(12,2)"}}
+	sql, err := d.authorizedSQL(b, cols)
+	if err != nil || sql != "SELECT SUM(`net``amount`) AS `value` FROM `shop`.`orders`" {
+		t.Fatalf("unexpected statement %q: %v", sql, err)
+	}
+	deny := func() {
+		t.Helper()
+		if sql, err := d.authorizedSQL(b, cols); sql != "" || err == nil {
+			t.Fatalf("unexpected SQL %q", sql)
+		}
+	}
+	cols[0].Name = "other"
+	deny()
+	cols[0].Name = d.Column
+	cols[0].DataType = "varchar"
+	deny()
+	d.Aggregate = "count"
+	d.Column = ""
+	sql, err = d.authorizedSQL(b, cols)
+	if err != nil || sql != "SELECT COUNT(*) AS `value` FROM `shop`.`orders`" {
+		t.Fatalf("unexpected count %q: %v", sql, err)
+	}
+	b.ManagedFileID = "1"
+	deny()
+	b.ManagedFileID = ""
+	d.Dimension = &MetricColumn{Schema: "shop", Table: "orders", Name: d.Column + "region"}
+	deny()
+	d.Dimension = nil
+	cols[0].Schema = "Shop"
+	deny()
+	cols = nil
+	deny()
+}
+
+func TestMySQLMetricNumericMetadata(t *testing.T) {
+	for _, kind := range []string{"int", "bigint/bigint unsigned", "decimal/decimal(12,2)", "int/int(11) unsigned zerofill", "double"} {
+		if !mysqlNumericMetricType(kind) {
+			t.Errorf("unexpected rejection: %s", kind)
+		}
+	}
+	for _, kind := range []string{"varchar/varchar(20)", "decimal/", "decimal/varchar(2)", "int/int(11)/int", "int/int(foo)", "decimal/decimal(10,2) text"} {
+		if mysqlNumericMetricType(kind) {
+			t.Errorf("unexpected numeric type: %s", kind)
+		}
 	}
 }
