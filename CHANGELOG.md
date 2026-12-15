@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.7.0]
+
+- [审计归档连续接收](docs/v6.7.0-audit-receiver.md)。在独立接收机核对签名、前驱摘要和每批事件数，验证后更新本地进度。
+
 ## [v6.6.0]
 
 - [MCP 任务工具目录](docs/v6.6.0-task-tool-catalog.md)。持临时密钥查看本任务的查询参数、截止时间和剩余结果次数。

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.7.0]
+
+- [Continuous audit archive intake](docs/en/v6.7.0-audit-receiver.md). Check signatures, continuity and event limits on a separate receiver before advancing its receipt.
+
 ## [v6.6.0]
 
 - [MCP task tool catalog](docs/en/v6.6.0-task-tool-catalog.md). Inspect query parameters, expiry and remaining results with the current task key.

@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "fb4f7ffaf6f81aa73de9d752689f53d0aa201b93456354bcc348c5bdbe926188"
+      "source_sha256": "cf27cb83b358b7061b93dba38ab530dc36d11da70b3e3beafe4247df03689734"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "887722280c202b068158621dce248c8b07b20fa5d0d4249aabbbc567488b2b51"
+      "source_sha256": "dc42a9b1353acddae67a77b2d6fc5ceaf35e7903a001639ce920e7c64bb3495f"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "e0b46539871564952d96577a87d5a868a703443d932e67222ff45a080e37b3c9"
+      "source_sha256": "4471cbe03e3afb67bea13b62d94de406d8125044ef2e0a3d873576696e6e25f8"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1695,6 +1695,11 @@
       "source": "docs/v6.6.0-task-tool-catalog.md",
       "english": "docs/en/v6.6.0-task-tool-catalog.md",
       "source_sha256": "b6eaca85ba30d13cf7679e67b70fafab580505a25b2db96bc37123b5058778ef"
+    },
+    {
+      "source": "docs/v6.7.0-audit-receiver.md",
+      "english": "docs/en/v6.7.0-audit-receiver.md",
+      "source_sha256": "903924eb572821d93ff5bb7a74c74acf00a5ae931108f963acdd545a8e783015"
     }
   ]
 }
