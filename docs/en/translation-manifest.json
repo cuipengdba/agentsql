@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "a1602aaa7cebaaf0aa9c078dab84a1b8f827afe4b099b9d95821f59a3757741b"
+      "source_sha256": "2b5e25b9ce7350489928d67e32712ad0343b375d80fe89561b8727f9663e0443"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "2bad5bb85dea8f63c08b86b6ec6b45e7c9c2e1c9923b2da6ea786584f4d69f4d"
+      "source_sha256": "1960f205cf2e7ea9c1c2395bab7f978c48ea4f6332f5567bb9acce85933cb697"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "7585abf6291d18899595f47b8222691a0f029767c4355e876bfceda27714a5eb"
+      "source_sha256": "f98c4c0a51961e9ad268afc9e9224f93687079d6784951d6e5cbf46aa32e7534"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1685,6 +1685,11 @@
       "source": "docs/v6.4.0-managed-metric-questions.md",
       "english": "docs/en/v6.4.0-managed-metric-questions.md",
       "source_sha256": "8ec417b5585c6dda22db8d1530bfbc09693d57ce86e7955202d75a1560ab3665"
+    },
+    {
+      "source": "docs/v6.5.0-model-regression.md",
+      "english": "docs/en/v6.5.0-model-regression.md",
+      "source_sha256": "c5c89b9a45ac2e1ea4e42aaa965dc3b234c1492e24574aa900b11448aaf5d9bd"
     }
   ]
 }

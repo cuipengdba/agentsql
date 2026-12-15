@@ -200,6 +200,7 @@ func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal,
 		Chat     ID     `json:"chat_id"`
 		Question string `json:"question"`
 		Version  int    `json:"version"`
+		Model    *ID    `json:"model_id,omitempty"`
 	}
 	if !readBody(w, r, &input) {
 		return
@@ -208,12 +209,17 @@ func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal,
 		failure(w, ErrUnauthenticated)
 		return
 	}
-	if !input.Chat.Valid() || strings.TrimSpace(input.Question) == "" || len(input.Question) > 16000 {
+	if !input.Chat.Valid() || strings.TrimSpace(input.Question) == "" || len(input.Question) > 16000 ||
+		input.Model != nil && !input.Model.Valid() {
 		failure(w, ErrInvalidMetric)
 		return
 	}
 	var selection *metricSelection
 	if id := r.PathValue("id"); id != "" {
+		if input.Model != nil {
+			failure(w, ErrInvalidMetric)
+			return
+		}
 		selection = &metricSelection{ID: ID(id), Version: input.Version}
 	} else if input.Version != 0 {
 		failure(w, ErrInvalidMetric)
@@ -222,10 +228,13 @@ func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal,
 	check := func(ctx context.Context) error {
 		return h.currentIdentity(ctx, p, token)
 	}
-	record, err := h.service.ask(r.Context(), p, input.Chat, input.Question, nil, selection, check, nil)
+	record, err := h.service.ask(r.Context(), p, input.Chat, input.Question, input.Model, selection, check, nil)
 	if err != nil {
 		failure(w, err)
 		return
 	}
-	okay(w, record)
+	okay(w, struct {
+		Record
+		Model *ID `json:"model_id,omitempty"`
+	}{record, input.Model})
 }

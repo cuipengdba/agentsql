@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.5.0]
+
+- [问数模型切换回归](docs/v6.5.0-model-regression.md)。在独立合成工作空间用相同授权和预期结果对比两款模型。
+
 ## [v6.4.0]
 
 - [多表指标与已验证问题](docs/v6.4.0-managed-metric-questions.md)。支持同一 PostgreSQL 绑定内的登记关联、分组维度与已发布问题。
