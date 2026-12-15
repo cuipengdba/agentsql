@@ -37,6 +37,10 @@ class AttachmentTooLarge(MirrorError):
     pass
 
 
+class ReadInterrupted(MirrorError):
+    pass
+
+
 class Redirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         host = urlsplit(newurl)
@@ -49,6 +53,17 @@ class Redirects(HTTPRedirectHandler):
 
 
 def request(url, *, method="GET", token="", data=None, content_type="", limit=MAX_VERIFICATION_BYTES):
+    # Never replay writes automatically. An ambiguous upload requires a fresh listing.
+    for attempt in range(3):
+        try:
+            return request_once(url, method, token, data, content_type, limit)
+        except ReadInterrupted:
+            if method != "GET" or attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
+def request_once(url, method, token, data, content_type, limit):
     headers = {"User-Agent": "AgentSQL-release-mirror"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -65,7 +80,7 @@ def request(url, *, method="GET", token="", data=None, content_type="", limit=MA
                 raise AttachmentTooLarge("Gitee rejected the attachment size") from None
         raise MirrorError(f"Release request {method} failed with HTTP {exc.code}") from None
     except (URLError, TimeoutError, OSError):
-        raise MirrorError(f"Release request {method} failed to connect or read") from None
+        raise ReadInterrupted(f"Release request {method} failed to connect or read") from None
     if len(data) > limit:
         raise MirrorError("Response exceeded the permitted download size")
     return data
@@ -177,7 +192,7 @@ def release_notes(report, tag, assets, body=None, limited=()):
     ]
     return "\n".join([body.rstrip(), "", NOTES_MARKER, "", "## GitHub 原始发行版与完整下载",
                      "", f"[GitHub 原始发行版]({GITHUB}/releases/tag/{tag})",
-                     "", "Gitee 提供验签附件。下列链接指向同一批 GitHub 原件。", "", *links, ""])
+                     "", "可用的验签附件见本页附件区。下列链接指向同一批 GitHub 原件。", "", *links, ""])
 
 
 def upload(url, token, name, data):
@@ -242,11 +257,12 @@ def sync(tag, check_only, wait_seconds):
                     upload(gitee_assets, token, name, data)
                     break
                 except AttachmentTooLarge:
-                    if name != f"agentsql-{tag}.spdx.json":
-                        raise
+                    # A repository quota can also block small files. Keep the verified
+                    # GitHub original only after ruling out an ambiguous successful write.
                     if any(a["name"] == name for a in api(gitee_assets, token=token)):
                         raise MirrorError("Check the conflicting Gitee attachment")
                     limited.add(name)
+                    print(f"Attachment limit confirmed for {name}, retaining verified GitHub link", flush=True)
                     break
                 except MirrorError as error:
                     print(f"{name} attempt {attempt+1}: {error}", flush=True)
