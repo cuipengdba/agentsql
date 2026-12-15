@@ -81,7 +81,7 @@ type approvalResultInput struct {
 // that require schema objects and one type per property.
 func portableToolResponseSchema(name string) map[string]any {
 	data := map[string]any{"type": "object", "additionalProperties": true}
-	if name == "list_datasources" || name == "list_schema" {
+	if name == "list_data_tools" || name == "list_datasources" || name == "list_schema" {
 		data = map[string]any{"type": "array", "items": map[string]any{"type": "object"}}
 	}
 	properties := map[string]any{
@@ -145,6 +145,13 @@ func addAgentTool[In any](server *mcp.Server, handlers *toolHandlers, tool *mcp.
 
 func registerTools(server *mcp.Server, handlers *toolHandlers) {
 	if handlers.agent.TaskGrantID != "" {
+		addAgentTool(server, handlers, &mcp.Tool{
+			Name:        "list_data_tools",
+			Description: "查看当前任务的查询参数约束、截止时间和结果额度。目录不消耗额度，执行仍需提交获批的完整 SQL。",
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, ToolResponse, error) {
+			response := handlers.listDataTools(ctx)
+			return protocolResult(response), response, nil
+		})
 		addAgentTool(server, handlers, &mcp.Tool{
 			Name:        "query",
 			Description: "执行任务授权限定的单条 SELECT；按当前权限裁剪结果并记录审计。",

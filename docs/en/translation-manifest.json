@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "2b5e25b9ce7350489928d67e32712ad0343b375d80fe89561b8727f9663e0443"
+      "source_sha256": "fb4f7ffaf6f81aa73de9d752689f53d0aa201b93456354bcc348c5bdbe926188"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "1960f205cf2e7ea9c1c2395bab7f978c48ea4f6332f5567bb9acce85933cb697"
+      "source_sha256": "887722280c202b068158621dce248c8b07b20fa5d0d4249aabbbc567488b2b51"
     },
     {
       "source": "ROADMAP.md",
@@ -124,7 +124,7 @@
     {
       "source": "docs/INTEGRATIONS.md",
       "english": "docs/en/INTEGRATIONS.md",
-      "source_sha256": "183384e7adec18e12747e879c8293325131b78fcbdabcf55f38914bb682d08fe"
+      "source_sha256": "6365c2e29fa65eaa2d7a4a81b2e99af963a09249ac11e4fc83808af20e60461b"
     },
     {
       "source": "docs/joint-case-kingbase-highgo.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "f98c4c0a51961e9ad268afc9e9224f93687079d6784951d6e5cbf46aa32e7534"
+      "source_sha256": "e0b46539871564952d96577a87d5a868a703443d932e67222ff45a080e37b3c9"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1690,6 +1690,11 @@
       "source": "docs/v6.5.0-model-regression.md",
       "english": "docs/en/v6.5.0-model-regression.md",
       "source_sha256": "c5c89b9a45ac2e1ea4e42aaa965dc3b234c1492e24574aa900b11448aaf5d9bd"
+    },
+    {
+      "source": "docs/v6.6.0-task-tool-catalog.md",
+      "english": "docs/en/v6.6.0-task-tool-catalog.md",
+      "source_sha256": "b6eaca85ba30d13cf7679e67b70fafab580505a25b2db96bc37123b5058778ef"
     }
   ]
 }

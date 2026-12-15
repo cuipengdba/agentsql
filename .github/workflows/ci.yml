@@ -182,6 +182,33 @@ jobs:
           set -o pipefail
           go test -v ./internal/store -run '^TestTaskReadGrantRequestPostgresSplitAuditE2E$' -count=1 -timeout 10m | tee "$RUNNER_TEMP/grant-approval.log"
           grep -q '^--- PASS: TestTaskReadGrantRequestPostgresSplitAuditE2E' "$RUNNER_TEMP/grant-approval.log"
+      - name: Verify MCP task tool catalog and revocation with PostgreSQL
+        if: ${{ inputs.postgres_grant_approval == true }}
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export AGENTSQL_TEST_APPROVAL_PG_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "::add-mask::$AGENTSQL_TEST_APPROVAL_PG_PASSWORD"
+          db=$(docker run -d --rm -e POSTGRES_PASSWORD -e POSTGRES_DB=agentsqltest -p 127.0.0.1::5432 postgres:17-bookworm)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d agentsqltest >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U postgres -d agentsqltest <<SQL
+          CREATE ROLE agentsql_rw LOGIN PASSWORD '$AGENTSQL_TEST_APPROVAL_PG_PASSWORD';
+          CREATE TABLE public.customers(id integer PRIMARY KEY, phone text);
+          INSERT INTO public.customers VALUES (1,'before');
+          GRANT SELECT, UPDATE ON public.customers TO agentsql_rw;
+          SQL
+          export AGENTSQL_TEST_APPROVAL_PG_HOST=127.0.0.1
+          AGENTSQL_TEST_APPROVAL_PG_PORT=$(docker port "$db" 5432/tcp | cut -d: -f2)
+          export AGENTSQL_TEST_APPROVAL_PG_PORT
+          go test -v ./internal/mcpserver -run '^TestPostgresApprovedWriteRealE2E$' -count=1 -timeout 4m | tee "$RUNNER_TEMP/task-catalog.log"
+          grep -q '^--- PASS: TestPostgresApprovedWriteRealE2E ' "$RUNNER_TEMP/task-catalog.log"
+          grep -q 'PASS: TestPostgresApprovedWriteRealE2E/temporary_grant_inventory_and_paused_revocation ' "$RUNNER_TEMP/task-catalog.log"
+
       - name: Verify SCIM lifecycle on shared PostgreSQL
         if: ${{ inputs.scim_directory_postgres == true }}
         run: |
