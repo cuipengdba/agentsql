@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "0840bd3e2e96bb290a9a73cd5f6efc2ed8999378f76e2306e133dbfab743a37e"
+      "source_sha256": "cfcc461dfdd9a7e4d903657dc3d17ead1023c0598b00aec0937bd00c3a1c094d"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "9a30d09054183caddd66f9568363c87845c11ce9d5561e584b3a9f20cd51c368"
+      "source_sha256": "eca52bd3b3d9f9b50779d7c190c601e906f8d7f310f7c1d2b9134b77d73f2852"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "cc7d093c3e60adf8ac1f4101658fe4284e4064c430eaf6710a58bc1d2f1c0af2"
+      "source_sha256": "a4da648fbe383c42d920d4cc7ccc052c6c204b944024a766da14e803fcb06d6f"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1670,6 +1670,11 @@
       "source": "docs/v6.1.0-identity-lifecycle.md",
       "english": "docs/en/v6.1.0-identity-lifecycle.md",
       "source_sha256": "02952921761bb38740e4352d699c6166bbaaf4976021bdb0f929301db90ae69a"
+    },
+    {
+      "source": "docs/v6.2.0-data-tags.md",
+      "english": "docs/en/v6.2.0-data-tags.md",
+      "source_sha256": "f9d9bf45113dcbf5cd35545f89c20a4a2bd016dcd42e0522884a0d8c2f7cd65b"
     }
   ]
 }

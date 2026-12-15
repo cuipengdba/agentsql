@@ -230,6 +230,9 @@ export interface NativePingView extends PingView {
 }
 
 export interface PolicyView {
+  column_permissions?: { column_ordinal: number; column_name: string; usage: "output" | "reference" }[];
+  relation_binding_id?: string;
+  revision?: number;
   id: string;
   agent_id: string;
   datasource_id: string;

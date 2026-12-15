@@ -33,6 +33,10 @@ on:
         description: 'Verify directory lifecycle and workload-key revocation across shared PostgreSQL connections'
         type: boolean
         default: false
+      tagged_policy_postgres:
+        description: 'Verify tag-driven column restriction against a real PostgreSQL catalog'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -120,7 +124,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Verify governed metrics against real PostgreSQL
         if: ${{ inputs.managed_metrics_postgres == true }}
@@ -183,6 +187,12 @@ jobs:
           set -o pipefail
           go test -v ./internal/store -run '^TestSCIMDirectoryPostgresRevokesAcrossStores$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/scim-directory.log"
           grep -q '^--- PASS: TestSCIMDirectoryPostgresRevokesAcrossStores' "$RUNNER_TEMP/scim-directory.log"
+      - name: Verify data tag restrictions on a real PostgreSQL catalog
+        if: ${{ inputs.tagged_policy_postgres == true }}
+        run: |
+          set -o pipefail
+          go test -v ./internal/bootstrap -run '^TestTaggedPolicyRestrictionWithPostgresCatalog$' -count=1 -timeout 8m | tee "$RUNNER_TEMP/tagged-policy.log"
+          grep -q '^--- PASS: TestTaggedPolicyRestrictionWithPostgresCatalog' "$RUNNER_TEMP/tagged-policy.log"
       - name: Verify native Q&A legacy installation and rollback
         run: |
           # The full v4.5 installer requires the pinned 407 MB model asset.
@@ -196,7 +206,7 @@ jobs:
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/agentsql-chatbi-installer,dst=/candidate,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/agentsql-chatbi-current,dst=/current,readonly" \
-            --entrypoint sh golang:1.26.11-bookworm \
+            --entrypoint sh golang:1.26.12-bookworm \
             /src/scripts/test-chatbi-installer.sh /candidate /src /current
 
   web:
@@ -235,5 +245,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: golang/govulncheck-action@v1
         with:
-          go-version-input: '1.26.11'
+          go-version-input: '1.26.12'
           repo-checkout: true

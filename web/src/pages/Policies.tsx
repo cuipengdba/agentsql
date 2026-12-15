@@ -4,12 +4,16 @@ import type { TableProps } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { listAgents } from "@/api/agents";
+import { me } from "@/api/auth";
 import { listDatasources } from "@/api/datasources";
 import { bindMySQLColumnPolicy, createPolicy, deletePolicy, listPolicies, preflightPolicy, readPolicyRevision, updatePolicy } from "@/api/policies";
 import type { MySQLColumnGrant } from "@/api/policies";
 import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { configLabel, objectTypeMeta, policyActionMeta } from "@/constants/labels";
+import { localeText, useLocaleStore } from "@/i18n/locale";
+
+import { PolicyDataTags } from "./PolicyDataTags";
 
 import { apiErrorMessage, isCanceled } from "./config/utils";
 
@@ -58,6 +62,18 @@ function policySummary(value: PolicyView | PolicyInput | undefined): string {
 }
 
 export function Policies() {
+  const locale = useLocaleStore((state) => state.locale);
+  const [canManageTags, setCanManageTags] = useState(false);
+  const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
+  useEffect(() => {
+    let active = true;
+    void me().then(({ permissions }) => {
+      if (active) setCanManageTags(permissions.includes("strategy.manage") && permissions.includes("datasource.manage"));
+    }).catch(() => {
+      if (active) setCanManageTags(false);
+    });
+    return () => { active = false; };
+  }, []);
   const [form] = Form.useForm<PolicyFormValues>();
   const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
   const [agents, setAgents] = useState<AgentView[]>([]);
@@ -315,10 +331,15 @@ export function Policies() {
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
     { title: "动作", dataIndex: "action", width: 90, render: (value: string) => <Tag color={policyActionMeta[value as keyof typeof policyActionMeta]?.color}>{configLabel(policyActionMeta, value)}</Tag> },
-    { title: "授权列", dataIndex: "columns", width: 220, ellipsis: true, render: (value: string | null) => value || "—" },
+    { title: "授权列", dataIndex: "columns", width: 220, ellipsis: true, render: (value: string | null, row) => value || row.column_permissions?.filter((grant) => grant.usage === "output").map((grant) => grant.column_name).join(", ") || "—" },
     { title: "行过滤", dataIndex: "row_filter", ellipsis: true, render: (value: string | null) => value || "—" },
-    { title: "操作", key: "action", width: selectedDatasource?.db_type === "mysql" ? 225 : 150, render: (_: unknown, row: PolicyView) => <Space size={4}>
+    { title: "操作", key: "action", width: ["mysql", "postgres"].includes(selectedDatasource?.db_type ?? "") ? 225 : 150, render: (_: unknown, row: PolicyView) => <Space size={4}>
       {selectedDatasource?.db_type === "mysql" && row.object_type === "column" && row.action === "allow" && <Button type="link" size="small" disabled={Boolean(changes.length) || saving || bindingBusy} onClick={() => void openMySQLBinding(row)}>登记列授权</Button>}
+      {canManageTags && selectedDatasource?.db_type === "postgres" && row.object_type === "column" && row.action === "allow"
+        && row.relation_binding_id && row.column_permissions?.some((grant) => grant.usage === "output")
+        && <Button type="link" size="small" disabled={changes.length > 0 || saving} onClick={() => setTagPolicy(row)}>
+          {localeText("数据标签", "Data tags", locale)}
+        </Button>}
       <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
   ];
 
@@ -391,6 +412,9 @@ export function Policies() {
           <p>输出列可在结果中显示。引用列可用于经过授权的过滤条件。登记后重新校验连接与问数。</p>
         </Form>}
       </Modal>
+      {tagPolicy && <PolicyDataTags key={tagPolicy.id} policy={tagPolicy}
+        onClose={() => setTagPolicy(null)}
+        onApplied={() => { setTagPolicy(null); void load(); }} />}
       <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交" confirmLoading={saving} onOk={() => void commit()} onCancel={() => setPreviewOpen(false)}>
         <div className="cfg-diff-list">{changes.map((change, index) => <div className="cfg-diff" key={`${change.id}-${index}`}><Tag color={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "processing"}>{change.kind === "create" ? "新增" : change.kind === "update" ? "修改" : "删除"}</Tag><code>{change.id}</code><div><span>变更前</span><p>{policySummary(change.before)}</p></div><div><span>变更后</span><p>{policySummary(change.after)}</p></div></div>)}</div>
       </Modal>
