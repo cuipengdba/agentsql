@@ -1,6 +1,6 @@
 # AgentSQL documentation
 
-The current release is **v6.19.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.19.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
+The current release is **v6.20.0**. See the [official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.20.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
@@ -11,6 +11,7 @@ The current release is **v6.19.0**. See the [official release notes](https://git
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
 | Connect a directory, offboard users, or issue an Agent workload key | [Identity lifecycle](v6.1.0-identity-lifecycle.md) |
 | Restrict PostgreSQL column grants using tags | [Data tags](v6.2.0-data-tags.md) |
+| Sign deployment snapshots and check the relationship between pre-upgrade, post-upgrade and recovery stages. | [Signed rollout evidence](v6.20.0-signed-rollout.md) |
 | Extend scalar regression checks to compare bounded dimension and value pairs. | [Grouped Q&A regression checks](v6.19.0-grouped-regression.md) |
 | Compare aggregates, dimensions, relationships and verified questions before publication or restore. | [Metric publication and restore review](v6.18.0-metric-review.md) |
 | When wording differs from the verified question, confirm the fixed metric or return to free-form Q&A. | [Confirming metric intent](v6.17.0-metric-intent.md) |
@@ -41,7 +42,7 @@ The current release is **v6.19.0**. See the [official release notes](https://git
 | Task-level temporary authorization | [Temporary read-only authorization](task-read-grants.md) |
 | Architecture and Security Contracts | [Engineering Specifications](SPEC.md), [Safety Policy](../../SECURITY.en.md) |
 | Issuance and signature verification | [ delivery process ](RELEASE_ROUTINE.md), [ issuance process ](RELEASE_PROCESS.md), [ asset list ](RELEASE_ASSETS.md) |
-| Current release scope | [v6.19.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.19.0), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
+| Current release scope | [v6.20.0 official release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.20.0), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
 
 The English version is compared section by section with the same Chinese source document, retaining executable examples and historical evidence, without replacing the full text with an abstract. The operation and maintenance entrance of the current version is `OPERATIONS.md`.
 

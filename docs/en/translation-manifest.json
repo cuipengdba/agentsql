@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "1ca094e4880828a7817c062f6f06f41098fd929424df44ad3b7c79f932423c36"
+      "source_sha256": "c9c6e2de6bd296058804626e940d25b27152957ed2e6fd9e803cd6747bd20260"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "9ad25524dfb1f3d52c2e438446709d350544445fb20094f2c4e5c2205cb99756"
+      "source_sha256": "f458369d793552b2e9c52a7690c936b8a8559bb239de1c2da00c5569c7af938f"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "2dbd9a299936c84e9155bb071ec4de2ac4d0993eb87c1934860e58e13ecd5779"
+      "source_sha256": "797e81452303619dbe1b0cc22c77cc25e2321d587d1ae739ffadd6683203e69c"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1765,6 +1765,11 @@
       "source": "docs/v6.19.0-grouped-regression.md",
       "english": "docs/en/v6.19.0-grouped-regression.md",
       "source_sha256": "1a048179b0e26b3ab0b64aa4509c630dd77ae8dbddbc6c0776a1210662183653"
+    },
+    {
+      "source": "docs/v6.20.0-signed-rollout.md",
+      "english": "docs/en/v6.20.0-signed-rollout.md",
+      "source_sha256": "a6a167fa7e558061ca579c1928250df91cacb09202b18e169d749494eab50f18"
     }
   ]
 }

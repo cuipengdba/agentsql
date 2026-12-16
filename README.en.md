@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v6.19.0](https://img.shields.io/badge/Version-v6.19.0-blue)
+![Version v6.20.0](https://img.shields.io/badge/Version-v6.20.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v6.19.0](https://github.com/cuipengdba/agentsql/releases/tag/v6.19.0) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v6.20.0](https://github.com/cuipengdba/agentsql/releases/tag/v6.20.0) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
@@ -24,8 +24,10 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | **[Effective access](docs/en/v6.0.0-effective-access.md)** | Inspect current policy sources, permanent key state and temporary grants for an Agent and datasource, and preview the workspace ceiling. |
 | **[Identity lifecycle](docs/en/v6.1.0-identity-lifecycle.md)** | Provision directory users into a workspace, apply group roles, and revoke sessions and short-lived Agent workload keys on identity changes. |
 | **[Data tags](docs/en/v6.2.0-data-tags.md)** | Tag enrolled PostgreSQL columns, then preview and narrow output and reference grants on one policy. |
-| **[Grouped Q&A regression checks](docs/en/v6.19.0-grouped-regression.md)** | Extend scalar regression checks to compare bounded dimension and value pairs. |
-| **[Policy change receipts](docs/en/v6.11.0-policy-receipts.md)** | Review each policy write, remove pending items and check uncertain outcomes before resubmitting. [HTTP 428 fix](docs/en/v6.10.1-policy-commit.md) |
+| **Policy changes** | Find a rule, check each write and see which wildcard grants still match. [Search](docs/en/v6.12.0-policy-navigation.md) · [Receipts](docs/en/v6.11.0-policy-receipts.md) · [Revocation](docs/en/v6.13.0-revocation-review.md) |
+| **Column and task grants** | Enroll PostgreSQL column uses, review tag associations and prioritize tasks by expiry. [Columns](docs/en/v6.14.0-pg-column-enrollment.md) · [Tag impact](docs/en/v6.15.0-tag-impact.md) · [Inbox](docs/en/v6.16.0-approval-inbox.md) |
+| **Q&A metrics** | Confirm a metric, compare definitions before publishing and test each group independently. [Intent](docs/en/v6.17.0-metric-intent.md) · [Versions](docs/en/v6.18.0-metric-review.md) · [Groups](docs/en/v6.19.0-grouped-regression.md) |
+| **Rollout evidence** | Verify signed records and separately check versions, configuration and service readiness. [Verify snapshots](docs/en/v6.20.0-signed-rollout.md) |
 | **[Multi-instance upgrade and recovery checks](docs/en/v6.10.0-rollout.md)** | Check instances, versions and readiness before and after an upgrade and following recovery in Gateway, Q&A or combined mode. |
 | **[MySQL single-table metrics](docs/en/v6.9.0-mysql-metrics.md)** | Choose a published MySQL metric and a frequent question. Check the version and audit ID for each authorized aggregate. |
 | **[PostgreSQL single-row repair plans](docs/en/v6.8.0-customer-tier.md)** | Prepare a tier correction for one customer with an expected value and revision. Review the change and compensation separately. |
@@ -71,18 +73,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.19.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.20.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v6.19.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v6.20.0/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v6.19.0
+sudo sh ./install.sh install --version v6.20.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v6.19.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v6.19.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v6.20.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v6.20.0
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.

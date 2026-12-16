@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.20.0]
+
+- [Signed rollout evidence](docs/en/v6.20.0-signed-rollout.md) · Sign deployment snapshots and check the relationship between pre-upgrade, post-upgrade and recovery stages.
+
 ## [v6.19.0]
 
 - [Grouped Q&A regression checks](docs/en/v6.19.0-grouped-regression.md) · Extend scalar regression checks to compare bounded dimension and value pairs.

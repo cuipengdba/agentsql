@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.20.0]
+
+- [升级与恢复证据验签](docs/v6.20.0-signed-rollout.md) · 对部署快照签名并核对升级前、升级后和恢复三个阶段的关联。
+
 ## [v6.19.0]
 
 - [分组问数回归](docs/v6.19.0-grouped-regression.md) · 扩展现有回归工具，逐组比较维度和值，同时保留单值用例。
