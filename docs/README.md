@@ -1,6 +1,6 @@
 # AgentSQL 文档
 
-当前发布版本为 **v6.16.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.16.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
+当前发布版本为 **v6.17.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.17.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
@@ -11,6 +11,7 @@
 | 查看当前 Agent 权限并预览权限上限 | [有效权限中心](v6.0.0-effective-access.md) |
 | 接入企业目录、停用用户或签发 Agent 工作负载密钥 | [身份生命周期](v6.1.0-identity-lifecycle.md) |
 | 按标签收紧 PostgreSQL 列权限 | [数据标签](v6.2.0-data-tags.md) |
+| 提问与固定指标的已验证问题不一致时，先核对口径，再选择使用指标或返回自由提问。 | [问数指标口径确认](v6.17.0-metric-intent.md) |
 | 按审批人、申请状态和工单查找临时授权，先看即将到期的申请。 | [临时授权审批待办](v6.16.0-approval-inbox.md) |
 | 从数据标签反查受影响策略和列，区分当前登记与需要重新核对的关联。 | [数据标签影响清单](v6.15.0-tag-impact.md) |
 | 在权限页核对 PostgreSQL 表、列和策略修订，再为每列同时登记输出与引用权限。 | [PostgreSQL 列授权登记](v6.14.0-pg-column-enrollment.md) |
@@ -38,7 +39,7 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v6.16.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.16.0)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
+| 当前版本说明 | [v6.17.0 正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.17.0)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 

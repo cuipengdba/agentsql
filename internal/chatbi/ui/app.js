@@ -6,6 +6,7 @@ import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
 import { setupDataPermissions } from './data-permissions.js';
 import { setupManagedMetrics } from './managed-metrics.js';
+import { addMetricIntentLabels, setupMetricIntent } from './metric-intent.js';
 
 const apiRoot = new URL('../api/v1', import.meta.url).pathname;
 const $ = id => document.getElementById(id);
@@ -117,6 +118,7 @@ let variablesVisible=false,variablesEpoch=0,variablePage=1,variableTotalPages=1,
 let modelsVisible=false,modelsEpoch=0,modelRevision=null,modelSelected='default',modelCatalog=[],modelCatalogActive=false;
 let modelDiscoveryRequest=null;
 let workspaceModelEpoch=0;
+addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
@@ -140,6 +142,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
 const dashboard=setupDashboard({api,t,node,get:$});
 let conversationEpoch=0,conversationTarget=null;
 function clearConversation(){
+  metricIntent.invalidate();
   conversationEpoch++;current=null;conversationTarget=null;dashboard.setRecords(null);
   $('conversation').replaceChildren();$('welcome').hidden=false;$('datasource').disabled=false;
   return conversationEpoch;
@@ -171,6 +174,9 @@ Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL f
 const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,refresh:loadSemantics});
 let metricEpoch=0;
 let availableMetrics=new Map();
+let metricSource='';
+const metricIntent=setupMetricIntent({get:$,t,status,showMetricQuestions,
+  readContext:()=>({controller,token,current,conversationEpoch,metricEpoch,availableMetrics,metricSource})});
 function showMetricQuestions(){
   const list=$('metric-verified-question-list'),box=$('metric-verified-questions');
   list.replaceChildren();
@@ -191,6 +197,7 @@ function showMetricQuestions(){
 }
 $('question-metric').onchange=showMetricQuestions;
 async function loadMetrics(){
+  metricIntent.invalidate();metricSource='';
   const epoch=++metricEpoch,source=$('datasource').value,requestToken=token;
   const picker=$('question-metric'),box=$('question-metric-box');
   box.hidden=true;picker.replaceChildren();availableMetrics=new Map();showMetricQuestions();
@@ -203,6 +210,7 @@ async function loadMetrics(){
       const option=node('option',item.name+' · v'+item.version);option.value=String(item.id);option.dataset.version=String(item.version);picker.append(option);
     }
     availableMetrics=new Map(items.map(item=>[String(item.id),item]));
+    metricSource=source;
     box.hidden=false;
     showMetricQuestions();
   }catch{ /* The current datasource may no longer be available. */ }
@@ -1518,20 +1526,25 @@ $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'li
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
 $('cancel').onclick=()=>controller?.abort();
-$('question-form').onsubmit=async event=>{
-  event.preventDefault();if(controller||!$('question').value.trim())return;
+$('question-form').onsubmit=event=>{
+  event.preventDefault();
+  return metricIntent.submit(sendQuestion);
+};
+async function sendQuestion({source,question,draft,metric},sameInput){
+  if(controller||!token||!sameInput())return;
   // Sending a question replaces any still-loading history view and fences
   // its late response, just like opening another conversation does.
-  const epoch=++conversationEpoch,requestToken=token,question=$('question').value.trim();
-  const chosenMetric=$('question-metric').selectedOptions[0];
-  const metric=chosenMetric?.value?{id:chosenMetric.value,version:Number(chosenMetric.dataset.version)}:null;
+  const epoch=++conversationEpoch,requestToken=token;
+  $('datasource').disabled=true;$('question-metric').disabled=true;
   conversationTarget=null;controller=new AbortController();const signal=controller.signal;
   const active=()=>epoch===conversationEpoch&&token===requestToken&&!signal.aborted;
   $('send').disabled=true;$('cancel').hidden=false;status(t('working'));
   try{
     if(!current){
-      const chat=await api('/chat/start',{datasource:$('datasource').value,question,origin:0},'POST',signal);
+      const chat=await api('/chat/start',{datasource:source,question,origin:0},'POST',signal);
       if(!active())return;
+      // Never dispatch a question for a draft or metric replaced during chat creation.
+      if(!sameInput()){status(t('metricIntentChanged'),true);return;}
       current=String(chat.id);$('datasource').disabled=true;
     }
     const chatID=current;$('welcome').hidden=true;
@@ -1557,7 +1570,7 @@ $('question-form').onsubmit=async event=>{
     if(!finished)throw new Error('incomplete');
     }
     if(!active())return;
-    $('question').value='';
+    if($('question').value===draft)$('question').value='';
     const chat=await api('/chat/'+encodeURIComponent(chatID)+'/with_data',undefined,'GET',signal);
     if(!active())return;
     show(chat);await history();if(active())status('');
@@ -1567,6 +1580,9 @@ $('question-form').onsubmit=async event=>{
       const message=error.name==='AbortError'?'cancelled':error.message==='query_shape_unsupported'?'queryShapeUnsupported':'failed';
       status(t(message),error.name!=='AbortError');
     }
-  }finally{controller=null;$('send').disabled=false;$('cancel').hidden=true;}
-};
+  }finally{
+    controller=null;$('send').disabled=false;$('cancel').hidden=true;
+    $('datasource').disabled=Boolean(current);$('question-metric').disabled=false;
+  }
+}
 if(token)enter().catch(()=>{status(t('failed'),true);$('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;});

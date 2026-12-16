@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.17.0]
+
+- [Confirming metric intent](docs/en/v6.17.0-metric-intent.md) · When wording differs from the verified question, confirm the fixed metric or return to free-form Q&A.
+
 ## [v6.16.0]
 
 - [Task grant review inbox](docs/en/v6.16.0-approval-inbox.md) · Find temporary access reviews by reviewer, status and ticket. Check the nearest deadlines first.

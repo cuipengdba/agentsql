@@ -66,6 +66,8 @@ jobs:
           node-version: '22'
       - name: Test native authorized-result chart mappings
         run: node --test scripts/tests/chatbi-chart.test.cjs
+      - name: Test fixed metric intent in the native question form
+        run: node --test scripts/tests/chatbi-metric-intent.test.cjs
       - name: Reject binder bundles without an independent trust anchor
         run: sh dbext/packaging/signing/test-trust-boundary.sh
       - name: Verify offline transport archive signatures
