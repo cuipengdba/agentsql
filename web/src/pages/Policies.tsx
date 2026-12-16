@@ -13,6 +13,8 @@ import { PageContainer } from "@/components/PageContainer";
 import { configLabel, objectTypeMeta, policyActionMeta } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
+import { PostgresColumnEnrollment } from "./policies/PostgresColumnEnrollment";
+import { enrollmentColumns } from "./policies/postgresEnrollment";
 import { PolicyDataTags } from "./PolicyDataTags";
 
 import { apiErrorMessage } from "./config/utils";
@@ -89,6 +91,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
   setSelection: (value: Selection) => void;
 }) {
   const locale = useLocaleStore((state) => state.locale);
+  const [postgresPolicy, setPostgresPolicy] = useState<PolicyView | null>(null);
   const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
   const [form] = Form.useForm<PolicyFormValues>();
   const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
@@ -308,6 +311,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
 
   const busy = saving || bindingBusy;
   const selectedDatasource = selection.datasource;
+  const postgresScope = { agentID, datasourceID, dialect: selectedDatasource?.db_type };
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
@@ -315,6 +319,11 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
     { title: "授权列", dataIndex: "columns", width: 220, ellipsis: true, render: (value: string | null, row) => value || row.column_permissions?.filter((grant) => grant.usage === "output").map((grant) => grant.column_name).join(", ") || "—" },
     { title: "行过滤", dataIndex: "row_filter", ellipsis: true, render: (value: string | null) => value || "—" },
     { title: "操作", key: "action", width: ["mysql", "postgres"].includes(selectedDatasource?.db_type ?? "") ? 225 : 150, render: (_: unknown, row: PolicyView) => <Space size={4}>
+      {canManageTags && enrollmentColumns(row, postgresScope) &&
+        <Button type="link" size="small" disabled={busy || loading || failed || changes.length > 0}
+          onClick={() => setPostgresPolicy(row)}>
+          {localeText("登记列授权", "Enroll column grants", locale)}
+        </Button>}
       {selectedDatasource?.db_type === "mysql" && row.object_type === "column" && row.action === "allow" && <Button type="link" size="small" disabled={Boolean(changes.length) || saving || bindingBusy} onClick={() => void openMySQLBinding(row)}>登记列授权</Button>}
       {canManageTags && selectedDatasource?.db_type === "postgres" && row.object_type === "column" && row.action === "allow"
         && row.relation_binding_id && row.column_permissions?.some((grant) => grant.usage === "output")
@@ -391,6 +400,11 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
           {objectType !== "key" && objectType !== "key_field" ? <Form.Item name="row_filter" label="行过滤"><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} /></Form.Item> : null}
         </Form>
       </Drawer>
+
+      {postgresPolicy && <PostgresColumnEnrollment policy={postgresPolicy} scope={postgresScope} locale={locale}
+        disabled={!canManageTags || busy || loading || failed || changes.length > 0}
+        onBusy={setBindingBusy} onClose={() => setPostgresPolicy(null)}
+        onRefresh={() => void load()} />}
 
       <Modal open={Boolean(mysqlBinding)} title="登记 MySQL 列授权" okText="登记到当前策略修订"
         okButtonProps={{ disabled: !mysqlOutput.length || Boolean(changes.length) || mysqlOutput.length + mysqlReference.length > 256 }}

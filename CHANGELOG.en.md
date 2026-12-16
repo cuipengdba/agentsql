@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.14.0]
+
+- [PostgreSQL column enrollment](docs/en/v6.14.0-pg-column-enrollment.md) · Review the table, columns and revision in Policies before enrolling both output and reference rights for each PostgreSQL column.
+
 ## [v6.13.0]
 
 - [Reviewing remaining grants](docs/en/v6.13.0-revocation-review.md) · Look up a PostgreSQL table after a revocation to identify remaining allow and deny policies, including wildcards.

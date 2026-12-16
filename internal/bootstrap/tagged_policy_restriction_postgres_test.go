@@ -63,10 +63,21 @@ func TestTaggedPolicyRestrictionWithPostgresCatalog(t *testing.T) {
 		ObjectType: "column", ObjectName: "public.tag_fixture", Action: "allow", Columns: &columns,
 	})
 	require.NoError(t, err)
-	const proof = "SELECT id, contact FROM public.tag_fixture"
+	// Exercise the quoted catalog proof produced by the policy console.
+	const proof = `SELECT "id", "contact" FROM "public"."tag_fixture"`
+	initialRevision := policy.Revision
 	policy, err = runtime.BindPostgresColumnPolicy(ctx, policy.ID, policy.Revision, proof)
 	require.NoError(t, err)
 	require.Len(t, policy.ColumnPermissions, 4)
+	require.Equal(t, initialRevision+1, policy.Revision)
+	require.NotNil(t, policy.RelationBindingID)
+	_, err = runtime.BindPostgresColumnPolicy(ctx, policy.ID, initialRevision, proof)
+	require.ErrorIs(t, err, store.ErrRevisionMismatch)
+	confirmed, err := control.Policies().Get(ctx, policy.ID)
+	require.NoError(t, err)
+	require.Equal(t, policy.Revision, confirmed.Revision)
+	require.Equal(t, policy.RelationBindingID, confirmed.RelationBindingID)
+	require.ElementsMatch(t, policy.ColumnPermissions, confirmed.ColumnPermissions)
 	const tag, actor = "contact", "directory-operator"
 	_, err = control.CreateDataTag(ctx, actor, tag, "Contact")
 	require.NoError(t, err)
