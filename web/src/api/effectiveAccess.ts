@@ -4,6 +4,17 @@ import type { PolicyPreflightView } from "./types";
 
 type AccessMode = AgentAccessSettings["mode"];
 
+export interface AccessTableTarget {
+  schema: string;
+  table: string;
+}
+
+export interface AccessTableMatch extends AccessTableTarget {
+  state: "candidate" | "deny" | "no_allow" | "runtime_check";
+  allow_policy_ids: string[];
+  deny_policy_ids: string[];
+}
+
 export interface EffectiveAccessAssessment {
   ceiling: AccessMode;
   effective_level: string;
@@ -21,6 +32,7 @@ export interface EffectiveAccessView {
   configured_level: string;
   current: EffectiveAccessAssessment;
   proposed?: EffectiveAccessAssessment;
+  table_match?: AccessTableMatch;
   policies: {
     id: string;
     object_type: string;
@@ -37,7 +49,10 @@ export interface EffectiveAccessView {
 
 export function inspectAgentAccess(
   agentID: string,
-  input: { datasource_id: string; sql?: string; proposed_ceiling?: AccessMode },
+  input: { datasource_id: string; proposed_ceiling?: AccessMode } & (
+    | { sql?: string; table_target?: never }
+    | { table_target: AccessTableTarget; sql?: never }
+  ),
   signal: AbortSignal,
 ): Promise<EffectiveAccessView> {
   return request({

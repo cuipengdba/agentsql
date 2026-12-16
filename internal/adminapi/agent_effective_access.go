@@ -1,8 +1,10 @@
 package adminapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +15,19 @@ import (
 	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/cuipengdba/agentsql/internal/store"
 )
+
+// A direct review accepts a single simple, schema-qualified PostgreSQL name.
+// No search_path inference, SQL generation, quoting or identifier folding.
+type accessTableTarget struct {
+	Schema string `json:"schema"`
+	Table  string `json:"table"`
+}
+
+var simpleAccessName = regexp.MustCompile("^[a-z_][a-z0-9_]{0,62}$")
+
+func (target accessTableTarget) valid() bool {
+	return simpleAccessName.MatchString(target.Schema) && simpleAccessName.MatchString(target.Table)
+}
 
 type agentAccessInventoryPolicy struct {
 	ID            string   `json:"id"`
@@ -43,6 +58,7 @@ type agentAccessAssessment struct {
 }
 
 type agentAccessInventory struct {
+	TableMatch      *policyPreflightObject       `json:"table_match,omitempty"`
 	ReadAt          time.Time                    `json:"read_at"`
 	DatasourceID    string                       `json:"datasource_id"`
 	Dialect         string                       `json:"dialect"`
@@ -67,6 +83,7 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 	}
 
 	var input struct {
+		TableTarget  *accessTableTarget     `json:"table_target,omitempty"`
 		DatasourceID string                 `json:"datasource_id"`
 		SQL          string                 `json:"sql,omitempty"`
 		Ceiling      *model.AgentAccessMode `json:"proposed_ceiling,omitempty"`
@@ -74,14 +91,24 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 	agentID := request.PathValue("id")
 	if decodeJSON(writer, request, &input) != nil || !validAccessInventoryID(agentID) ||
 		!validAccessInventoryID(input.DatasourceID) || (input.Ceiling != nil && !input.Ceiling.Valid()) ||
+		(input.TableTarget != nil && (!input.TableTarget.valid() || input.SQL != "")) ||
 		(input.SQL != "" && executor.ValidatePreParse(input.SQL, nil, executor.DefaultLimits) != nil) {
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid effective access request")
 		return
 	}
 
 	includeGrants := principal.Has(rbac.PermissionQueryExecute)
-	snapshot, err := handler.deps.Runtime.Store.ReadAgentAccessSnapshot(request.Context(), agentID, input.DatasourceID, includeGrants)
+	ctx := request.Context()
+	if input.TableTarget != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	snapshot, err := handler.deps.Runtime.Store.ReadAgentAccessSnapshot(ctx, agentID, input.DatasourceID, includeGrants)
 	switch {
+	case input.TableTarget != nil && (ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded)):
+		handler.fail(writer, http.StatusGatewayTimeout, "effective access snapshot unavailable")
+		return
 	case errors.Is(err, store.ErrNotFound):
 		handler.notFound(writer)
 		return
@@ -93,6 +120,10 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 		return
 	}
 
+	if input.TableTarget != nil && snapshot.Datasource.DBType != "postgres" {
+		handler.fail(writer, http.StatusUnprocessableEntity, "table review requires PostgreSQL")
+		return
+	}
 	resolver := policy.NewResolver()
 	var ast *model.AST
 	if snapshot.Datasource.DBType == "postgres" && input.SQL != "" {
@@ -150,6 +181,24 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 		result.Grants = &grants
 	}
 	result.Current = evaluateAgentAccess(resolver, snapshot, agent, ast, input.SQL != "")
+	if target := input.TableTarget; target != nil {
+		// Describe the saved rules even when this identity is paused. The
+		// independent key_state and effective_level still apply at runtime.
+		decision, resolveErr := resolveInventoryPolicies(resolver, snapshot, result.Current.EffectiveLevel)
+		if resolveErr != nil {
+			result.TableMatch = &policyPreflightObject{
+				Schema: target.Schema, Table: target.Table, State: "runtime_check",
+				AllowPolicyIDs: []string{}, DenyPolicyIDs: []string{},
+			}
+		} else {
+			match := inventoryTableMatch(snapshot.Policies, decision, model.ObjectRef{Schema: target.Schema, Table: target.Table})
+			result.TableMatch = &match
+		}
+		if ctx.Err() != nil {
+			handler.fail(writer, http.StatusGatewayTimeout, "effective access snapshot unavailable")
+			return
+		}
+	}
 	if input.Ceiling != nil {
 		agent.AccessCeiling = *input.Ceiling
 		proposed := evaluateAgentAccess(resolver, snapshot, agent, ast, input.SQL != "")
@@ -227,27 +276,39 @@ func evaluateAgentAccess(resolver *policy.Resolver, snapshot store.AgentAccessSn
 
 	view.SQLState = "table_candidate"
 	for _, ref := range ast.Tables {
-		object := policyPreflightObject{Schema: ref.Schema, Table: ref.Table, State: "candidate", AllowPolicyIDs: []string{}, DenyPolicyIDs: []string{}}
-		for _, row := range snapshot.Policies {
-			switch row.ObjectType {
-			case "database", "schema", "table":
-			default:
-				continue
-			}
-			if !policy.MatchesAnyTable([]string{row.ObjectName}, ref) {
-				continue
-			}
-			if row.Action == "deny" {
-				object.DenyPolicyIDs = append(object.DenyPolicyIDs, row.ID)
-			} else {
-				object.AllowPolicyIDs = append(object.AllowPolicyIDs, row.ID)
-			}
-		}
-		if policy.MatchesAnyTable(decision.DeniedTables, ref) || !policy.MatchesAnyTable(decision.AllowedTables, ref) {
+		object := inventoryTableMatch(snapshot.Policies, decision, ref)
+		if object.State != "candidate" {
+			// SQL previews historically fold missing grants into the deny state.
 			object.State = "deny"
 			view.SQLState = "table_blocked"
 		}
 		view.SQLObjects = append(view.SQLObjects, object)
 	}
 	return view
+}
+
+func inventoryTableMatch(rows []model.Policy, decision *model.PolicyDecision, ref model.ObjectRef) policyPreflightObject {
+	object := policyPreflightObject{Schema: ref.Schema, Table: ref.Table, State: "candidate", AllowPolicyIDs: []string{}, DenyPolicyIDs: []string{}}
+	for _, row := range rows {
+		switch row.ObjectType {
+		case "database", "schema", "table":
+		default:
+			continue
+		}
+		if !policy.MatchesAnyTable([]string{row.ObjectName}, ref) {
+			continue
+		}
+		if row.Action == "deny" {
+			object.DenyPolicyIDs = append(object.DenyPolicyIDs, row.ID)
+		} else if row.Action == "allow" {
+			object.AllowPolicyIDs = append(object.AllowPolicyIDs, row.ID)
+		}
+	}
+	switch {
+	case policy.MatchesAnyTable(decision.DeniedTables, ref):
+		object.State = "deny"
+	case !policy.MatchesAnyTable(decision.AllowedTables, ref):
+		object.State = "no_allow"
+	}
+	return object
 }

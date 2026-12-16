@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Collapse, Descriptions, Input, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Collapse, Descriptions, Input, Pagination, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 
 import type { AgentAccessSettings } from "@/api/agentAccess";
@@ -8,7 +8,8 @@ import type { DatasourceView } from "@/api/types";
 import { agentLevelMeta, configLabel } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
-import { formatDateTime } from "../config/utils";
+import { formatDateTime, httpStatus } from "../config/utils";
+import { matchesReviewTarget, parseTableTarget, TablePolicyReview, TableTargetInput, tableReviewError } from "./TablePolicyReview";
 
 type AccessMode = AgentAccessSettings["mode"];
 type Translate = (zh: string, en: string) => string;
@@ -73,9 +74,13 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
   const [datasourceID, setDatasourceID] = useState("");
   const [proposed, setProposed] = useState<AccessMode>();
   const [sql, setSQL] = useState("");
+  const [isPostgres, setIsPostgres] = useState(false);
+  const [byTable, setByTable] = useState(false);
+  const [tableName, setTableName] = useState("");
+  const tableTarget = byTable ? parseTableTarget(tableName) : undefined;
   const [view, setView] = useState<EffectiveAccessView>();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<number>();
   const active = useRef<AbortController>();
   const pageSize = 30;
 
@@ -100,21 +105,29 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
   const reset = () => {
     active.current?.abort();
     setView(undefined);
-    setFailed(false);
+    setFailure(undefined);
     setPending(false);
   };
 
   const inspect = async () => {
-    if (!datasourceID) return;
+    if (!datasourceID || (byTable && !tableTarget)) return;
     reset();
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
     try {
-      const result = await inspectAgentAccess(agentID, { datasource_id: datasourceID, sql: sql.trim() || undefined, proposed_ceiling: proposed }, controller.signal);
-      if (!controller.signal.aborted) setView(result);
-    } catch {
-      if (!controller.signal.aborted) setFailed(true);
+      const scope = { datasource_id: datasourceID, proposed_ceiling: proposed };
+      const result = await inspectAgentAccess(agentID, tableTarget ? { ...scope, table_target: tableTarget }
+        : { ...scope, sql: sql.trim() || undefined }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.agent_id !== agentID || result.datasource_id !== datasourceID ||
+          (tableTarget && !matchesReviewTarget(result, tableTarget))) {
+        setFailure(0);
+        return;
+      }
+      setView(result);
+    } catch (error: unknown) {
+      if (!controller.signal.aborted) setFailure(httpStatus(error) ?? 0);
     } finally {
       if (!controller.signal.aborted) setPending(false);
     }
@@ -126,7 +139,14 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
       <Select showSearch optionFilterProp="label" loading={listLoading} value={datasourceID || undefined}
         aria-label={tr("选择数据源", "Select a data source")}
         style={{ width: 240 }} placeholder={tr("选择数据源", "Select a data source")}
-        onChange={(value) => { reset(); setDatasourceID(value); }}
+        onChange={(value) => {
+          reset();
+          setDatasourceID(value);
+          setIsPostgres(datasources.some(source => source.id === value && source.db_type === "postgres"));
+          setByTable(false);
+          setTableName("");
+          setSQL("");
+        }}
         options={datasources.map((item) => ({ label: item.name, value: item.id }))} />
       {total > pageSize && <Pagination simple current={page} total={total} pageSize={pageSize} onChange={setPage} />}
       <Select allowClear value={proposed} style={{ width: 200 }} placeholder={tr("预览权限上限", "Preview workspace ceiling")}
@@ -135,14 +155,25 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
         onChange={(value) => { reset(); setProposed(value); }} />
     </Space>
     {listError && <Alert type="error" message={tr("数据源加载失败", "Could not load data sources")} />}
-    <Input.TextArea rows={3} value={sql} maxLength={16_384} placeholder={tr("SQL 选填", "Optional SQL")}
-      aria-label={tr("SQL 选填", "Optional SQL")} onChange={(event) => { reset(); setSQL(event.target.value); }} />
-    <Button type="primary" loading={pending} disabled={!datasourceID} onClick={() => void inspect()}>{tr("读取快照", "Read snapshot")}</Button>
-    {failed && <Alert type="error" message={tr("快照读取失败", "Could not read the snapshot")}
-      description={tr("权限快照无法读取，请检查权限、资源状态或策略规模。", "Check your permissions, resource status, or the size of the policy inventory.")} />}
+    {isPostgres && <Radio.Group optionType="button" value={byTable} onChange={(event) => {
+      reset();
+      setByTable(event.target.value);
+    }} options={[
+      { value: false, label: tr("快照与 SQL", "Snapshot and SQL") },
+      { value: true, label: tr("按表名复核", "Review by table name") },
+    ]} />}
+    {byTable ? <TableTargetInput value={tableName} onChange={(value) => { reset(); setTableName(value); }} tr={tr} /> :
+      <Input.TextArea rows={3} value={sql} maxLength={16_384} placeholder={tr("SQL 选填", "Optional SQL")}
+        aria-label={tr("SQL 选填", "Optional SQL")} onChange={(event) => { reset(); setSQL(event.target.value); }} />}
+    <Button type="primary" loading={pending} disabled={!datasourceID || (byTable && !tableTarget)} onClick={() => void inspect()}>
+      {byTable ? tr("复核表策略", "Review table policies") : tr("读取快照", "Read snapshot")}
+    </Button>
+    {failure !== undefined && <Alert type="error" message={tr("快照读取失败", "Could not read the snapshot")}
+      description={byTable ? tableReviewError(failure, tr) : tr("权限快照无法读取，请检查权限、资源状态或策略规模。", "Check your permissions, resource status, or the size of the policy inventory.")} />}
     {view && <>
       <Typography.Text type="secondary">{tr("读取时间", "Read at")} {formatDateTime(view.read_at)} · {view.dialect}</Typography.Text>
-      <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />
+      {byTable && view.table_match ? <TablePolicyReview match={view.table_match} policies={view.policies} tr={tr} /> :
+        <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />}
       <Assessment value={view.current} title={tr("当前权限快照", "Current access snapshot")} tr={tr} />
       {view.proposed && <Assessment value={view.proposed} title={tr("预览上限", "Proposed ceiling")} tr={tr} />}
       <Collapse items={[

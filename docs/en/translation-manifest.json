@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "ab32b765fc37f7c54cbf0ac548ec67a6a9b2a93d7a6852c83f792875d1cd6c08"
+      "source_sha256": "ef17a318d06dbaea6e86db8a2f9710247983a595d4c483e2e3cc99c31bd81bd1"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "c458ba6c189f927654358d1d53dad7612c3f69c89cca8c5b571d9ae93e06333f"
+      "source_sha256": "de06e45833eb56b63d59af03151ac70bedf5c821a2849b48e3d7b978ac95bcd0"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "3b01e041fbd656672a6683a7e05934046560ed2395e4798b6fb5bea45ae8bc2c"
+      "source_sha256": "6812dbc397a15aa027f0bddde43326cd227c08930ebb1da2455d928cc5260216"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1730,6 +1730,11 @@
       "source": "docs/v6.12.0-policy-navigation.md",
       "english": "docs/en/v6.12.0-policy-navigation.md",
       "source_sha256": "54b16e84383d3d0951831ec1519b02bac443a93f1c025c87d833ab7dfa731182"
+    },
+    {
+      "source": "docs/v6.13.0-revocation-review.md",
+      "english": "docs/en/v6.13.0-revocation-review.md",
+      "source_sha256": "cbceaa9f22c741ef88538e7d7335ec5239a646d08291c83a55fd532a990a1c2b"
     }
   ]
 }
