@@ -54,6 +54,7 @@ type qaRegressionCase struct {
 	Version  int             `json:"metric_version,omitempty"`
 	Expect   string          `json:"expect"`
 	Value    json.RawMessage `json:"value,omitempty"`
+	Groups   json.RawMessage `json:"groups,omitempty"`
 }
 
 type qaRegressionReport struct {
@@ -69,6 +70,7 @@ type qaRegressionResult struct {
 	Outcome         string `json:"outcome"`
 	Stage           string `json:"stage"`
 	Match           bool   `json:"match"`
+	GroupMismatch   string `json:"group_mismatch,omitempty"`
 	AuditID         int64  `json:"audit_id,omitempty"`
 	CleanupRequired bool   `json:"cleanup_required,omitempty"`
 }
@@ -189,6 +191,10 @@ func (manifest qaRegressionManifest) validModels() bool {
 }
 
 func (entry qaRegressionCase) validExpectation() bool {
+	if len(entry.Groups) != 0 {
+		_, ok := readQAGroups(entry.Groups)
+		return ok && entry.Expect == "result" && len(entry.Value) == 0
+	}
 	if entry.Expect == "result" {
 		_, valid := qaScalar(entry.Value)
 		return valid
@@ -397,10 +403,10 @@ func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionMan
 			Version int    `json:"version"`
 		} `json:"metric"`
 		Data *struct {
-			Fields    []string                     `json:"fields"`
-			Rows      []map[string]json.RawMessage `json:"data"`
-			Audit     int64                        `json:"audit_id"`
-			Truncated bool                         `json:"truncated"`
+			Fields    []string          `json:"fields"`
+			Rows      []qaRegressionRow `json:"data"`
+			Audit     int64             `json:"audit_id"`
+			Truncated *bool             `json:"truncated"`
 		} `json:"data"`
 	}
 	started := time.Now()
@@ -414,19 +420,33 @@ func (api qaRegressionAPI) runCase(ctx context.Context, manifest qaRegressionMan
 		return result
 	}
 	if !answer.Finish || answer.Error != "" || answer.Chat != chat.ID || answer.Source != manifest.Datasource || answer.Model != model ||
-		answer.Data == nil || answer.Data.Truncated || answer.Data.Audit < 1 ||
+		answer.Data == nil || answer.Data.Audit < 1 ||
+		(answer.Data.Truncated != nil && *answer.Data.Truncated) ||
+		(len(entry.Groups) != 0 && answer.Data.Truncated == nil) ||
 		(entry.Metric == "" && answer.Metric != nil) ||
 		(entry.Metric != "" && (answer.Metric == nil || answer.Metric.ID != entry.Metric || answer.Metric.Version != entry.Version)) {
 		result.Outcome = "invalid_response"
 		return result
 	}
 	result.Outcome = "result"
-	if entry.Expect != "result" || len(answer.Data.Fields) != 1 || len(answer.Data.Rows) != 1 || len(answer.Data.Rows[0]) != 1 {
+	if entry.Expect != "result" {
 		return result
 	}
-	observed, valid := qaScalar(answer.Data.Rows[0][answer.Data.Fields[0]])
-	expected, _ := qaScalar(entry.Value)
-	result.Match = valid && observed == expected
+	if len(entry.Groups) != 0 {
+		groups, valid := readQAGroups(entry.Groups)
+		if !valid || len(entry.Value) != 0 {
+			return result
+		}
+		result.GroupMismatch = groups.compare(answer.Data.Fields, answer.Data.Rows)
+		result.Match = result.GroupMismatch == ""
+	} else {
+		if len(answer.Data.Fields) != 1 || len(answer.Data.Rows) != 1 || len(answer.Data.Rows[0]) != 1 {
+			return result
+		}
+		observed, valid := qaScalar(answer.Data.Rows[0][answer.Data.Fields[0]])
+		expected, _ := qaScalar(entry.Value)
+		result.Match = valid && observed == expected
+	}
 	if result.Match {
 		result.AuditID = answer.Data.Audit
 	}

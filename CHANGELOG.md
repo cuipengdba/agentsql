@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.19.0]
+
+- [分组问数回归](docs/v6.19.0-grouped-regression.md) · 扩展现有回归工具，逐组比较维度和值，同时保留单值用例。
+
 ## [v6.18.0]
 
 - [指标发布与恢复对比](docs/v6.18.0-metric-review.md) · 发布或恢复前对照聚合、维度、关联和已验证问题的变化。
