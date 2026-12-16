@@ -126,6 +126,7 @@ export interface TaskReadGrantRequestInput {
 }
 
 export interface TaskReadGrantRequestView {
+  can_review?: boolean;
   risk_level?: "standard" | "high";
   ticket_reference?: string;
   id: string;

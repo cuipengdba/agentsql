@@ -1,5 +1,5 @@
 import { CopyOutlined, PlusOutlined, ReloadOutlined, StopOutlined } from "@ant-design/icons";
-import { Alert, AutoComplete, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Timeline, Typography, message } from "antd";
+import { Alert, AutoComplete, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Timeline, Typography, message } from "antd";
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { apiErrorMessage, copyText, formatDateTime } from "./config/utils";
 import { TaskReadGrantReviewPolicyButton } from "./TaskReadGrantReviewPolicy";
+import { approvalRows, requestState, reviewable, type ApprovalFilter } from "./taskApprovalInbox";
 
 interface RequestFormValues {
   agent_id: string;
@@ -29,13 +30,15 @@ interface RequestFormValues {
 }
 
 function requestStatus(item: TaskReadGrantRequestView): { label: string; color: string } {
-  if (item.grant_revoked_at) return { label: "已撤销", color: "default" };
-  if (item.status === "issued") return { label: "已领取", color: "green" };
-  if (item.status === "rejected") return { label: "已拒绝", color: "red" };
-  if (Date.parse(item.expires_at) <= Date.now()) return { label: "已过期", color: "default" };
-  if (item.review_policy_changed) return { label: "规则已变更", color: "default" };
-  if (item.status === "approved") return { label: "待领取", color: "blue" };
-  return { label: "待审批", color: "orange" };
+  return {
+    revoked: { label: "已撤销", color: "default" },
+    issued: { label: "已领取", color: "green" },
+    rejected: { label: "已拒绝", color: "red" },
+    expired: { label: "已过期", color: "default" },
+    policy_changed: { label: "规则已变更", color: "default" },
+    approved: { label: "待领取", color: "blue" },
+    pending: { label: "待审批", color: "orange" },
+  }[requestState(item, Date.now())];
 }
 
 const grantStatuses: Record<TaskReadGrantInventoryStatus, { label: string; color: string }> = {
@@ -60,6 +63,12 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const [form] = Form.useForm<RequestFormValues>();
   const locale = useLocaleStore((state) => state.locale);
   const [requests, setRequests] = useState<TaskReadGrantRequestView[]>([]);
+  const [filter, setFilter] = useState<ApprovalFilter>("all");
+  const [ticket, setTicket] = useState("");
+  const [clock, setClock] = useState(Date.now);
+  const loadID = useRef(0);
+  const detailID = useRef(0);
+  const deciding = useRef(false);
   const [grants, setGrants] = useState<TaskReadGrantView[]>([]);
   const [principal, setPrincipal] = useState<AdminView | null>(null);
   const [agents, setAgents] = useState<AgentView[]>([]);
@@ -81,12 +90,14 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const [revokingDelegation, setRevokingDelegation] = useState(false);
   const idempotencyKey = useRef("");
   const mounted = useRef(true);
-  const canReview = Boolean(principal?.permissions.includes("strategy.manage"));
+  const canReview = Boolean(principal?.permissions.includes("query.execute") && principal.permissions.includes("strategy.manage"));
+  const reviewerID = canReview ? principal?.id : undefined;
   const canConfigureReview = canReview && Boolean(principal?.permissions.includes("role.manage"));
   const canAudit = Boolean(principal?.permissions.includes("audit.view"));
   const t = (zh: string, en: string) => localeText(zh, en, locale);
 
   const load = useCallback(async () => {
+    const sequence = ++loadID.current;
     setLoading(true);
     setFailed(false);
     try {
@@ -99,16 +110,31 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         canListResources ? listDatasources({ page: 1, page_size: 100 }) : Promise.resolve({ list: [] as DatasourceView[] }),
         reviewer ? listTaskReadGrants(agentID) : Promise.resolve([]),
       ]);
-      if (!mounted.current) return;
+      if (!mounted.current || sequence !== loadID.current) return;
       setPrincipal(current);
+      if (!reviewer) setFilter(value => value === "mine" ? "all" : value);
+      setClock(Date.now());
       setRequests(requestList || []);
+      setReviewing(detail => {
+        if (!detail) return null;
+        const fresh = requestList?.find(item => item.id === detail.id && item.tenant_id === detail.tenant_id);
+        if (!fresh || (detail.sql && (!reviewer || current.id === detail.requester_user_id))) return null;
+        if (fresh.status !== detail.status || fresh.completed_approvals !== detail.completed_approvals ||
+            fresh.review_policy_changed !== detail.review_policy_changed || fresh.can_review !== detail.can_review) return null;
+        return detail;
+      });
       setAgents(agentPage.list || []);
       setDatasources(datasourcePage.list || []);
       setGrants(grantList || []);
     } catch {
-      if (mounted.current) setFailed(true);
+      if (mounted.current && sequence === loadID.current) {
+        setFailed(true);
+        setRequests([]);
+        setGrants([]);
+        setReviewing(null);
+      }
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current && sequence === loadID.current) setLoading(false);
     }
   }, [agentID]);
 
@@ -118,8 +144,27 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     void authConfig().then((config) => {
       if (mounted.current) setDelegationEnabled(Boolean(config.human_delegation_enabled));
     }).catch(() => { if (mounted.current) setDelegationEnabled(false); });
-    return () => { mounted.current = false; };
+    const refresh = () => { if (!deciding.current) void load(); };
+    window.addEventListener("focus", refresh);
+    return () => {
+      mounted.current = false;
+      ++loadID.current;
+      ++detailID.current;
+      window.removeEventListener("focus", refresh);
+    };
   }, [load]);
+
+  useEffect(() => {
+    // Update at the next expiry, including an open decision dialog.
+    let next = Infinity;
+    for (const item of reviewing ? [...requests, reviewing] : requests) {
+      const expiry = Date.parse(item.expires_at);
+      if (expiry > clock) next = Math.min(next, expiry);
+    }
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.min(2_147_483_647, Math.max(1, next - Date.now() + 1)));
+    return () => window.clearTimeout(timer);
+  }, [requests, reviewing, clock]);
 
   const issueDelegation = async () => {
     const agentID = delegationAgentID.trim();
@@ -194,8 +239,21 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   };
 
   const review = async (item: TaskReadGrantRequestView, approve: boolean) => {
+    if (deciding.current || loading || !item.sql || !reviewable(item, reviewerID, Date.now())) return;
+    deciding.current = true;
     setBusyID(item.id);
     try {
+      const current = await getTaskReadGrantRequest(item.id);
+      if (!mounted.current) return;
+      if (!reviewable(current, reviewerID, Date.now()) || !current.sql ||
+          current.sql_sha256 !== item.sql_sha256 || current.sql !== item.sql ||
+          current.review_policy_revision !== item.review_policy_revision || current.id !== item.id ||
+          current.completed_approvals !== item.completed_approvals || current.ticket_reference !== item.ticket_reference) {
+        setReviewing(null);
+        void message.warning(t("审批条件已变化，请重新核对申请。", "Review conditions changed. Check the request again."));
+        void load();
+        return;
+      }
       const revised = approve ? await approveTaskReadGrantRequest(item.id) : await rejectTaskReadGrantRequest(item.id);
       if (!mounted.current) return;
       setReviewing(null);
@@ -204,22 +262,31 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
       if (revised.status === "rejected") void message.success(t("申请已拒绝", "Request rejected"));
       void load();
     } catch (error: unknown) {
-      void message.error(apiErrorMessage(error, "审批失败"));
+      if (mounted.current) {
+        setReviewing(null);
+        void message.error(apiErrorMessage(error, "审批失败"));
+        void load();
+      }
     } finally {
+      deciding.current = false;
       if (mounted.current) setBusyID("");
     }
   };
 
   const openReview = async (item: TaskReadGrantRequestView) => {
+    const sequence = ++detailID.current;
     setReviewLoading(true);
     try {
       const detail = await getTaskReadGrantRequest(item.id);
-      if (!mounted.current) return;
+      if (!mounted.current || sequence !== detailID.current || item.id !== detail.id || item.tenant_id !== detail.tenant_id) return;
       setReviewing(detail);
+      if (item.can_review !== detail.can_review) void load();
     } catch (error: unknown) {
+      if (!mounted.current || sequence !== detailID.current) return;
       void message.error(apiErrorMessage(error, "无法读取申请详情"));
+      void load();
     } finally {
-      if (mounted.current) setReviewLoading(false);
+      if (mounted.current && sequence === detailID.current) setReviewLoading(false);
     }
   };
 
@@ -252,32 +319,33 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     }
   };
 
-  const canDecideNow = Boolean(reviewing?.sql && canReview && reviewing.status === "pending" &&
-    !reviewing.review_policy_changed && Date.parse(reviewing.expires_at) > Date.now() &&
-    !reviewing.review_timeline?.some((step) => step.reviewer_user_id === principal?.id));
+  const currentTime = Date.now();
+  const visibleRequests = approvalRows(requests, filter, reviewerID, ticket, currentTime);
+  const canDecideNow = Boolean(!loading && reviewing?.sql && reviewable(reviewing, reviewerID, currentTime) &&
+    requests.some(item => item.id === reviewing.id && item.tenant_id === reviewing.tenant_id &&
+      reviewable(item, reviewerID, currentTime)));
 
   const requestColumns: TableProps<TaskReadGrantRequestView>["columns"] = [
-    { title: "申请 ID", dataIndex: "id", width: 250, ellipsis: true, render: (value: string) => <code>{value}</code> },
-    { title: "申请人", dataIndex: "requester_user_id", width: 155, ellipsis: true },
-    { title: "Agent", dataIndex: "agent_id", width: 155, ellipsis: true },
-    { title: "数据源", dataIndex: "datasource_id", width: 155, ellipsis: true },
+    { title: "到期", dataIndex: "expires_at", width: 180, render: (value: string) => formatDateTime(value) },
     { title: t("风险与工单", "Risk and ticket"), width: 155, render: (_: unknown, item: TaskReadGrantRequestView) => <Space direction="vertical" size={2}>
       {item.risk_level === "high" && <Tag color="volcano">{t("高风险", "High risk")}</Tag>}
-      {item.ticket_reference && <code>{item.ticket_reference}</code>}
+      {item.ticket_reference ? <code style={{ overflowWrap: "anywhere" }}>{item.ticket_reference}</code> : "—"}
     </Space> },
     { title: "状态", width: 95, render: (_: unknown, item: TaskReadGrantRequestView) => { const state = requestStatus(item); return <Tag color={state.color}>{state.label}</Tag>; } },
     { title: t("审批进度", "Approval progress"), width: 120, render: (_: unknown, item: TaskReadGrantRequestView) =>
       `${item.completed_approvals} / ${item.required_approvals}` },
-    { title: "到期", dataIndex: "expires_at", width: 180, render: (value: string) => formatDateTime(value) },
+    { title: "申请人", dataIndex: "requester_user_id", width: 155, ellipsis: true },
+    { title: "Agent", dataIndex: "agent_id", width: 155, ellipsis: true },
+    { title: "数据源", dataIndex: "datasource_id", width: 155, ellipsis: true },
+    { title: "申请 ID", dataIndex: "id", width: 250, ellipsis: true, render: (value: string) => <code>{value}</code> },
     { title: "结果预算", width: 105, render: (_: unknown, item: TaskReadGrantRequestView) => item.max_uses == null ? "旧版不限次" : `${item.max_uses} 次` },
     { title: "授权 ID", dataIndex: "grant_id", width: 250, ellipsis: true, render: (value?: string) => value ? (canAudit ? <Link to={`/audit?task_grant_id=${encodeURIComponent(value)}`}>{value}</Link> : <code>{value}</code>) : "—" },
     { title: "操作", fixed: "right", width: 190, render: (_: unknown, item: TaskReadGrantRequestView) => {
-      const pending = item.status === "pending" && !item.review_policy_changed && Date.parse(item.expires_at) > Date.now();
-      const canDecide = canReview && item.requester_user_id !== principal?.id && pending;
+      const canDecide = !loading && reviewable(item, reviewerID, Date.now());
       const canIssue = item.status === "approved" && !item.review_policy_changed && item.requester_user_id === principal?.id && Date.parse(item.expires_at) > Date.now();
       const canRevoke = item.status === "issued" && item.requester_user_id === principal?.id && Boolean(item.grant_id) && !item.grant_revoked_at && Date.parse(item.expires_at) > Date.now();
       return <Space size="small">
-        <Button type="link" size="small" loading={reviewLoading || busyID === item.id} onClick={() => void openReview(item)}>
+        <Button type="link" size="small" disabled={loading} loading={reviewLoading || busyID === item.id} onClick={() => void openReview(item)}>
           {canDecide ? t("核对并审批", "Review") : t("审批详情", "Review details")}
         </Button>
         {canIssue && <Button type="link" size="small" loading={busyID === item.id} onClick={() => void issue(item)}>领取密钥</Button>}
@@ -329,7 +397,24 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     <Alert type="info" showIcon message="授权范围仍受原策略约束" description={<span>每个数据源可要求一位或两位独立审批人，并限制有效期和结果次数。临时密钥只允许一条精确匹配的简单 SELECT。预算在返回结果前扣减，原 Agent 的权限、规则、脱敏和审计继续逐次生效。先在 <Link to="/onboarding">接入向导</Link>检查配置。</span>} style={{ marginBottom: 16 }} />
     {failed && <Alert type="error" showIcon message="授权流程加载失败" description="检查账号的查询执行权限及服务状态。" action={<Button size="small" onClick={() => void load()}>重试</Button>} style={{ marginBottom: 16 }} />}
     <Typography.Title level={4}>授权申请</Typography.Title>
-    <div className="cfg-table"><Table<TaskReadGrantRequestView> rowKey="id" columns={requestColumns} dataSource={requests} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_540 }} /></div>
+    <Space wrap style={{ marginBottom: 12 }}>
+      <Select<ApprovalFilter> aria-label={t("筛选授权申请", "Filter grant requests")} value={filter} style={{ width: 180 }} onChange={setFilter}
+        options={[
+          { value: "all", label: t("全部申请", "All requests") },
+          ...(canReview ? [{ value: "mine" as const, label: t("待我审批", "Awaiting my review") }] : []),
+          { value: "pending", label: t("待审批", "Pending review") },
+          { value: "approved", label: t("待领取", "Ready to claim") },
+          { value: "issued", label: t("已领取", "Claimed") },
+          { value: "rejected", label: t("已拒绝", "Rejected") },
+          { value: "expired", label: t("已过期", "Expired") },
+          { value: "policy_changed", label: t("规则已变更", "Policy changed") },
+          { value: "revoked", label: t("已撤销", "Revoked") },
+        ]} />
+      <Input allowClear value={ticket} onChange={event => setTicket(event.target.value)} style={{ width: 200 }}
+        aria-label={t("按外部工单筛选", "Filter by external ticket")} placeholder={t("按外部工单筛选", "Filter by external ticket")} />
+      {filter === "mine" && <Typography.Text type="secondary">{t("按到期时间从早到晚排列。打开详情后会再次核对审批资格。", "Earliest deadlines first. Eligibility is checked again when you open a request.")}</Typography.Text>}
+    </Space>
+    <div className="cfg-table"><Table<TaskReadGrantRequestView> key={filter + ticket} rowKey="id" columns={requestColumns} dataSource={visibleRequests} loading={loading} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 1_540 }} /></div>
     {canReview && <><Typography.Title level={4} style={{ marginTop: 28 }}>已签发授权</Typography.Title>
       <Typography.Paragraph type="secondary">此处显示最近一次刷新时的凭据状态。查询仍按当时的权限和策略校验。</Typography.Paragraph>
       <div className="cfg-table">
@@ -358,6 +443,8 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
         <Typography.Text>申请人：<code>{reviewing.requester_user_id}</code></Typography.Text>
         <Typography.Text>Agent：<code>{reviewing.agent_id}</code>　数据源：<code>{reviewing.datasource_id}</code></Typography.Text>
         <Typography.Text>有效期至：{formatDateTime(reviewing.expires_at)}</Typography.Text>
+        {reviewing.ticket_reference && <Typography.Text>{t("外部工单编号", "External ticket reference")} <code>{reviewing.ticket_reference}</code></Typography.Text>}
+        {requestState(reviewing, currentTime) === "expired" && <Alert type="warning" showIcon message={t("已过期", "Expired")} />}
         <Typography.Text>结果预算：{reviewing.max_uses == null ? "旧版不限次" : `${reviewing.max_uses} 次`}</Typography.Text>
         <Typography.Text>{t("审批进度", "Approval progress")} {reviewing.completed_approvals} / {reviewing.required_approvals}</Typography.Text>
         {reviewing.review_policy_changed && <Alert type="warning" showIcon message={t("审批规则已变更，请按当前规则重新提交。", "The approval policy changed. Submit a new request under the current policy.")} />}

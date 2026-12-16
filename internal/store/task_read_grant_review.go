@@ -206,14 +206,18 @@ FROM task_read_grant_requests WHERE id=? AND tenant_id=?`), id, tenantID))
 		policy.RiskLevel != request.RiskLevel || policy.ReviewerRoleID != request.ReviewerRoleID {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
+	if !repository.validReviewDigest(request) {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	return request, nil
+}
+
+func (repository *TaskReadGrantRequestRepository) validReviewDigest(request model.TaskReadGrantRequest) bool {
 	// Legacy PostgreSQL requests hashed the original nanoseconds, which are
 	// absent from their stored timestamps. Preserve those single-review
 	// requests while requiring an exact digest for configured policies.
 	legacyPostgres := repository.dialect == DialectPostgres && request.ReviewPolicyRevision == 0 && request.TicketReference == ""
-	if !legacyPostgres && taskRequestDigest(request) != request.RequestDigest {
-		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
-	}
-	return request, nil
+	return legacyPostgres || taskRequestDigest(request) == request.RequestDigest
 }
 
 func (repository *TaskReadGrantRequestRepository) issueReviewers(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest) ([]string, error) {
