@@ -1773,5 +1773,11 @@
   "读取清单": "Read list",
   "收起清单": "Hide list",
   "只读核对当前工作空间的登记，快照显示 1 分钟。实际访问权限请到有效权限中心核对。": "Read-only enrollment snapshot for this workspace. It expires after one minute. Check Effective Access for actual permissions.",
-  "查看标签影响": "View tag impact"
+  "查看标签影响": "View tag impact",
+  "审批条件已变化，请重新核对申请。": "Review conditions changed. Check the request again.",
+  "筛选授权申请": "Filter grant requests",
+  "全部申请": "All requests",
+  "待我审批": "Awaiting my review",
+  "按外部工单筛选": "Filter by external ticket",
+  "按到期时间从早到晚排列。打开详情后会再次核对审批资格。": "Earliest deadlines first. Eligibility is checked again when you open a request."
 }

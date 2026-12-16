@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.16.0]
+
+- [Task grant review inbox](docs/en/v6.16.0-approval-inbox.md) · Find temporary access reviews by reviewer, status and ticket. Check the nearest deadlines first.
+
 ## [v6.15.0]
 
 - [Data tag impact inventory](docs/en/v6.15.0-tag-impact.md) · Find policy and column associations by tag and distinguish current metadata from registrations needing review.

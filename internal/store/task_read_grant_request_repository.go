@@ -221,19 +221,57 @@ func (repository *TaskReadGrantRequestRepository) List(ctx context.Context, requ
 }
 
 func (repository *TaskReadGrantRequestRepository) ListByAgent(ctx context.Context, requesterID string, reviewer bool, agentID string) ([]model.TaskReadGrantRequest, error) {
+	items, err := repository.VisibleReviews(ctx, requesterID, reviewer, agentID, "")
+	if err != nil {
+		return nil, err
+	}
+	requests := make([]model.TaskReadGrantRequest, 0, len(items))
+	for _, item := range items {
+		requests = append(requests, item.Request)
+	}
+	return requests, nil
+}
+
+// TaskGrantReviewItem is a point-in-time hint. Only Review can record a decision.
+type TaskGrantReviewItem struct {
+	Request   model.TaskReadGrantRequest
+	CanReview bool
+}
+
+// VisibleReviews applies tenant and direct-role visibility to both list and detail reads.
+func (repository *TaskReadGrantRequestRepository) VisibleReviews(ctx context.Context, requesterID string, reviewer bool, agentID, requestID string) ([]TaskGrantReviewItem, error) {
 	tenantID, err := repository.requireTenant(ctx, "list task read grant requests")
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT ` + taskRequestColumns + ` FROM task_read_grant_requests WHERE tenant_id = ?`
-	args := []any{tenantID}
+	// Membership, the current policy and prior decisions share one read.
+	query := `SELECT ` + taskRequestColumns + `,
+  CASE WHEN status='pending' AND requester_user_id<>?
+  AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id=task_read_grant_requests.tenant_id
+    AND u.id=task_read_grant_requests.requester_user_id AND u.status='active')
+  AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id=task_read_grant_requests.tenant_id AND u.id=? AND u.status='active')
+  AND NOT EXISTS (SELECT 1 FROM task_read_grant_review_steps s WHERE s.tenant_id=task_read_grant_requests.tenant_id
+    AND s.request_id=task_read_grant_requests.id AND s.reviewer_user_id=?)
+  AND EXISTS (SELECT 1 FROM datasources d LEFT JOIN task_read_grant_review_policies p
+    ON p.tenant_id=d.tenant_id AND p.datasource_id=d.id
+    WHERE d.tenant_id=task_read_grant_requests.tenant_id AND d.id=task_read_grant_requests.datasource_id
+    AND COALESCE(p.required_approvals,1)=task_read_grant_requests.required_approvals
+    AND COALESCE(p.risk_level,'standard')=task_read_grant_requests.risk_level
+    AND COALESCE(p.reviewer_role_id,'')=task_read_grant_requests.reviewer_role_id)
+  THEN 1 ELSE 0 END
+ FROM task_read_grant_requests WHERE tenant_id = ?`
+	args := []any{requesterID, requesterID, requesterID, tenantID}
+	if requestID != "" {
+		query += ` AND id = ?`
+		args = append(args, requestID)
+	}
 	if !reviewer {
 		query += ` AND requester_user_id = ?`
 		args = append(args, requesterID)
 	} else {
-		query += ` AND (requester_user_id=? OR risk_level='standard' OR EXISTS (
+		query += ` AND (requester_user_id=? OR risk_level='standard' OR (risk_level='high' AND reviewer_role_id<>'' AND EXISTS (
 SELECT 1 FROM user_roles ur WHERE ur.tenant_id=task_read_grant_requests.tenant_id
-  AND ur.user_id=? AND ur.role_id=task_read_grant_requests.reviewer_role_id))`
+  AND ur.user_id=? AND ur.role_id=task_read_grant_requests.reviewer_role_id)))`
 		args = append(args, requesterID, requesterID)
 	}
 	if agentID != "" {
@@ -246,16 +284,25 @@ SELECT 1 FROM user_roles ur WHERE ur.tenant_id=task_read_grant_requests.tenant_i
 		return nil, fmt.Errorf("list task read grant requests: %w", err)
 	}
 	defer rows.Close()
-	requests := make([]model.TaskReadGrantRequest, 0)
+	requests := make([]TaskGrantReviewItem, 0)
 	for rows.Next() {
-		request, scanErr := scanTaskReadGrantRequest(rows)
+		var eligible int
+		request, scanErr := scanTaskReadGrantRequest(rows, &eligible)
 		if scanErr != nil {
 			return nil, fmt.Errorf("scan task read grant requests: %w", scanErr)
 		}
-		requests = append(requests, request)
+		requests = append(requests, TaskGrantReviewItem{
+			Request: request,
+			CanReview: reviewer && eligible == 1 && !request.ReviewPolicyChanged &&
+				request.CompletedApprovals < request.RequiredApprovals && repository.validReviewDigest(request),
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate task read grant requests: %w", err)
+	}
+	now := time.Now().UTC()
+	for i := range requests {
+		requests[i].CanReview = requests[i].CanReview && requests[i].Request.ExpiresAt.After(now)
 	}
 	return requests, nil
 }
@@ -484,18 +531,19 @@ func (repository *TaskReadGrantRequestRepository) writeReviewAudit(ctx context.C
 	return err
 }
 
-func scanTaskReadGrantRequest(scanner rowScanner) (model.TaskReadGrantRequest, error) {
+func scanTaskReadGrantRequest(scanner rowScanner, extra ...any) (model.TaskReadGrantRequest, error) {
 	var request model.TaskReadGrantRequest
 	var reviewer, grantID sql.NullString
 	var maxUses sql.NullInt64
 	var currentPolicyRevision int64
 	var expiresAt, reviewedAt, issuedAt, createdAt, grantRevokedAt databaseTimestamp
-	if err := scanner.Scan(&request.ID, &request.TenantID, &request.RequesterUserID,
+	columns := []any{&request.ID, &request.TenantID, &request.RequesterUserID,
 		&request.AgentID, &request.DatasourceID, &request.RiskLevel, &request.ReviewerRoleID,
 		&request.TicketReference, &request.SQLSHA256, &request.SQLCiphertext,
 		&request.RequestDigest, &request.IdempotencyKey, &expiresAt, &maxUses, &request.Status,
 		&reviewer, &reviewedAt, &issuedAt, &grantID, &createdAt, &grantRevokedAt,
-		&request.ReviewPolicyRevision, &request.RequiredApprovals, &currentPolicyRevision, &request.CompletedApprovals); err != nil {
+		&request.ReviewPolicyRevision, &request.RequiredApprovals, &currentPolicyRevision, &request.CompletedApprovals}
+	if err := scanner.Scan(append(columns, extra...)...); err != nil {
 		return model.TaskReadGrantRequest{}, err
 	}
 	var err error

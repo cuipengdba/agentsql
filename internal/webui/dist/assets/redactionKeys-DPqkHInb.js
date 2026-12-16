@@ -1,1 +1,0 @@
-import{k as e}from"./index-l2-LTDCg.js";function t(t){return e({method:`GET`,url:`/redaction/keys`,signal:t})}export{t};

@@ -27,6 +27,7 @@ type taskReadGrantRequestInput struct {
 }
 
 type taskReadGrantRequestView struct {
+	CanReview            bool                            `json:"can_review"`
 	RiskLevel            string                          `json:"risk_level"`
 	ReviewerRoleID       string                          `json:"reviewer_role_id,omitempty"`
 	TicketReference      string                          `json:"ticket_reference,omitempty"`
@@ -157,21 +158,61 @@ func (handler *Handler) taskReadGrantRequestsCreate(writer http.ResponseWriter, 
 	handler.ok(writer, taskReadGrantRequestToView(created))
 }
 
+func taskGrantRequestState(item model.TaskReadGrantRequest, now time.Time) string {
+	switch {
+	case item.GrantRevokedAt != nil:
+		return "revoked"
+	case item.Status == "issued" || item.Status == "rejected":
+		return item.Status
+	case !item.ExpiresAt.After(now):
+		return "expired"
+	case item.ReviewPolicyChanged:
+		return "policy_changed"
+	default:
+		return item.Status
+	}
+}
+
 func (handler *Handler) taskReadGrantRequestsList(writer http.ResponseWriter, request *http.Request) {
 	principal, ok := handler.taskReadGrantRequestPrincipal(writer, request)
 	if !ok {
 		return
 	}
-	requests, err := handler.deps.Runtime.Store.TaskReadGrantRequests().ListByAgent(request.Context(), principal.UserID,
-		principal.Has(rbac.PermissionStrategyManage), request.URL.Query().Get("agent_id"))
+	params := request.URL.Query()
+	review, state := params.Get("review"), params.Get("status")
+	if (review != "" && review != "mine") || len(params["review"]) > 1 || len(params["status"]) > 1 {
+		handler.fail(writer, http.StatusBadRequest, "invalid review filters")
+		return
+	}
+	switch state {
+	case "", "pending", "approved", "issued", "rejected", "expired", "policy_changed", "revoked":
+	default:
+		handler.fail(writer, http.StatusBadRequest, "invalid request status")
+		return
+	}
+	reviewer := principal.Has(rbac.PermissionStrategyManage)
+	if review == "mine" && !reviewer {
+		handler.fail(writer, http.StatusForbidden, "forbidden")
+		return
+	}
+	requests, err := handler.deps.Runtime.Store.TaskReadGrantRequests().VisibleReviews(request.Context(), principal.UserID,
+		reviewer, params.Get("agent_id"), "")
 	if err != nil {
 		handler.internal(writer, err)
 		return
 	}
 	views := make([]taskReadGrantRequestView, 0, len(requests))
+	now := time.Now().UTC()
 	for _, item := range requests {
-		views = append(views, taskReadGrantRequestToView(item))
+		canReview := item.CanReview && item.Request.ExpiresAt.After(now)
+		if (review == "mine" && !canReview) || (state != "" && taskGrantRequestState(item.Request, now) != state) {
+			continue
+		}
+		view := taskReadGrantRequestToView(item.Request)
+		view.CanReview = canReview
+		views = append(views, view)
 	}
+	writer.Header().Set("Cache-Control", "no-store")
 	handler.ok(writer, views)
 }
 
@@ -180,15 +221,18 @@ func (handler *Handler) taskReadGrantRequestsGet(writer http.ResponseWriter, req
 	if !ok {
 		return
 	}
-	item, err := handler.deps.Runtime.Store.TaskReadGrantRequests().Get(request.Context(), request.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
-		handler.notFound(writer)
-		return
-	}
+	requestID := request.PathValue("id")
+	items, err := handler.deps.Runtime.Store.TaskReadGrantRequests().VisibleReviews(request.Context(), principal.UserID,
+		principal.Has(rbac.PermissionStrategyManage), "", requestID)
 	if err != nil {
 		handler.internal(writer, err)
 		return
 	}
+	if requestID == "" || len(items) != 1 || items[0].Request.ID != requestID {
+		handler.notFound(writer)
+		return
+	}
+	item := items[0].Request
 	if item.RequesterUserID != principal.UserID {
 		if !principal.Has(rbac.PermissionStrategyManage) {
 			handler.notFound(writer)
@@ -208,6 +252,15 @@ func (handler *Handler) taskReadGrantRequestsGet(writer http.ResponseWriter, req
 	if err != nil {
 		handler.internal(writer, err)
 		return
+	}
+	view.CanReview = items[0].CanReview && item.ExpiresAt.After(time.Now().UTC())
+	for _, step := range view.ReviewTimeline {
+		if step.ReviewerUserID == principal.UserID || step.Decision != "approved" {
+			view.CanReview = false
+		}
+	}
+	if len(view.ReviewTimeline) != item.CompletedApprovals {
+		view.CanReview = false
 	}
 	writer.Header().Set("Cache-Control", "no-store")
 	if principal.Has(rbac.PermissionStrategyManage) && item.RequesterUserID != principal.UserID {
