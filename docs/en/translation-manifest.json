@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "ef17a318d06dbaea6e86db8a2f9710247983a595d4c483e2e3cc99c31bd81bd1"
+      "source_sha256": "876bcea6905004704c63d5c881a0d85cc13b591cdd761e371385e8bef5a762ad"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "de06e45833eb56b63d59af03151ac70bedf5c821a2849b48e3d7b978ac95bcd0"
+      "source_sha256": "8c4b40664e5f936e349c9d900d677614071582ce051b0c2ce37af9e9f42e31c6"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "6812dbc397a15aa027f0bddde43326cd227c08930ebb1da2455d928cc5260216"
+      "source_sha256": "079e2f691f39e0d351511dabe1919b0bb35e3d4c1869f4e9c4c6739d6b0ae034"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1735,6 +1735,11 @@
       "source": "docs/v6.13.0-revocation-review.md",
       "english": "docs/en/v6.13.0-revocation-review.md",
       "source_sha256": "cbceaa9f22c741ef88538e7d7335ec5239a646d08291c83a55fd532a990a1c2b"
+    },
+    {
+      "source": "docs/v6.14.0-pg-column-enrollment.md",
+      "english": "docs/en/v6.14.0-pg-column-enrollment.md",
+      "source_sha256": "ad5780a75427ab5c46bfe1c7a2e936a6f99c780e0491998630a1a47a43ab8c2c"
     }
   ]
 }

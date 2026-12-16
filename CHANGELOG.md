@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.14.0]
+
+- [PostgreSQL 列授权登记](docs/v6.14.0-pg-column-enrollment.md) · 在权限页核对 PostgreSQL 表、列和策略修订，再为每列同时登记输出与引用权限。
+
 ## [v6.13.0]
 
 - [撤权后的剩余授权复核](docs/v6.13.0-revocation-review.md) · 按 PostgreSQL 表名复核仍匹配的允许和拒绝策略，查清通配授权是否还在生效。

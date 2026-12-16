@@ -1741,5 +1741,20 @@
   "匹配范围": "Matching pattern",
   "快照与 SQL": "Snapshot and SQL",
   "按表名复核": "Review by table name",
-  "复核表策略": "Review table policies"
+  "复核表策略": "Review table policies",
+  "登记 PostgreSQL 列授权": "Enroll PostgreSQL column grants",
+  "每列同时登记输出和引用权限": "All listed columns receive both output and reference access",
+  "下列所有列既可在结果中显示，也可用于已授权的过滤等条件。登记会核对数据库目录，不执行业务查询。": "All columns below may appear in results and be referenced in authorized filters. Enrollment checks the database catalog without running a business query.",
+  "输出和引用列": "Output and reference columns",
+  "我已核对表和列，确认全部列都需要输出和引用权限。": "I reviewed the table and columns. Every listed column needs both output and reference access.",
+  "确认登记": "Confirm enrollment",
+  "已登记全部列的输出和引用权限。请核对最新策略和 Agent 有效权限。": "Output and reference access was enrolled for every listed column. Check the latest policy and the agent’s effective access.",
+  "此策略不符合登记条件。请刷新后检查表名、列名、修订号和现有授权。": "This policy is ineligible. Refresh and check the table, columns, revision and existing grants.",
+  "未能核对策略，未发起登记。请刷新后重新选择，并检查服务连接和 ETag 响应头。": "The policy could not be verified. No enrollment was sent. Refresh and reselect the policy, then check connectivity and the ETag response header.",
+  "策略已变更或删除。请刷新并重新核对授权范围后再登记。": "The policy changed or was deleted. Refresh and review the scope again before enrollment.",
+  "无权登记。请核对登录状态和策略管理权限。": "Enrollment is not permitted. Check your sign-in status and policy management permission.",
+  "无法确认策略版本。请检查代理是否保留 ETag 和 If-Match，再刷新并重新选择。": "The revision could not be confirmed. Check that your proxy preserves ETag and If-Match, then refresh and reselect the policy.",
+  "无法确认登记结果。请先核对最新策略、PostgreSQL 目录和绑定器状态，避免重复登记。": "Enrollment is unconfirmed. Check the latest policy, PostgreSQL catalog and binder status before another attempt.",
+  "登记请求被拒绝。请核对策略和版本信息，刷新后重新选择。": "Enrollment was rejected. Check the policy and revision, refresh and reselect the policy.",
+  "登记可能已生效。请先核对最新策略，确认仍未登记后再重新选择。": "Enrollment may already have succeeded. Check the latest policy and reselect it only if it remains unenrolled."
 }
