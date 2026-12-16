@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "fba04aff1e8aa3ceedc9251de85655a8fa637e4dbc1581d86968b44fd5309481"
+      "source_sha256": "3eaf4ad13786e11cb4c6c36d3ba2ccbf9d1f3185e324424f5f7101298a95cc45"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "95ad21b91fff8efadd980cbe256172c7f90d5012ecf145f795127daf63559889"
+      "source_sha256": "fd9b82daf6c453ee465f50302de685d07ce10668bf1d7c914cf23f2a1bfee441"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "d6a5c010cd432d4df8727682435ef750ba27a9bbe1be51ae77e2fbc470a1a458"
+      "source_sha256": "1dcb51ff117827786e0f3a4e72418871f96268b266992bd9a5a6ce35a6ff2d1f"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1755,6 +1755,11 @@
       "source": "docs/v6.17.0-metric-intent.md",
       "english": "docs/en/v6.17.0-metric-intent.md",
       "source_sha256": "8c2525be633910de852a86579a7965a671d58e9cd3e90b00f37d0f68055a8535"
+    },
+    {
+      "source": "docs/v6.18.0-metric-review.md",
+      "english": "docs/en/v6.18.0-metric-review.md",
+      "source_sha256": "3d750b1c56d4381c50ecddb57f51fc4f103e14b409292f64fdd0d49be8dff41f"
     }
   ]
 }

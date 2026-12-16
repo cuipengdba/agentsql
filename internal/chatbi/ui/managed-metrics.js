@@ -1,14 +1,26 @@
-export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
+import { matchesActivation, metricReview, renderMetricReview, sameDefinition, validMetric } from './metric-review.js';
+
+export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh,session}) {
   let current = null;
   let availableSources = [];
   let epoch = 0;
   const panel = $('metric-dialog');
   const form = $('metric-form');
+  const reviewDialog = $('metric-review-dialog');
+  const fieldNames = ['source','name','description','schema','table','column','aggregate',
+    'join-fact','join-schema','join-table','join-key','group-schema','group-table','group-column','questions'];
+  const formState = () => JSON.stringify(fieldNames.map(name=>$('metric-'+name).value));
+  let baseline = '', pending = null, blocked = false, working = false, edits = 0;
+  let activeSession = null, workspace = '';
+  const sameScope = () => canEdit() && activeSession === session() && workspace === $('account-workspace').value;
+  const dirty = () => formState() !== baseline;
+  const restoreButtons = [];
   const say = (message, error=false) => {
     $('metric-status').textContent = message;
     $('metric-status').classList.toggle('error', error);
   };
   const versions = (item) => {
+    restoreButtons.length = 0;
     $('metric-versions').replaceChildren();
     if (!item) return;
     for (const version of item.versions || []) {
@@ -19,7 +31,8 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
       } else {
         const restore = node('button', t('metricRestore'));
         restore.type = 'button';
-        restore.onclick = () => void activate(version.version, restore);
+        restore.onclick = () => { if (item === current) review(version.version); };
+        restoreButtons.push(restore);
         entry.append(restore);
       }
       $('metric-versions').append(entry);
@@ -71,41 +84,128 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     datasource.onchange = setDialect;
     setDialect();
     updateColumn();
-    $('metric-publish').disabled = !item?.draft;
-    $('metric-save').disabled = !datasource.value;
     versions(item);
+    baseline = formState();
+    blocked = false;
+    updateActions();
   }
-  async function activate(historical, button) {
-    if (!current || !canEdit() || !window.confirm(t(historical ? 'metricRestoreConfirm' : 'metricPublishConfirm'))) return;
+  function updateActions() {
+    const stale = !sameScope() || !current || String(current.datasource) !== $('metric-source').value;
+    const changed = Boolean(current && dirty());
+    const savingDisabled = working || blocked || Boolean(pending) || !sameScope() || !$('metric-source').value;
+    const actionsDisabled = savingDisabled || stale || changed;
+    const full = (current?.versions.length ?? 0) >= 50;
+    form.inert = working;
+    $('metric-save').disabled = savingDisabled;
+    $('metric-close').disabled = working;
+    $('metric-publish').disabled = actionsDisabled || !current?.draft || full;
+    for (const button of restoreButtons) button.disabled = actionsDisabled;
+    $('metric-review-back').disabled = working;
+    $('metric-review-confirm').disabled = working || blocked || changed || stale || !pending;
+    $('metric-review-state').textContent = blocked ? '' : changed ? t('metricReviewDirty') : full ? t('metricReviewLimit') : '';
+  }
+  function dismiss() {
+    pending = null;
+    if (reviewDialog.open) reviewDialog.close();
+    $('metric-review-rows').replaceChildren();
+    $('metric-review-notes').replaceChildren();
+    $('metric-review-meta').textContent = '';
+    updateActions();
+  }
+  function stop(message) {
+    blocked = true;
+    dismiss();
+    say(t(message),true);
+  }
+  function failure(error, writing) {
+    if (error?.status === 403 || error?.status === 401) return stop('metricReviewDenied');
+    if (error?.status === 404 || error?.status === 409) return stop('metricReviewStale');
+    if (writing && error?.status!==400 && error?.status!==422) return stop('metricReviewUnknown');
+    dismiss();
+    say(t(writing ? 'failed' : 'metricReviewReadFailed'),true);
+  }
+  function review(historical) {
+    if (!panel.open || working || pending || blocked || !current || !sameScope()) return;
+    if (dirty()) { updateActions(); return; }
+    const plan = metricReview(current,historical);
+    if (!plan || String(plan.datasource)!==$('metric-source').value) return stop('metricReviewStale');
+    pending = {plan, edits};
+    say('');
+    renderMetricReview(plan,{t,node,get:$});
+    updateActions();
+    reviewDialog.showModal();
+    $('metric-review-back').focus();
+  }
+  function live(request) {
+    if (request !== epoch || !panel.open) return false;
+    if (sameScope()) return true;
+    dismiss();
+    panel.close();
+    return false;
+  }
+  async function refreshList(request) {
+    try { await refresh(); }
+    catch { if (live(request)) say(t('metricReviewRefresh'),true); }
+  }
+  async function confirmReview() {
+    if (working || !pending || !panel.open || !reviewDialog.open || blocked) return;
+    const ticket = pending, {plan}=ticket;
+    if (!sameScope() || dirty() || edits!==ticket.edits) return stop('metricReviewStale');
     const request = ++epoch;
-    const item = current;
-    button.disabled = true;
+    working = true;
+    updateActions();
+    let writing = false;
     try {
-      const saved = await api('/agentsql/metrics/'+encodeURIComponent(item.id)+'/activate',
-        {revision:item.revision, restore_version:historical}, 'POST');
-      if (request !== epoch || !panel.open) return;
-      render(saved, availableSources);
+      const path='/agentsql/metrics/'+encodeURIComponent(plan.id);
+      const latest = await api(path);
+      if (!live(request)) return;
+      // Never silently substitute a newer draft or version for the reviewed selection.
+      if (!reviewDialog.open || pending!==ticket || dirty() || edits!==ticket.edits ||
+          metricReview(latest,plan.historical)?.fingerprint!==plan.fingerprint ||
+          metricReview(current,plan.historical)?.fingerprint!==plan.fingerprint) {
+        stop('metricReviewStale'); return;
+      }
+      writing = true;
+      const saved = await api(path+'/activate',{revision:plan.revision,restore_version:plan.historical},'POST');
+      if (!live(request)) return;
+      if (!matchesActivation(plan,saved) || dirty() || edits!==ticket.edits) {
+        stop('metricReviewUnknown'); return;
+      }
+      dismiss();
+      render(saved,availableSources);
       say(t('metricVersion')+' · v'+saved.active_version);
-      await refresh();
-    } catch { if (request === epoch && panel.open) say(t('failed'), true); }
-    finally { if (request === epoch && panel.open) button.disabled = button.id==='metric-publish' && !current?.draft; }
+      await refreshList(request);
+    } catch (error) {
+      if (live(request)) failure(error,writing);
+    } finally {
+      if (request===epoch) { working=false; updateActions(); }
+    }
   }
   async function open(item, sources) {
-    if (!canEdit()) return;
+    if (!canEdit() || working || panel.open) return;
     availableSources = sources;
     const request = ++epoch;
+    activeSession = session();
+    workspace = $('account-workspace').value;
     say('');
     try {
       const detail = item ? await api('/agentsql/metrics/'+encodeURIComponent(item.id)) : null;
-      if (request !== epoch || !canEdit()) return;
+      if (request !== epoch || !sameScope()) return;
+      if (item && (!validMetric(detail) || detail.id!==item.id ||
+          (item.datasource && detail.datasource!==item.datasource))) throw new Error('stale');
       render(detail, sources);
+      panel.showModal();
+    } catch {
+      if (request!==epoch || !sameScope()) return;
+      render(null, []);
+      stop('metricReviewReadFailed');
       if (!panel.open) panel.showModal();
-    } catch { say(t('failed'), true); if (!panel.open && canEdit()) { render(null, []); panel.showModal(); } }
+    }
   }
   form.onsubmit = async event => {
     event.preventDefault();
-    if (!canEdit()) return;
-    const request = ++epoch, previous = current;
+    if (!panel.open || !sameScope() || working || blocked || pending || !$('metric-source').value) return;
+    const previous = current, submitted = formState(), change = edits;
     const definition = Object.fromEntries(['name','description','schema','table','column','aggregate'].map(key=>[key,$('metric-'+key).value]));
     if (definition.aggregate === 'count') definition.column='';
     const [factColumn, joinSchema, joinTable, lookupColumn] =
@@ -127,24 +227,51 @@ export function setupManagedMetrics({api,t,node,get:$,canEdit,refresh}) {
     const questions = $('metric-questions').value.split('\n').map(question => question.trim()).filter(Boolean);
     if (questions.length > 5) { say(t('metricExampleHelp'), true); return; }
     if (questions.length) definition.verified_questions = questions;
-    $('metric-save').disabled = true;
+    const request = ++epoch;
+    working = true;
+    updateActions();
     try {
       const body = {datasource:$('metric-source').value, revision:previous?.revision ?? 0, definition};
       if (previous) body.id = previous.id;
       const saved = await api('/agentsql/metrics', body, 'PUT');
-      if (request !== epoch || !panel.open) return;
-      current = saved;
-      $('metric-source').disabled = true;
-      $('metric-publish').disabled = false;
-      versions(saved);
+      if (!live(request)) return;
+      if (!validMetric(saved) || saved.revision!==body.revision+1 || (previous && saved.id!==previous.id) ||
+          String(saved.datasource)!==body.datasource || !sameDefinition(saved.draft,definition) ||
+          formState()!==submitted || edits!==change) {
+        stop('metricReviewUnknown'); return;
+      }
+      render(saved,availableSources);
       say(t('metricDraftSaved'));
-      await refresh();
-    } catch { if (request === epoch && panel.open) say(t('failed'), true); }
-    finally { if (request === epoch && panel.open) $('metric-save').disabled = false; }
+      await refreshList(request);
+    } catch (error) {
+      if (live(request)) failure(error,true);
+    } finally {
+      if (request===epoch) { working=false; updateActions(); }
+    }
   };
+  function edited() {
+    edits++;
+    if (pending && !working) dismiss();
+    if (!blocked) say('');
+    updateActions();
+  }
+  form.addEventListener('input',edited);
+  form.addEventListener('change',edited);
   $('metric-aggregate').onchange = updateColumn;
-  $('metric-publish').onclick = () => void activate(0, $('metric-publish'));
-  $('metric-close').onclick = () => panel.close();
-  panel.onclose = () => { epoch++; current = null; };
+  $('metric-publish').onclick = () => review(0);
+  $('metric-close').onclick = () => { if (!working && !pending) panel.close(); };
+  $('metric-review-confirm').onclick = confirmReview;
+  $('metric-review-back').onclick = () => { if (!working) dismiss(); };
+  reviewDialog.oncancel = event => { event.preventDefault(); if (!working) dismiss(); };
+  reviewDialog.onclose = () => { if (!reviewDialog.open && pending && !working) dismiss(); };
+  panel.oncancel = event => { if (working || pending) event.preventDefault(); };
+  panel.onclose = () => {
+    if (panel.open) return;
+    epoch++;
+    current = null;
+    activeSession = null;
+    working = false;
+    dismiss();
+  };
   return {open};
 }

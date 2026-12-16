@@ -5,6 +5,7 @@ import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
 import { setupDataPermissions } from './data-permissions.js';
+import { addMetricReviewLabels } from './metric-review.js';
 import { setupManagedMetrics } from './managed-metrics.js';
 import { addMetricIntentLabels, setupMetricIntent } from './metric-intent.js';
 
@@ -108,6 +109,27 @@ Object.assign(copy['zh-CN'], {permissionHidden:'隐藏字段',permissionNone:'�
 Object.assign(copy.en, {permissionHidden:'Hidden fields',permissionNone:'None',permissionTreeHint:'Choose a field and condition, then add it to an AND/OR group below. Groups can be nested.',permissionGroupLogic:'Group logic',permissionAnd:'All (AND)',permissionOr:'Any (OR)',permissionAddCondition:'Add current condition',permissionAddGroup:'Add subgroup',permissionReplaceItem:'Update permission item',permissionIn:'In',permissionNotIn:'Not in',permissionLiteral:'Literal value',permissionVariable:'System variable',permissionValueType:'Value source',permissionChooseVariable:'Choose variable',permissionUnavailableSource:'Datasource is no longer available; this item cannot be edited.'});
 Object.assign(copy['zh-CN'], {permissionUnavailableTable:'表已取消授权或不可见，不能编辑该项。'});
 Object.assign(copy.en, {permissionUnavailableTable:'Table is no longer selected or visible; this item cannot be edited.'});
+Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题生成 SQL',metricVersion:'口径版本',
+  metricName:'指标名称',metricSchema:'模式或 MySQL 数据库名',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
+  metricCount:'行数',metricSum:'求和',metricAvg:'平均值',metricMin:'最小值',metricMax:'最大值',metricDraft:'草稿',
+  metricDraftSaved:'草稿已保存。',metricActive:'生效中',metricPublish:'发布草稿',metricRestore:'恢复此版本',
+  metricScope:'关联与分组',metricJoinHelp:'需先在当前数据源登记关联。聚合按匹配行计算。',
+  metricJoinFact:'主表关联列',metricJoinSchema:'关联表模式',metricJoinTable:'关联表名',metricJoinKey:'关联表匹配列',
+  metricGroupSchema:'分组维度模式',metricGroupTable:'分组维度表',metricGroupColumn:'分组维度列',
+  metricVerifiedQuestions:'已验证问题',metricExampleHelp:'每行一个，最多五个，随当前口径发布。',
+  metricScopeIncomplete:'请填写完整的关联或分组字段。',
+  metricPublishConfirm:'发布这份草稿作为当前口径？',metricRestoreConfirm:'恢复此历史版本为当前口径？'});
+Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL from my question',metricVersion:'Metric version',
+  metricName:'Metric name',metricSchema:'Schema or MySQL database',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
+  metricCount:'Row count',metricSum:'Sum',metricAvg:'Average',metricMin:'Minimum',metricMax:'Maximum',metricDraft:'Draft',
+  metricDraftSaved:'Draft saved.',metricActive:'Active',metricPublish:'Publish draft',metricRestore:'Restore this version',
+  metricScope:'Join and grouping',metricJoinHelp:'Register the relationship on this data source first. Aggregates use matching rows.',
+  metricJoinFact:'Fact join column',metricJoinSchema:'Lookup schema',metricJoinTable:'Lookup table',metricJoinKey:'Lookup match column',
+  metricGroupSchema:'Dimension schema',metricGroupTable:'Dimension table',metricGroupColumn:'Dimension column',
+  metricVerifiedQuestions:'Verified questions',metricExampleHelp:'One per line, up to five, published with the metric version.',
+  metricScopeIncomplete:'Complete the selected join or grouping fields.',
+  metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
+addMetricReviewLabels(copy);
 const requestedLang=new URLSearchParams(location.search).get('lang');
 let lang=(requestedLang==='en'||requestedLang==='zh-CN'?requestedLang:localStorage.getItem('agentsql-chatbi-language'))==='en'?'en':'zh-CN';
 let token=sessionStorage.getItem('agentsql-chatbi-token')||'';
@@ -151,27 +173,8 @@ const assistants=setupAssistants({api,node,get:$,canOpen:()=>!controller});
 const qaDisplay={sql:true,log:true};
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
 const permissions=setupDataPermissions({api,t,node,get:$,canOpen:()=>!controller&&isAdmin});
-Object.assign(copy['zh-CN'], {metricPicker:'指标口径',metricNone:'按问题生成 SQL',metricVersion:'口径版本',
-  metricName:'指标名称',metricSchema:'模式或 MySQL 数据库名',metricTable:'表名',metricColumn:'数值列',metricAggregate:'聚合方式',
-  metricCount:'行数',metricSum:'求和',metricAvg:'平均值',metricMin:'最小值',metricMax:'最大值',metricDraft:'草稿',
-  metricDraftSaved:'草稿已保存。',metricActive:'生效中',metricPublish:'发布草稿',metricRestore:'恢复此版本',
-  metricScope:'关联与分组',metricJoinHelp:'需先在当前数据源登记关联。聚合按匹配行计算。',
-  metricJoinFact:'主表关联列',metricJoinSchema:'关联表模式',metricJoinTable:'关联表名',metricJoinKey:'关联表匹配列',
-  metricGroupSchema:'分组维度模式',metricGroupTable:'分组维度表',metricGroupColumn:'分组维度列',
-  metricVerifiedQuestions:'已验证问题',metricExampleHelp:'每行一个，最多五个，随当前口径发布。',
-  metricScopeIncomplete:'请填写完整的关联或分组字段。',
-  metricPublishConfirm:'发布这份草稿作为当前口径？',metricRestoreConfirm:'恢复此历史版本为当前口径？'});
-Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL from my question',metricVersion:'Metric version',
-  metricName:'Metric name',metricSchema:'Schema or MySQL database',metricTable:'Table name',metricColumn:'Numeric column',metricAggregate:'Aggregation',
-  metricCount:'Row count',metricSum:'Sum',metricAvg:'Average',metricMin:'Minimum',metricMax:'Maximum',metricDraft:'Draft',
-  metricDraftSaved:'Draft saved.',metricActive:'Active',metricPublish:'Publish draft',metricRestore:'Restore this version',
-  metricScope:'Join and grouping',metricJoinHelp:'Register the relationship on this data source first. Aggregates use matching rows.',
-  metricJoinFact:'Fact join column',metricJoinSchema:'Lookup schema',metricJoinTable:'Lookup table',metricJoinKey:'Lookup match column',
-  metricGroupSchema:'Dimension schema',metricGroupTable:'Dimension table',metricGroupColumn:'Dimension column',
-  metricVerifiedQuestions:'Verified questions',metricExampleHelp:'One per line, up to five, published with the metric version.',
-  metricScopeIncomplete:'Complete the selected join or grouping fields.',
-  metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
-const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,refresh:loadSemantics});
+const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,
+  session:()=>token,refresh:loadSemantics});
 let metricEpoch=0;
 let availableMetrics=new Map();
 let metricSource='';
