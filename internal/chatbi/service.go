@@ -289,6 +289,14 @@ func chartNumber(value any) (float64, bool) {
 }
 
 func (service *Service) Record(ctx context.Context, p Principal, id ID, withData bool) (Record, error) {
+	return service.readRecord(ctx, p, id, withData, nil)
+}
+
+// Multi-record responses must recheck each original authorization after all
+// gateway work. These request-local checks retain no query results.
+type recordReleaseChecks []func() error
+
+func (service *Service) readRecord(ctx context.Context, p Principal, id ID, withData bool, checks *recordReleaseChecks) (Record, error) {
 	if err := service.live(ctx, p); err != nil {
 		return Record{}, err
 	}
@@ -325,8 +333,10 @@ func (service *Service) Record(ctx context.Context, p Principal, id ID, withData
 			if !withData {
 				record.Analysis, record.PredictText = "", ""
 			}
+			var variables *rowVariableSnapshot
 			if current && withData && record.Finish && record.Error == "" {
-				data, err := service.query(ctx, p, binding, record.SQL)
+				variables = service.newRowVariableSnapshot(ctx, p)
+				data, err := service.queryWithVariables(ctx, p, binding, record.SQL, variables)
 				if err != nil {
 					return Record{}, err
 				}
@@ -339,22 +349,39 @@ func (service *Service) Record(ctx context.Context, p Principal, id ID, withData
 					record.Analysis, record.PredictText = "", ""
 				}
 			}
-			if err := service.bindingUnchanged(ctx, p, binding, revision, digest); err != nil {
+			validate := func() error {
+				if err := service.bindingUnchanged(ctx, p, binding, revision, digest); err != nil {
+					return err
+				}
+				if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
+					return err
+				}
+				if err := service.modelContextUnchanged(ctx, p, digest, permissionSnapshot, fingerprint); err != nil {
+					return err
+				}
+				if err := service.live(ctx, p); err != nil {
+					return err
+				}
+				return service.chatUnchanged(ctx, p, chatID, chatRevision)
+			}
+			if err := validate(); err != nil {
 				return Record{}, err
 			}
-			if err := service.dataPermissionUnchanged(ctx, p.Workspace, permissionSnapshot); err != nil {
-				return Record{}, err
-			}
-			if err := service.modelContextUnchanged(ctx, p, digest, permissionSnapshot, fingerprint); err != nil {
-				return Record{}, err
+			if checks != nil {
+				*checks = append(*checks, func() error {
+					if err := validate(); err != nil {
+						return err
+					}
+					if err := service.rolePrincipalUnchanged(ctx, p, permissionSnapshot); err != nil {
+						return err
+					}
+					if variables != nil {
+						return variables.unchanged(ctx)
+					}
+					return nil
+				})
 			}
 			record.DataDigest = ""
-			if err := service.live(ctx, p); err != nil {
-				return Record{}, err
-			}
-			if err := service.chatUnchanged(ctx, p, chatID, chatRevision); err != nil {
-				return Record{}, err
-			}
 			return record, nil
 		}
 	}

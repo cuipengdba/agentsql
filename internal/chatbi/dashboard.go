@@ -247,7 +247,8 @@ func (service *Service) Dashboard(ctx context.Context, p Principal, id string, w
 		return DashboardView{}, ErrNotFound
 	}
 	var item Dashboard
-	revision, err := service.Store.get(ctx, dashboardKey(p, id), &item)
+	key := dashboardKey(p, id)
+	revision, digest, err := service.Store.getWithDigest(ctx, key, &item)
 	if err != nil {
 		return DashboardView{}, err
 	}
@@ -260,11 +261,12 @@ func (service *Service) Dashboard(ctx context.Context, p Principal, id string, w
 	if err != nil {
 		return DashboardView{}, err
 	}
+	checks := make(recordReleaseChecks, 0, len(allCards))
 	for _, card := range allCards {
 		if card.RecordID == "" {
 			continue
 		}
-		record, err := service.Record(ctx, p, card.RecordID, withData)
+		record, err := service.readRecord(ctx, p, card.RecordID, withData, &checks)
 		if err != nil {
 			return DashboardView{}, err
 		}
@@ -280,6 +282,20 @@ func (service *Service) Dashboard(ctx context.Context, p Principal, id string, w
 			}
 			view.Results[card.ID] = *record.Data
 		}
+	}
+	// A later card can be slow enough for an earlier source, conversation or
+	// row filter to be revoked. Release the complete view or nothing at all.
+	for _, check := range checks {
+		if err := check(); err != nil {
+			return DashboardView{}, err
+		}
+	}
+	latest, latestDigest, err := service.Store.getWithDigest(ctx, key, new(Dashboard))
+	if err != nil {
+		return DashboardView{}, err
+	}
+	if latest != revision || latestDigest != digest {
+		return DashboardView{}, ErrConflict
 	}
 	if err := service.live(ctx, p); err != nil {
 		return DashboardView{}, err

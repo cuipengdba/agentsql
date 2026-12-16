@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "1ca094e4880828a7817c062f6f06f41098fd929424df44ad3b7c79f932423c36"
+      "source_sha256": "d06bffcf8aef64cf7280e91967f0801bc73627c49d99ba108ac9d0bd4a025f85"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "9ad25524dfb1f3d52c2e438446709d350544445fb20094f2c4e5c2205cb99756"
+      "source_sha256": "f146c1ee3d81a635968a472d5708a5ac917308daf339c2efa6e2014ded9f37f2"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "86fe8be719f2fe37d5626e729bec656821f0931074a95bad15740235712a1e7a"
+      "source_sha256": "bd74f1186a436f27732b9ddc3810c112d1a9d998879d7e298d962f6e1caac644"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "2dbd9a299936c84e9155bb071ec4de2ac4d0993eb87c1934860e58e13ecd5779"
+      "source_sha256": "d04604ad0f703af5faec7a4779bdd75579ac3ebdc15be7f1bbda948e78de8a0d"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1765,6 +1765,16 @@
       "source": "docs/v6.19.0-grouped-regression.md",
       "english": "docs/en/v6.19.0-grouped-regression.md",
       "source_sha256": "1a048179b0e26b3ab0b64aa4509c630dd77ae8dbddbc6c0776a1210662183653"
+    },
+    {
+      "source": "docs/v6.20.0-signed-rollout.md",
+      "english": "docs/en/v6.20.0-signed-rollout.md",
+      "source_sha256": "a6a167fa7e558061ca579c1928250df91cacb09202b18e169d749494eab50f18"
+    },
+    {
+      "source": "docs/v6.20.0-bi-screen.md",
+      "english": "docs/en/v6.20.0-bi-screen.md",
+      "source_sha256": "a6fc2e3f7f16a95eac2e1f406f2efb382cb387ac739201d2e91e50d9f00deceb"
     }
   ]
 }

@@ -292,3 +292,10 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+.qa-screen { grid-column: 1 / -1; }
+.qa-screen .media-frame img { display: block; height: auto; }
+@media (min-width: 940px) {
+  .qa-screen { display: grid; grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr); align-items: center; }
+  .qa-screen figcaption { padding: clamp(22px, 3vw, 44px); gap: 18px; }
+  .qa-screen figcaption strong { font-size: clamp(20px, 1.7vw, 26px); }
+}

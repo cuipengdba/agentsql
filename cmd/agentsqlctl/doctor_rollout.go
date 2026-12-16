@@ -11,18 +11,19 @@ import (
 )
 
 type rolloutReport struct {
-	Status   string `json:"status"`
-	Stage    string `json:"stage"`
-	Mode     string `json:"mode"`
-	Gateways int    `json:"gateways"`
-	ChatBI   int    `json:"chatbi"`
-	Recovery string `json:"recovery"`
+	Signature string `json:"signature"`
+	Status    string `json:"status"`
+	Stage     string `json:"stage"`
+	Mode      string `json:"mode"`
+	Gateways  int    `json:"gateways"`
+	ChatBI    int    `json:"chatbi"`
+	Recovery  string `json:"recovery"`
 }
 
 // Compare only the same topology, storage schema and admission mode. A change
 // to any of these requires independent evidence outside this release path.
 func checkRollout(mode, from, to, recovery string, snapshots [3]doctorSnapshot) rolloutReport {
-	r := rolloutReport{Status: "blocked", Stage: "baseline", Mode: mode, Recovery: recovery}
+	r := rolloutReport{Signature: "unverified", Status: "blocked", Stage: "baseline", Mode: mode, Recovery: recovery}
 	expected := [3]string{from, to, to}
 	if recovery == "rollback" {
 		expected[2] = from
@@ -93,6 +94,7 @@ func newerRolloutVersion(from, to string) bool {
 func newDoctorRolloutCommand() *cobra.Command {
 	var mode, from, to, recovery string
 	var paths [3]string
+	var deployment, rolloutID, publicPath string
 	cmd := &cobra.Command{Use: "rollout", Short: "Check multi-instance snapshots before upgrade, after upgrade and after recovery", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !newerRolloutVersion(from, to) || (mode != "gateway" && mode != "chatbi" && mode != "combined") || (recovery != "restart" && recovery != "rollback") {
@@ -100,6 +102,15 @@ func newDoctorRolloutCommand() *cobra.Command {
 			}
 			var snapshots [3]doctorSnapshot
 			var infos [3]os.FileInfo
+			signed := cmd.Flags().Changed("public-key") || cmd.Flags().Changed("deployment-id") || cmd.Flags().Changed("rollout-id")
+			var verifier rolloutVerifier
+			if signed {
+				var err error
+				verifier, err = newRolloutVerifier(publicPath, deployment, rolloutID)
+				if err != nil {
+					return err
+				}
+			}
 			for i, path := range paths {
 				info, err := os.Lstat(path)
 				if err != nil || !info.Mode().IsRegular() {
@@ -111,12 +122,22 @@ func newDoctorRolloutCommand() *cobra.Command {
 					}
 				}
 				infos[i] = info
+				if signed {
+					snapshots[i], err = verifier.accept(path, rolloutStageNames[i])
+					if err != nil {
+						return err
+					}
+					continue
+				}
 				snapshots[i], err = readDoctorSnapshot(path)
 				if err != nil {
 					return errInvalidDoctorSnapshot
 				}
 			}
 			report := checkRollout(mode, from, to, recovery, snapshots)
+			if signed {
+				report.Signature = "verified"
+			}
 			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 				return err
 			}
@@ -129,8 +150,12 @@ func newDoctorRolloutCommand() *cobra.Command {
 	cmd.Flags().StringVar(&from, "from-version", "", "baseline version")
 	cmd.Flags().StringVar(&to, "to-version", "", "upgraded version")
 	cmd.Flags().StringVar(&recovery, "recovery", "", "restart at the new version or rollback to the baseline")
-	for i, n := range []string{"before", "upgraded", "recovered"} {
+	cmd.Flags().StringVar(&publicPath, "public-key", "", "trusted operations Ed25519 public key file for all three signed stages")
+	cmd.Flags().StringVar(&deployment, "deployment-id", "", "independently expected deployment ID for signature verification")
+	cmd.Flags().StringVar(&rolloutID, "rollout-id", "", "independently expected maintenance run ID for signature verification")
+	for i, n := range rolloutStageNames {
 		cmd.Flags().StringVar(&paths[i], n, "", "independent doctor snapshot for "+n)
 	}
+	cmd.AddCommand(newRolloutKeygenCommand(), newRolloutSignCommand())
 	return cmd
 }
