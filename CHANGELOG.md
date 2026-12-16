@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.15.0]
+
+- [数据标签影响清单](docs/v6.15.0-tag-impact.md) · 从数据标签反查受影响策略和列，区分当前登记与需要重新核对的关联。
+
 ## [v6.14.0]
 
 - [PostgreSQL 列授权登记](docs/v6.14.0-pg-column-enrollment.md) · 在权限页核对 PostgreSQL 表、列和策略修订，再为每列同时登记输出与引用权限。

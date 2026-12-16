@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.15.0]
+
+- [Data tag impact inventory](docs/en/v6.15.0-tag-impact.md) · Find policy and column associations by tag and distinguish current metadata from registrations needing review.
+
 ## [v6.14.0]
 
 - [PostgreSQL column enrollment](docs/en/v6.14.0-pg-column-enrollment.md) · Review the table, columns and revision in Policies before enrolling both output and reference rights for each PostgreSQL column.

@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v6.14.0](https://img.shields.io/badge/Version-v6.14.0-blue)
+![Version v6.15.0](https://img.shields.io/badge/Version-v6.15.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v6.14.0](https://github.com/cuipengdba/agentsql/releases/tag/v6.14.0) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v6.15.0](https://github.com/cuipengdba/agentsql/releases/tag/v6.15.0) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
@@ -24,7 +24,7 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | **[Effective access](docs/en/v6.0.0-effective-access.md)** | Inspect current policy sources, permanent key state and temporary grants for an Agent and datasource, and preview the workspace ceiling. |
 | **[Identity lifecycle](docs/en/v6.1.0-identity-lifecycle.md)** | Provision directory users into a workspace, apply group roles, and revoke sessions and short-lived Agent workload keys on identity changes. |
 | **[Data tags](docs/en/v6.2.0-data-tags.md)** | Tag enrolled PostgreSQL columns, then preview and narrow output and reference grants on one policy. |
-| **[PostgreSQL column enrollment](docs/en/v6.14.0-pg-column-enrollment.md)** | Review the table, columns and revision in Policies before enrolling both output and reference rights for each PostgreSQL column. |
+| **[Data tag impact inventory](docs/en/v6.15.0-tag-impact.md)** | Find policy and column associations by tag and distinguish current metadata from registrations needing review. |
 | **[Policy change receipts](docs/en/v6.11.0-policy-receipts.md)** | Review each policy write, remove pending items and check uncertain outcomes before resubmitting. [HTTP 428 fix](docs/en/v6.10.1-policy-commit.md) |
 | **[Multi-instance upgrade and recovery checks](docs/en/v6.10.0-rollout.md)** | Check instances, versions and readiness before and after an upgrade and following recovery in Gateway, Q&A or combined mode. |
 | **[MySQL single-table metrics](docs/en/v6.9.0-mysql-metrics.md)** | Choose a published MySQL metric and a frequent question. Check the version and audit ID for each authorized aggregate. |
@@ -71,18 +71,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.14.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v6.15.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v6.14.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v6.15.0/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v6.14.0
+sudo sh ./install.sh install --version v6.15.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v6.14.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v6.14.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v6.15.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v6.15.0
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.

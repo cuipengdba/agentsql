@@ -270,6 +270,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/data-tags", handler.dataTagsList)
 	mux.HandleFunc("POST /api/v1/data-tags", handler.dataTagCreate)
 	mux.HandleFunc("GET /api/v1/data-tags/{key}/columns", handler.dataTagColumns)
+	mux.HandleFunc("GET /api/v1/data-tags/{key}/impact", handler.dataTagImpact)
 	mux.HandleFunc("POST /api/v1/data-tags/{key}/columns", handler.dataTagAttach)
 	mux.HandleFunc("GET /api/v1/data-tags/{key}/policies/{policy}/restriction", handler.dataTagRestrictionPreview)
 	mux.HandleFunc("POST /api/v1/data-tags/{key}/policies/{policy}/restriction", handler.dataTagRestrictionApply)

@@ -8,6 +8,8 @@ import {
 import type { PolicyView } from "@/api/types";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
+import { DataTagImpact } from "./DataTagImpact";
+
 export function PolicyDataTags({ policy, onClose, onApplied }: {
   policy: PolicyView;
   onClose: () => void;
@@ -74,6 +76,7 @@ export function PolicyDataTags({ policy, onClose, onApplied }: {
         { key: "object", label: tr("对象", "Object"), children: <code>{policy.object_name}</code> },
         { key: "revision", label: tr("策略修订", "Policy revision"), children: policy.revision },
       ]} />
+      <DataTagImpact key={JSON.stringify([selected, refresh])} initialKey={selected} disabled={busy} />
       <Form<DataTag> layout="inline" form={form} onFinish={(value) => void run(async () => {
         const created = await createDataTag(value);
         setTags((current) => [...current, created]);
