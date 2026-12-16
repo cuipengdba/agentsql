@@ -1,7 +1,7 @@
 import { request } from "./client";
-import type { AgentCreateInput, AgentUpdateInput, AgentView, DeleteView, PageQuery, PageResp } from "./types";
+import type { AgentCreateInput, AgentUpdateInput, AgentView, DeleteView, PageResp, ResourcePageQuery } from "./types";
 
-export function listAgents(params: PageQuery = {}, signal?: AbortSignal): Promise<PageResp<AgentView>> {
+export function listAgents(params: ResourcePageQuery = {}, signal?: AbortSignal): Promise<PageResp<AgentView>> {
   return request<PageResp<AgentView>>({ method: "GET", url: "/agents", params, signal });
 }
 

@@ -18,6 +18,10 @@ export interface PageQuery {
   page_size?: number;
 }
 
+export interface ResourcePageQuery extends PageQuery {
+  q?: string;
+}
+
 export interface LoginInput {
   username: string;
   password: string;

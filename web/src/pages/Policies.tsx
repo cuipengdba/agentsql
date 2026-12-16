@@ -8,16 +8,19 @@ import { me } from "@/api/auth";
 import { listDatasources } from "@/api/datasources";
 import { bindMySQLColumnPolicy, listPolicies, preflightPolicy, readPolicyRevision } from "@/api/policies";
 import type { MySQLColumnGrant } from "@/api/policies";
-import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView } from "@/api/types";
+import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView, ResourcePageQuery } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { configLabel, objectTypeMeta, policyActionMeta } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { PolicyDataTags } from "./PolicyDataTags";
 
-import { apiErrorMessage, isCanceled } from "./config/utils";
+import { apiErrorMessage } from "./config/utils";
 import { removePending, removesDenial, submitPolicyChanges } from "./policies/commit";
 import type { PolicyChange, PolicyReceipt, PolicyScope } from "./policies/commit";
+import { checkPolicyScope, useResourcePage } from "./policies/paging";
+import type { ResourcePage } from "./policies/paging";
+import { PageControls, PageError, ResourcePicker } from "./policies/ResourcePicker";
 import { SubmissionResult, submissionError } from "./policies/SubmissionResult";
 
 interface PolicyFormValues {
@@ -55,9 +58,12 @@ function policySummary(value: PolicyView | PolicyInput | undefined): string {
   return `${value.object_type} ${value.object_name}，${value.action}${columns}${rowFilter}`;
 }
 
+type Selection = { agent?: AgentView; datasource?: DatasourceView };
+
 export function Policies() {
-  const [agents, setAgents] = useState<AgentView[]>([]);
-  const [datasources, setDatasources] = useState<DatasourceView[]>([]);
+  const agents = useResourcePage(listAgents);
+  const datasources = useResourcePage(listDatasources);
+  const [selection, setSelection] = useState<Selection>({});
   const [canManageTags, setCanManageTags] = useState(false);
   useEffect(() => {
     let active = true;
@@ -68,45 +74,33 @@ export function Policies() {
     });
     return () => { active = false; };
   }, []);
-  const [scope, setScope] = useState<PolicyScope>({ agentID: "", datasourceID: "" });
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    void Promise.all([
-      listAgents({ page: 1, page_size: 100 }, controller.signal),
-      listDatasources({ page: 1, page_size: 100 }, controller.signal),
-    ])
-      .then(([agentPage, datasourcePage]) => {
-        if (!active) return;
-        setAgents(agentPage.list || []);
-        setDatasources(datasourcePage.list || []);
-      })
-      .catch((error: unknown) => {
-        if (active && !isCanceled(error)) void message.error(apiErrorMessage(error, "加载 Agent 与数据源失败"));
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
+  const scope = { agentID: selection.agent?.id || "", datasourceID: selection.datasource?.id || "" };
 
-  // A fresh scope owns its drafts, receipts and pending requests, including A → B → A.
-  return <ScopedPolicies key={JSON.stringify(scope)} {...scope} agents={agents} datasources={datasources} setScope={setScope} canManageTags={canManageTags} />;
+  // Only a scope change resets drafts and receipts, including A → B → A.
+  return <ScopedPolicies key={JSON.stringify(scope)} {...scope} agents={agents} datasources={datasources}
+    selection={selection} setSelection={setSelection} canManageTags={canManageTags} />;
 }
 
-function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, canManageTags }: PolicyScope & {
+function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection, setSelection, canManageTags }: PolicyScope & {
   canManageTags: boolean;
-  agents: AgentView[];
-  datasources: DatasourceView[];
-  setScope: (scope: PolicyScope) => void;
+  agents: ResourcePage<AgentView>;
+  datasources: ResourcePage<DatasourceView>;
+  selection: Selection;
+  setSelection: (value: Selection) => void;
 }) {
   const locale = useLocaleStore((state) => state.locale);
   const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
   const [form] = Form.useForm<PolicyFormValues>();
   const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
-  const [list, setList] = useState<PolicyView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const fetchPolicies = useCallback(async (params: ResourcePageQuery, signal: AbortSignal) => {
+    const data = await listPolicies({ ...params, agent_id: agentID, datasource_id: datasourceID }, signal);
+    return checkPolicyScope(data, { agentID, datasourceID });
+  }, [agentID, datasourceID]);
+  const policies = useResourcePage(fetchPolicies, Boolean(agentID && datasourceID));
+  const { state, refresh } = policies;
+  const list = state.data?.list ?? [];
+  const loading = state.status === "loading";
+  const failed = state.status === "failed" || state.status === "tooLong";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<PolicyView | null>(null);
   const [changes, setChanges] = useState<PolicyChange[]>([]);
@@ -123,8 +117,6 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, 
   const mountedRef = useRef(true);
   const committingRef = useRef(false);
   const preflightRef = useRef<AbortController | null>(null);
-  const listControllerRef = useRef<AbortController | null>(null);
-  const listSequenceRef = useRef(0);
 
   const clearPreflight = useCallback(() => {
     preflightRef.current?.abort();
@@ -133,46 +125,22 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, 
     setPreflightResult(null);
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     if (!mountedRef.current) return;
     clearPreflight();
-    if (!agentID || !datasourceID) {
-      setList([]);
-      setFailed(false);
-      return;
-    }
-    listControllerRef.current?.abort();
-    const controller = new AbortController();
-    const sequence = ++listSequenceRef.current;
-    listControllerRef.current = controller;
-    setLoading(true);
-    setFailed(false);
-    try {
-      const response = await listPolicies({ agent_id: agentID, datasource_id: datasourceID, page: 1, page_size: 100 }, controller.signal);
-      if (!mountedRef.current || controller.signal.aborted || sequence !== listSequenceRef.current) return;
-      setList(response.list || []);
-    } catch (error: unknown) {
-      if (!controller.signal.aborted && !isCanceled(error) && mountedRef.current) setFailed(true);
-    } finally {
-      if (listControllerRef.current === controller) listControllerRef.current = null;
-      if (mountedRef.current && sequence === listSequenceRef.current) setLoading(false);
-    }
-  }, [agentID, datasourceID, clearPreflight]);
+    return refresh();
+  }, [clearPreflight, refresh]);
 
   useLayoutEffect(() => {
     mountedRef.current = true;
-    void load();
     return () => {
       mountedRef.current = false;
       preflightRef.current?.abort();
-      listControllerRef.current?.abort();
-      listSequenceRef.current += 1;
     };
-  }, [load]);
+  }, []);
 
-  const changeScope = (nextAgent: string, nextDatasource: string) => {
-    if (committingRef.current || bindingBusy) return;
-    setScope({ agentID: nextAgent, datasourceID: nextDatasource });
+  const changeScope = (next: Selection) => {
+    if (!committingRef.current && !bindingBusy) setSelection(next);
   };
 
   const openMySQLBinding = async (row: PolicyView) => {
@@ -333,14 +301,13 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, 
       if (mountedRef.current) {
         setSaving(false);
         // Never offer a stale row for re-selection if the refresh fails.
-        setList([]);
         void load();
       }
     }
   };
 
   const busy = saving || bindingBusy;
-  const selectedDatasource = datasources.find((source) => source.id === datasourceID);
+  const selectedDatasource = selection.datasource;
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
@@ -361,14 +328,24 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, 
 
   return (
     <PageContainer title="权限" subtitle="配置 Agent 可访问的数据库对象与列级白名单" extra={<Space><Button icon={<SaveOutlined />} disabled={changes.length === 0 || busy} onClick={() => setPreviewOpen(true)}>提交变更 ({changes.length})</Button><Button type="primary" icon={<PlusOutlined />} disabled={!agentID || !datasourceID || busy} onClick={openCreate}>新增策略</Button></Space>}>
-      <section className="cfg-scope-filter">
-        <Select className="cfg-scope-select" disabled={busy} allowClear showSearch optionFilterProp="label" value={agentID || undefined} placeholder="先选择 Agent" options={agents.map((agent) => ({ value: agent.id, label: agent.name || agent.id }))} onChange={(value) => changeScope(value || "", datasourceID)} />
-        <Select className="cfg-scope-select" disabled={busy} allowClear showSearch optionFilterProp="label" value={datasourceID || undefined} placeholder="再选择数据源" options={datasources.map((source) => ({ value: source.id, label: `${source.name || source.id} · ${source.db_type}` }))} onChange={(value) => changeScope(agentID, value || "")} />
+      <section className="cfg-scope-filter cfg-resource-scopes">
+        <ResourcePicker title="Agent" placeholder="先选择 Agent" failure="Agent 加载失败" disabled={busy}
+          resource={agents} selected={selection.agent} label={agent => agent.name || agent.id}
+          onChange={agent => changeScope({ ...selection, agent })} />
+        <ResourcePicker title="数据源" placeholder="再选择数据源" failure="数据源加载失败" disabled={busy}
+          resource={datasources} selected={selection.datasource} label={source => `${source.name || source.id} · ${source.db_type}`}
+          onChange={datasource => changeScope({ ...selection, datasource })} />
       </section>
       {!agentID || !datasourceID ? <div className="cfg-empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先选择 Agent 与数据源" /></div> : <>
         {receipts.length > 0 && <SubmissionResult receipts={receipts} locale={locale}
           refresh={() => void load()} loading={loading} disabled={busy} />}
-        {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="策略加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
+        <div className="cfg-policy-search">
+          <Input.Search allowClear aria-label="按对象名或策略 ID 搜索" placeholder="按对象名或策略 ID 搜索"
+            disabled={busy} value={state.text} onChange={event => void policies.search(event.target.value)}
+            onSearch={(value, _event, info) => { if (info?.source !== "clear") void policies.search(value, true); }} />
+          <PageControls resource={policies} disabled={busy} />
+          <PageError resource={policies} disabled={busy} failure="策略加载失败" />
+        </div>
         {hasColumnPolicy && <Alert className="cfg-inline-alert" type={selectedDatasource?.db_type === "postgres" || selectedDatasource?.db_type === "mysql" || selectedDatasource?.db_type === "clickhouse" || selectedDatasource?.db_type === "milvus" ? "warning" : "error"} showIcon
           message={selectedDatasource?.db_type === "mysql" ? "MySQL 单表查询须完成列授权登记" : selectedDatasource?.db_type === "postgres" ? "列级策略要求 PostgreSQL B2 绑定器可用" : selectedDatasource?.db_type === "clickhouse" ? "ClickHouse query_analytics 必须同时配置精确表授权和显式列授权" : selectedDatasource?.db_type === "milvus" ? "Milvus search_vectors 必须同时配置精确 collection 授权和显式字段授权" : "当前数据源的列级授权尚无可验证路径"}
           description={selectedDatasource?.db_type === "mysql"
@@ -380,7 +357,12 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, 
               : selectedDatasource?.db_type === "milvus"
                 ? "表对象请填写 default.collection，列策略使用相同对象；向量字段和所有返回字段均须在白名单内。仅支持已验收的 Milvus 2.6.25 单机 TLS 模式。"
               : "保存列级策略后，相关 SELECT 会在执行前被拒绝；请使用表级策略及数据库账号最小权限，不要把离线预检当作执行许可。"} />}
-        <div className="cfg-table"><Table<PolicyView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_050 }} /></div>
+        {!failed && <div className="cfg-table"><Table<PolicyView> rowKey="id" columns={columns} dataSource={list}
+          loading={loading} pagination={false} scroll={{ x: 1_050 }}
+          locale={{ emptyText: loading ? "加载中…" : state.text.trim() ? "没有匹配的策略" : "当前范围暂无策略" }} /></div>}
+        {state.data && state.data.total > state.data.page_size && <div className="cfg-pagination">
+          <PageControls resource={policies} disabled={busy} />
+        </div>}
         <section className="cfg-scope-filter" style={{ display: "block", marginTop: 20 }}>
           <strong>SQL 策略离线预检</strong>
           <p>按已保存的策略解析对象并运行支持的静态规则；仅能明确拒绝或给出待验证结论，不连接业务库，也不执行 SQL。待提交变更不参与预检。</p>

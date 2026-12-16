@@ -1457,6 +1457,74 @@ pre {
   width: min(320px, 100%);
 }
 
+.cfg-resource-scopes {
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.cfg-resource-picker {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 6px;
+}
+
+.cfg-resource-picker .cfg-scope-select {
+  width: 100%;
+}
+
+.cfg-resource-heading,
+.cfg-resource-pages,
+.cfg-resource-error,
+.cfg-resource-filter,
+.cfg-policy-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfg-resource-heading,
+.cfg-resource-filter,
+.cfg-policy-search {
+  justify-content: space-between;
+}
+
+.cfg-resource-heading {
+  min-height: 24px;
+}
+
+.cfg-resource-heading strong {
+  font-size: 13px;
+}
+
+.cfg-resource-filter,
+.cfg-resource-pages,
+.cfg-resource-heading > span {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.cfg-resource-filter span[data-no-translate] {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfg-resource-error {
+  font-size: 13px;
+  color: var(--color-error);
+}
+
+.cfg-policy-search {
+  margin-bottom: 12px;
+}
+
+.cfg-policy-search .ant-input-search {
+  width: min(340px, 100%);
+}
+
 .cfg-scope-summary {
   margin-bottom: 18px;
 }
@@ -1533,6 +1601,10 @@ pre {
   .cfg-rule-search {
     width: 100%;
     margin-left: 0;
+  }
+
+  .cfg-resource-picker {
+    flex: none;
   }
 
   .cfg-diff {
