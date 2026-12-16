@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "876bcea6905004704c63d5c881a0d85cc13b591cdd761e371385e8bef5a762ad"
+      "source_sha256": "7608f9f071b972c6db6151d571f46a1b0d9bf33d5ab2235c4e8273654b752360"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "8c4b40664e5f936e349c9d900d677614071582ce051b0c2ce37af9e9f42e31c6"
+      "source_sha256": "3dcff709fad54e5235a4548dc1a889c61399b8787456b7e28911b986dcd2a9fc"
     },
     {
       "source": "ROADMAP.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "079e2f691f39e0d351511dabe1919b0bb35e3d4c1869f4e9c4c6739d6b0ae034"
+      "source_sha256": "423e697f4307da56feb77c3d98672bb3a2e26b73593068b3f186595336e1b147"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -1740,6 +1740,11 @@
       "source": "docs/v6.14.0-pg-column-enrollment.md",
       "english": "docs/en/v6.14.0-pg-column-enrollment.md",
       "source_sha256": "ad5780a75427ab5c46bfe1c7a2e936a6f99c780e0491998630a1a47a43ab8c2c"
+    },
+    {
+      "source": "docs/v6.15.0-tag-impact.md",
+      "english": "docs/en/v6.15.0-tag-impact.md",
+      "source_sha256": "d90fd754c5f51aa92231559b3197f2359f8da96a7f171b45fd1e8133ddd45f8c"
     }
   ]
 }

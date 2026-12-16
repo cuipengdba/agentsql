@@ -1756,5 +1756,22 @@
   "无法确认策略版本。请检查代理是否保留 ETag 和 If-Match，再刷新并重新选择。": "The revision could not be confirmed. Check that your proxy preserves ETag and If-Match, then refresh and reselect the policy.",
   "无法确认登记结果。请先核对最新策略、PostgreSQL 目录和绑定器状态，避免重复登记。": "Enrollment is unconfirmed. Check the latest policy, PostgreSQL catalog and binder status before another attempt.",
   "登记请求被拒绝。请核对策略和版本信息，刷新后重新选择。": "Enrollment was rejected. Check the policy and revision, refresh and reselect the policy.",
-  "登记可能已生效。请先核对最新策略，确认仍未登记后再重新选择。": "Enrollment may already have succeeded. Check the latest policy and reselect it only if it remains unenrolled."
+  "登记可能已生效。请先核对最新策略，确认仍未登记后再重新选择。": "Enrollment may already have succeeded. Check the latest policy and reselect it only if it remains unenrolled.",
+  "请输入有效的标签标识。": "Enter a valid tag key.",
+  "当前工作空间中没有这个标签。": "This tag was not found in this workspace.",
+  "标签关联超过 256 条，未展示部分结果。请按单条策略核对。": "More than 256 column associations. Review individual policies. No partial list is shown.",
+  "清单快照已过期，请重新读取。": "This snapshot has expired. Read the list again.",
+  "无法核对清单，请检查权限或稍后重试。": "Could not verify this list. Check your permissions or try again later.",
+  "此标签还没有关联列。": "No columns are linked to this tag.",
+  "涉及策略": "Policies",
+  "当前登记": "Current",
+  "需重新核对": "Review needed",
+  "部分登记已过期，请重新核对策略修订、对象绑定和输出列。": "Some enrollments are stale. Recheck policy revisions, object bindings and output columns.",
+  "登记修订": "Enrolled revision",
+  "清单标签标识": "Tag key for impact list",
+  "输入标签标识": "Enter a tag key",
+  "读取清单": "Read list",
+  "收起清单": "Hide list",
+  "只读核对当前工作空间的登记，快照显示 1 分钟。实际访问权限请到有效权限中心核对。": "Read-only enrollment snapshot for this workspace. It expires after one minute. Check Effective Access for actual permissions.",
+  "查看标签影响": "View tag impact"
 }
