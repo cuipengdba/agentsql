@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.18.0]
+
+- [Metric publication and restore review](docs/en/v6.18.0-metric-review.md) · Compare aggregates, dimensions, relationships and verified questions before publication or restore.
+
 ## [v6.17.0]
 
 - [Confirming metric intent](docs/en/v6.17.0-metric-intent.md) · When wording differs from the verified question, confirm the fixed metric or return to free-form Q&A.

@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.18.0]
+
+- [指标发布与恢复对比](docs/v6.18.0-metric-review.md) · 发布或恢复前对照聚合、维度、关联和已验证问题的变化。
+
 ## [v6.17.0]
 
 - [问数指标口径确认](docs/v6.17.0-metric-intent.md) · 提问与固定指标的已验证问题不一致时，先核对口径，再选择使用指标或返回自由提问。

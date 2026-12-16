@@ -96,7 +96,25 @@
     <p id="metric-status" role="status"></p>
     <div class="account-actions"><button id="metric-close" type="button" data-i18n="formCancel">关闭</button><button id="metric-save" class="primary" type="submit" data-i18n="save">保存</button></div>
   </form>
+  <p id="metric-review-state" role="status"></p>
   <div class="account-actions"><button id="metric-publish" type="button" data-i18n="metricPublish">发布草稿</button></div>
   <div id="metric-versions"></div>
+</dialog>
+<dialog id="metric-review-dialog" class="account-dialog" aria-labelledby="metric-review-title" aria-describedby="metric-review-meta">
+  <h2 id="metric-review-title"></h2>
+  <p id="metric-review-meta"></p>
+  <table aria-labelledby="metric-review-title">
+    <thead><tr>
+      <th scope="col" data-i18n="metricReviewField">口径内容</th>
+      <th scope="col" id="metric-review-current"></th>
+      <th scope="col" id="metric-review-next"></th>
+    </tr></thead>
+    <tbody id="metric-review-rows"></tbody>
+  </table>
+  <div id="metric-review-notes"></div>
+  <div class="account-actions">
+    <button id="metric-review-back" type="button" data-i18n="metricReviewCancel">返回编辑</button>
+    <button id="metric-review-confirm" class="primary" type="button"></button>
+  </div>
 </dialog>
 </body></html>

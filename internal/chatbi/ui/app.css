@@ -55,3 +55,16 @@
 #metric-intent-dialog dd+dt{margin-top:12px}
 #metric-intent-question{max-height:22dvh;overflow:auto}
 #metric-intent-dialog .account-actions{margin-top:20px;flex-wrap:wrap}
+#metric-review-state:not(:empty){margin:12px 0;color:var(--text);font-weight:600}
+#metric-review-dialog{width:min(800px,calc(100vw - 32px));overflow-wrap:anywhere}
+#metric-review-dialog #metric-review-meta{margin:6px 0 16px}
+#metric-review-dialog table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+#metric-review-dialog th,#metric-review-dialog td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);white-space:pre-wrap}
+#metric-review-dialog th:first-child{width:24%}
+#metric-review-dialog thead th{background:var(--aside)}
+#metric-review-dialog .metric-review-change td:last-child{background:var(--hover)}
+#metric-review-dialog small{display:block;font-weight:500;color:var(--accent)}
+#metric-review-dialog ol{margin:0;padding-left:1.4em}
+#metric-review-notes p{margin-top:8px}
+#metric-review-dialog .account-actions{margin-top:18px;flex-wrap:wrap}
+@media(max-width:540px){#metric-review-dialog{padding:14px}#metric-review-dialog th,#metric-review-dialog td{padding:7px 4px;font-size:13px}}
