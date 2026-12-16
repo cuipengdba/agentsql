@@ -68,8 +68,8 @@ def digest(path):
 
 
 def run():
-    version = "v6.10.1"
-    source = "9978180b7b00b4629f1b2d663c9bcc815b744815"
+    version = "v6.13.0"
+    source = "3688ed29efd8657969356ed434d40f7178708a51"
     archive = Path(os.environ["AGENTSQL_QA_NATIVE_ARCHIVE"])
     print("PACKAGED_NATIVE_SHA256="+digest(archive), flush=True)
     assert digest(MODEL_ROOT/MODEL) == "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
@@ -84,7 +84,7 @@ def run():
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(root, filter="data")
         binaries = root/f"agentsql-{version}-linux-amd64"
-        network = "v61001-local-qa-" + secrets.token_hex(4)
+        network = "v61300-local-qa-" + secrets.token_hex(4)
         docker("network", "create", "--subnet", "10.249.212.0/28", network)
         stack.callback(docker, "network", "rm", network, check=False)
         pgpass, gwpass, qapass, readerpass = (secrets.token_hex(20) for _ in range(4))
@@ -349,7 +349,7 @@ allow_gateway_http: true
             history_status == 200 and json.loads(history_body).get("data") is None
         ), f"Unexpected access to revoked history: HTTP {history_status}"
         assert export_status in (401, 403, 404, 502, 503), f"Unexpected access to revoked export: HTTP {export_status}"
-        print("V61001_EFFECTIVE_ACCESS=PASS table_allow=true table_deny=true mask=true ceiling_preview=true"
+        print("V61300_EFFECTIVE_ACCESS=PASS table_allow=true table_deny=true mask=true ceiling_preview=true"
               f" ceiling_applied=true history_http={history_status} export_http={export_status}", flush=True)
 
         audit_ids = {
@@ -359,7 +359,7 @@ allow_gateway_http: true
         assert len(audit_ids) == 4
         audit = document(gw_http, "/api/v1/audit", token=admin)
         assert "agentsql_revocation_probe" in json.dumps(audit) and "systemvar_rows" in json.dumps(audit)
-        print("V61001_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true", flush=True)
+        print("V61300_REAL_DELIVERY=PASS gateway=true chatbi=true combined=true stale_version_blocked=true", flush=True)
 
 
 if __name__ == "__main__":
