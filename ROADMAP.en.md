@@ -10,7 +10,26 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
-## v6 series plan
+## v6.11.0–v6.20.0 development plan
+
+This plan starts with an administrator who needs to know which permissions actually changed after a partial submission. The next milestones connect policy inspection, controlled Q&A and upgrade recovery. Each row describes a target. Only published releases count as delivered.
+
+| Version | User task | Delivery | Key checks |
+| --- | --- | --- | --- |
+| v6.11.0 | Policy change receipts | Show individual outcomes and keep only unattempted changes for review. | On a conflict or lost response at item two, never replay item one or send item three. Clear the receipt when switching scope. |
+| v6.12.0 | Finding policies at scale | Navigate agents, data sources and policies beyond the first page while keeping a scoped review queue. | Reach item 101, keep pending items across pages and ignore late responses from a previous scope. |
+| v6.13.0 | Reviewing remaining grants | Check which allow and deny policies still match a specific PostgreSQL table in one metadata snapshot. | Cover wildcards, deny precedence, no matches, missing privileges and size limits without executing SQL. |
+| v6.14.0 | PostgreSQL column enrollment | Review column bindings and revisions through the existing enrollment API in the policy console. | Use a real PostgreSQL instance to check enrollment, stale revisions and preservation of structured policies. |
+| v6.15.0 | Data tag impact inventory | Group tagged columns by policy and flag stale registrations for review. | Isolate workspaces, surface stale or oversized results and perform no writes during inspection. |
+| v6.16.0 | Task grant review inbox | Find pending reviews by actor and state, including deadlines and ticket references. | Cover duplicate review, role changes and expiry. Keep SQL out of the list. |
+| v6.17.0 | Confirming metric intent | Ask whether to use a fixed metric or return to a free-form question when the wording differs. | Extra date conditions cannot be silently ignored. Cancellation must send no question. |
+| v6.18.0 | Metric publication and restore review | Compare aggregates, dimensions, relationships and verified questions before publication or restore. | Block stale or unsaved drafts and show differences before restoring a revision. |
+| v6.19.0 | Grouped Q&A regression checks | Extend scalar regression checks to compare bounded dimension and value pairs. | Test duplicates, missing groups, precision, truncation and denials without disclosing raw results in summaries. |
+| v6.20.0 | Signed rollout evidence | Sign deployment snapshots and check the relationship between pre-upgrade, post-upgrade and recovery stages. | Reject incorrect keys, tampering, mixed deployments and reordered stages. Identify legacy evidence as unverified. |
+
+Each release uses the previous official package as its upgrade baseline. Require exact-commit CI, signed archives, offline installation, upgrade and rollback on both architectures, public download checks and a static website demo. Database and identity support remains limited to verified paths.
+
+## v6.0.0–v6.10.0 milestones
 
 | Version | Target |
 | --- | --- |
@@ -30,6 +49,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 | version | Status | confirmed or target range |
 | --- | --- | --- |
+| v6.10.1 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v6.10.1) | [Policy submission fix](docs/en/v6.10.1-policy-commit.md) |
 | v6.0.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v6.0.0) | [Agent Effective Access Center](docs/en/v6.0.0-effective-access.md) |
 | v5.20.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.20.0) | [Three-mode delivery verification](docs/en/v5.20.0-delivery-baseline.md) |
 | v5.1.0 | [Released](https://github.com/cuipengdba/agentsql/releases/tag/v5.1.0) | [Temporary grant inventory and diagnostics](docs/en/v5.1.0-design.md) |
