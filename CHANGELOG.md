@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.13.0]
+
+- [撤权后的剩余授权复核](docs/v6.13.0-revocation-review.md) · 按 PostgreSQL 表名复核仍匹配的允许和拒绝策略，查清通配授权是否还在生效。
+
 ## [v6.12.0]
 
 - [大规模授权检索](docs/v6.12.0-policy-navigation.md) · 按名称、对象名或 ID 跨页查找，同一授权范围内翻页和筛选都保留待办。

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.13.0]
+
+- [Reviewing remaining grants](docs/en/v6.13.0-revocation-review.md) · Look up a PostgreSQL table after a revocation to identify remaining allow and deny policies, including wildcards.
+
 ## [v6.12.0]
 
 - [Finding policies at scale](docs/en/v6.12.0-policy-navigation.md) · Find agents, data sources and policies beyond the first page. Keep pending changes when filtering or paging in one scope.
