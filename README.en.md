@@ -27,6 +27,7 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | **Policy changes** | Find a rule, check each write and see which wildcard grants still match. [Search](docs/en/v6.12.0-policy-navigation.md) · [Receipts](docs/en/v6.11.0-policy-receipts.md) · [Revocation](docs/en/v6.13.0-revocation-review.md) |
 | **Column and task grants** | Enroll PostgreSQL column uses, review tag associations and prioritize tasks by expiry. [Columns](docs/en/v6.14.0-pg-column-enrollment.md) · [Tag impact](docs/en/v6.15.0-tag-impact.md) · [Inbox](docs/en/v6.16.0-approval-inbox.md) |
 | **Q&A metrics** | Confirm a metric, compare definitions before publishing and test each group independently. [Intent](docs/en/v6.17.0-metric-intent.md) · [Versions](docs/en/v6.18.0-metric-review.md) · [Groups](docs/en/v6.19.0-grouped-regression.md) |
+| **[Personal BI screen](docs/en/v6.20.0-bi-screen.md)** | Save 1–6 results from one conversation as a personal dashboard. Opening or refreshing the screen reruns each query under current permissions and shows its audit ID on the card. |
 | **Rollout evidence** | Verify signed records and separately check versions, configuration and service readiness. [Verify snapshots](docs/en/v6.20.0-signed-rollout.md) |
 | **[Multi-instance upgrade and recovery checks](docs/en/v6.10.0-rollout.md)** | Check instances, versions and readiness before and after an upgrade and following recovery in Gateway, Q&A or combined mode. |
 | **[MySQL single-table metrics](docs/en/v6.9.0-mysql-metrics.md)** | Choose a published MySQL metric and a frequent question. Check the version and audit ID for each authorized aggregate. |
@@ -54,6 +55,14 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 | ![Native multi-measure chart in v4.26.0](website/public/assets/screenshots/chart-per-measure-units-v426-zh.png) | ![v4.16.0 native Q&A test showing synthetic East China orders with masked email addresses](website/public/assets/screenshots/native-q5-masked-result-v416-zh.png) |
 
 [See the actual Chinese product screens](https://agentsql.cn/en/#qa-gallery)
+
+## Build a personal BI screen from Q&A
+
+Select **Generate BI screen** below a result. Choose results from the same conversation, name the screen and its cards, then select **Save and generate**. To return later, open the saved dashboard under **Dashboards** and select **Present on screen**. [See the steps and display limits](docs/en/v6.20.0-bi-screen.md)
+
+The example uses synthetic data and the English interface. The default language is Simplified Chinese.
+
+![Personal BI screen](website/public/assets/screenshots/bi-screen-620-en.png)
 
 ## Capabilities and acceptance scope
 

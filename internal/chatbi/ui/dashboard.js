@@ -1,9 +1,11 @@
+import { setupBIScreen, canPresent } from './bi-screen.js';
 import { chartSeries, renderChart, pieAllowed } from './chart.js';
 
 export function setupDashboard({ api, t, node, get }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
   let metricVersions = {};
   const $ = get;
+  const screen = setupBIScreen({api, node});
   const key = () => crypto.randomUUID().replaceAll('-', '');
   const listSearch = node('input'); listSearch.type = 'search'; listSearch.maxLength = 120;
   const sidebar = node('div', undefined, 'dashboard-sidebar');
@@ -24,12 +26,12 @@ export function setupDashboard({ api, t, node, get }) {
     $('dashboard-status').classList.toggle('error', error);
   };
   Object.assign(labels['zh-CN'], {
-    share:'共享给成员', viewers:'工作空间成员 ID，以逗号分隔', saveShare:'保存共享',
+    present:'大屏展示', share:'共享给成员', viewers:'工作空间成员 ID，以逗号分隔', saveShare:'保存共享',
     sharedRefresh:'刷新共享看板', shareLink:'共享链接',
     sharedUnavailable:'当前权限下无法读取这张图表。', shareUnavailable:'当前无法打开共享看板。',
   });
   Object.assign(labels.en, {
-    share:'Share with members', viewers:'Workspace member IDs, comma-separated', saveShare:'Save sharing',
+    present:'Present on screen', share:'Share with members', viewers:'Workspace member IDs, comma-separated', saveShare:'Save sharing',
     sharedRefresh:'Refresh shared dashboard', shareLink:'Shared link',
     sharedUnavailable:'This chart is unavailable under current permissions.', shareUnavailable:'This shared dashboard is unavailable.',
   });
@@ -38,7 +40,13 @@ export function setupDashboard({ api, t, node, get }) {
   const viewerInput = node('input'); viewerInput.type = 'text'; viewerInput.maxLength = 176;
   const saveShare = node('button'); saveShare.type = 'button';
   const shareLink = node('a'); shareLink.hidden = true;
-  toolbar.append(shareButton);
+  const present = node('button');
+  present.id = 'bi-present'; present.type = 'button';
+  present.onclick = () => {
+    // Open the saved version separately. Do not replace edits in this form.
+    if (active && selected?.id) screen.fromDashboard(selected.id);
+  };
+  toolbar.append(present, shareButton);
   toolbar.after(sharePanel);
   sharePanel.append(viewerInput, saveShare, shareLink);
   const sharedPanel = node('section', undefined, 'dashboard-shared'); sharedPanel.hidden = true;
@@ -127,6 +135,7 @@ export function setupDashboard({ api, t, node, get }) {
   }
   const hidden = () => {
     closeSharing();
+    screen.close();
     active = false;
     $('dashboards').hidden = true;
     $('dashboards-nav').classList.remove('active');
@@ -306,6 +315,8 @@ export function setupDashboard({ api, t, node, get }) {
     $('dashboard-kind').hidden = preview;
     $('dashboard-name').disabled = preview;
     $('dashboard-form').querySelector('[type="submit"]').hidden = preview;
+    present.hidden = !canPresent(selected);
+    present.textContent = label('present');
     previewButton.textContent = label(preview ? 'edit' : 'preview');
   }
   addTab.onclick = () => {
@@ -346,7 +357,9 @@ export function setupDashboard({ api, t, node, get }) {
         chart_selection: configuration.chart_selection, tab_id: activeTab, span: 1 });
       renderCards();
     },
+    generate: (answers, id) => screen.fromChat(answers, id),
     setRecords(chat) {
+      screen.close();
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();
     },

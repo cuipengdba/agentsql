@@ -68,6 +68,8 @@ jobs:
         run: node --test scripts/tests/chatbi-chart.test.cjs
       - name: Test fixed metric intent in the native question form
         run: node --test scripts/tests/chatbi-metric-intent.test.cjs
+      - name: Test private BI screen generation and fail-closed refresh
+        run: node --test scripts/tests/chatbi-bi-screen.test.cjs
       - name: Test metric publication and restore review
         run: node --test scripts/tests/chatbi-metric-review.test.cjs
       - name: Reject binder bundles without an independent trust anchor

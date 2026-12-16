@@ -324,9 +324,45 @@ def execute():
             assert isinstance(rejected, str) or isinstance(rejected, dict) and "sql" not in rejected and "data" not in rejected
             assert all(item["id"] != grouped["id"] for item in bi("/agentsql/metrics/available/10"))
             bi("/table_relation/save/10", graph)
+
+            # Restoring the relation graph revises the source binding. Both
+            # records must come from this revision so only the later table
+            # revocation can invalidate the second card.
+            total = bi(metric_url + "/ask", {**grouped_input, "question": "计算订单总金额"})
+            regional = bi(grouped_url + "/ask", grouped_input)
+            cards = [
+                {"id": "1", "kind": "table", "title": "Total", "record_id": total["id"]},
+                {"id": "2", "kind": "bar", "title": "By region", "record_id": regional["id"]},
+            ]
+            saved = bi("/agentsql/dashboards", {"name": "Sales", "cards": cards})
+            assert saved["revision"] == 1 and saved["cards"] == cards and "results" not in saved
+            dashboard_path = "/agentsql/dashboards/" + saved["id"]
+            audits = {total["data"]["audit_id"], regional["data"]["audit_id"]}
+            assert len(audits) == 2 and min(audits) > 0
+            for _ in range(2):
+                view = bi(dashboard_path)
+                assert view["revision"] == saved["revision"] and view["cards"] == cards
+                results = view["results"]
+                assert set(results) == {"1", "2"}
+                assert [Decimal(str(row["value"])) for row in results["1"]["data"]] == [Decimal("60")]
+                assert sorted((row["dimension"], Decimal(str(row["value"]))) for row in results["2"]["data"]) == [
+                    ("East", Decimal("80")), ("West", Decimal("20"))]
+                for card in results.values():
+                    assert card["audit_id"] > 0 and card["audit_id"] not in audits and not card["truncated"]
+                    audits.add(card["audit_id"])
+            print("PRIVATE_DASHBOARD_REFRESH=PASS cards=2 reads=2 fresh_audits=4", flush=True)
+
             encoded_regions = urlsafe_b64encode(b"metric-regions").decode().rstrip("=")
             req(gateway_base, "/api/v1/policies/metric-regions", auth=gw_auth, method="DELETE", expected=(200, 204),
                 extra_headers={"If-Match": f'"policy-{encoded_regions}-r{region_policy["revision"]}"'})
+            # Orders alone remain readable. Never return that first card as
+            # a partial response after access to service_regions is removed.
+            remaining = bi(f"/chat/record/{total['id']}/data")
+            assert Decimal(str(remaining["data"][0]["value"])) == Decimal("60")
+            assert remaining["audit_id"] > 0 and remaining["audit_id"] not in audits
+            denied = json.loads(req(chat_base, "/api/v1" + dashboard_path, auth=auth, expected=403))
+            assert denied == "Controlled query was not authorized or could not be audited"
+            print("PRIVATE_DASHBOARD_PARTIAL_WITHDRAWAL=PASS orders_readable=true dashboard_http=403", flush=True)
             rejected = bi(grouped_url + "/ask", grouped_input, expected=(403, 404))
             assert isinstance(rejected, str) or isinstance(rejected, dict) and "sql" not in rejected and "data" not in rejected
             assert all(item["id"] != grouped["id"] for item in bi("/agentsql/metrics/available/10"))

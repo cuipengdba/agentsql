@@ -11,6 +11,7 @@ The current release is **v6.20.0**. See the [official release notes](https://git
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
 | Connect a directory, offboard users, or issue an Agent workload key | [Identity lifecycle](v6.1.0-identity-lifecycle.md) |
 | Restrict PostgreSQL column grants using tags | [Data tags](v6.2.0-data-tags.md) |
+| Save 1–6 results from one Q&A conversation and present them in full screen | [Personal BI screen](v6.20.0-bi-screen.md) |
 | Sign deployment snapshots and check the relationship between pre-upgrade, post-upgrade and recovery stages. | [Signed rollout evidence](v6.20.0-signed-rollout.md) |
 | Extend scalar regression checks to compare bounded dimension and value pairs. | [Grouped Q&A regression checks](v6.19.0-grouped-regression.md) |
 | Compare aggregates, dimensions, relationships and verified questions before publication or restore. | [Metric publication and restore review](v6.18.0-metric-review.md) |

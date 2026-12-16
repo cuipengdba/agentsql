@@ -4,6 +4,7 @@
 
 ## [v6.20.0]
 
+- [Personal BI screen](docs/en/v6.20.0-bi-screen.md) · Choose 1–6 results from one conversation to display as metrics, charts or tables. Opening or refreshing the screen reruns each query under current permissions and shows its audit ID on the card.
 - [Signed rollout evidence](docs/en/v6.20.0-signed-rollout.md) · Sign deployment snapshots and check the relationship between pre-upgrade, post-upgrade and recovery stages.
 
 ## [v6.19.0]

@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL（智盾）：AI 问数 Agent 与 MCP Server 安全网关">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=5.3.0">
+  <link rel="stylesheet" href="/assets/app.css?v=6.20.0">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -69,7 +69,7 @@
         <div class="hero-copy">
           <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v6.20.0</div>
           <h1>独立 AI 问数<br>精细数据权限控制</h1>
-          <p class="hero-lead">在 AgentSQL 自有工作台提问、追问、看图表。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。 使用<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.4.0-design.md">已发布指标口径</a>可按固定规则汇总数据并查阅审计。</p>
+          <p class="hero-lead">在 AgentSQL 工作台提问、追问，把多次问数的结果组合成个人 BI 大屏。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。使用<a href="https://github.com/cuipengdba/agentsql/blob/main/docs/v5.4.0-design.md">已发布指标口径</a>可按固定规则汇总数据并查阅审计。</p>
           <div class="hero-actions">
             <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
             <a class="button button-secondary" href="#product">查看权限控制</a>
@@ -139,8 +139,12 @@
 
     <section id="qa-gallery" class="section" aria-labelledby="qa-gallery-title">
       <div class="container">
-        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL 自有界面与功能示意</h2><p>查看原生问数的多指标图表，以及行级权限和脱敏在真实界面中的效果。</p></div>
+        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL 自有界面与功能示意</h2><p>从一条问数结果到一张经营大屏，查看数据权限和脱敏如何影响展示。</p></div>
         <div class="qa-gallery">
+          <figure class="qa-shot qa-screen">
+            <a class="media-frame" href="/assets/screenshots/bi-screen-620-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/bi-screen-620-zh.png" width="1600" height="1080" loading="lazy" decoding="async" alt="销售经营大屏展示销售额、订单量、月度趋势、区域分布和渠道明细"></a>
+            <figcaption><strong>从问数生成个人 BI 大屏</strong><span>在同一次对话里勾选 1 至 6 项结果，生成指标卡、趋势图、柱状图和明细表。打开或刷新时逐卡复核权限并记录审计，任一卡片读取失败就清空整屏。</span><span>产品截图使用合成数据。官网仅作静态展示。</span><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/v6.20.0-bi-screen.md">查看大屏操作说明 →</a></figcaption>
+          </figure>
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/chart-per-measure-units-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/chart-per-measure-units-v426-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="同一张图表展示数量与百分比，保留各指标的单位。"></a><figcaption><strong>真实界面 · 多指标图表单位</strong><span>同一张图表展示数量与百分比，保留各指标的单位。</span></figcaption></figure>
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/native-q5-masked-result-v416-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/native-q5-masked-result-v416-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="AgentSQL 自有问数界面只返回华东合成订单并脱敏邮箱。"></a><figcaption><strong>真实界面 · 行级访问与邮箱脱敏</strong><span>v4.16.0 原生验收截图。成员只看到华东合成订单，邮箱按策略脱敏。</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-native-qa-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-native-qa-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="员工用自然语言提问，可回看图表、SQL 和审计。"></a><figcaption><strong>功能示意 · 从问题到结果</strong><span>员工用自然语言提问，可回看图表、SQL 和审计。</span></figcaption></figure>

@@ -1,4 +1,5 @@
 import { resultChartPanel } from './chart.js';
+import { screenSource } from './bi-screen.js';
 import { setupDashboard } from './dashboard.js';
 import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
@@ -356,6 +357,14 @@ function show(chat){
         }));
       }
       answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_id}`,'audit'));
+      if (screenSource(record)) {
+        const generate = node('button',lang === 'en' ? 'Generate BI screen' : '生成 BI 大屏','export-button bi-generate');
+        generate.type = 'button';
+        generate.onclick = () => {
+          if (!controller && answer.isConnected) dashboard.generate(chat.records,record.id);
+        };
+        answer.append(generate);
+      }
       for(const format of ['csv','xlsx']){
         const exportButton=node('button',t(format==='csv'?'exportCSV':'exportXLSX'),'export-button');
         exportButton.type='button';exportButton.onclick=()=>void downloadExport(record.id,chat.id,format,exportButton);answer.append(exportButton);

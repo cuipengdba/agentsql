@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://agentsql.cn/assets/promo/agentsql-overview-zh.jpg">
   <meta name="twitter:image:alt" content="AgentSQL: AI data Q&amp;A agent and MCP Server security gateway">
   <link rel="icon" href="/favicon.svg?v=3.6.0" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=5.3.0">
+  <link rel="stylesheet" href="/assets/app.css?v=6.20.0">
   <script src="/assets/app.js?v=3.6.0" defer></script>
 </head>
 <body>
@@ -69,7 +69,7 @@
         <div class="hero-copy">
           <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v6.20.0</div>
           <h1>Independent AI data Q&amp;A<br>Fine-grained access control</h1>
-          <p class="hero-lead">Ask, follow up, and chart results in AgentSQL’s own workspace. Each query applies current table, row, and column permissions, masking, and audit. External AI clients connect through the standalone MCP security gateway. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v5.4.0-design.md">Published metric definitions</a> keep reports consistent and link queries to their audit records.</p>
+          <p class="hero-lead">Ask questions, follow up, and combine answers on a personal BI screen in AgentSQL. Each query applies current table, row, and column permissions, masking, and audit. External AI clients connect through the standalone MCP security gateway. <a href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v5.4.0-design.md">Published metric definitions</a> keep reports consistent and link queries to their audit records.</p>
           <div class="hero-actions">
             <a class="button button-primary" href="/en/demo/qa/">Try Q&amp;A demo</a>
             <a class="button button-secondary" href="#product">See access controls</a>
@@ -139,8 +139,12 @@
 
     <section id="qa-gallery" class="section" aria-labelledby="qa-gallery-title">
       <div class="container">
-        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL product screens and illustrations</h2><p>See native multi-measure charts and how row-level permissions and masking appear in the actual workspace.</p></div>
+        <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL product screens and illustrations</h2><p>See how answers become a sales dashboard and how permissions and masking affect what you see.</p></div>
         <div class="qa-gallery">
+          <figure class="qa-shot qa-screen">
+            <a class="media-frame" href="/assets/screenshots/bi-screen-620-en.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/bi-screen-620-en.png" width="1600" height="1080" loading="lazy" decoding="async" alt="Sales screen with revenue, order count, monthly trend, regional distribution and channel details"></a>
+            <figcaption><strong>Turn answers into a personal BI screen</strong><span>Select 1 to 6 results from a conversation to show metrics, trends, bars and detail tables. Opening or refreshing checks access and audits each query. If a card fails, the whole screen clears.</span><span>The screenshot uses synthetic data. This site shows a static example.</span><a class="usage-link" href="https://github.com/cuipengdba/agentsql/blob/main/docs/en/v6.20.0-bi-screen.md">Read the BI screen guide →</a></figcaption>
+          </figure>
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/chart-per-measure-units-v426-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/chart-per-measure-units-v426-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="The chart displays counts and percentages with a unit for each measure."></a><figcaption><strong>Real UI · Chart units per measure</strong><span>The chart displays counts and percentages with a unit for each measure.</span></figcaption></figure>
           <figure class="qa-shot"><a class="media-frame" href="/assets/screenshots/native-q5-masked-result-v416-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/native-q5-masked-result-v416-zh.png" width="1440" height="960" loading="lazy" decoding="async" alt="AgentSQL native Q&amp;A shows synthetic East China orders with masked emails."></a><figcaption><strong>Real UI · Row permissions and email masking</strong><span>v4.16.0 native acceptance capture. The member sees synthetic orders for East China, with emails masked by policy.</span></figcaption></figure>
           <figure class="qa-shot qa-shot-concept"><a class="media-frame" href="/assets/promo/agentsql-native-qa-zh.jpg" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/agentsql-native-qa-zh.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="An employee asks in natural language and reviews the chart, SQL, and audit."></a><figcaption><strong>Illustration · From question to result</strong><span>An employee asks in natural language and reviews the chart, SQL, and audit.</span></figcaption></figure>

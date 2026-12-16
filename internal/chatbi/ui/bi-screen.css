@@ -1,0 +1,100 @@
+/* The BI presentation is self-contained so a light workspace can project a dark screen. */
+#bi-builder {
+  box-sizing: border-box;
+  width: min(630px, calc(100vw - 28px));
+  max-height: 91dvh;
+  overflow: auto;
+  border: 1px solid var(--line); border-radius: 18px;
+  color: var(--text); background: var(--panel); box-shadow: 0 22px 70px #00142345;
+  padding: clamp(16px, 3vw, 28px);
+}
+#bi-builder::backdrop {background:#08172575}
+#bi-builder h2 {font-size:23px; margin:0 0 12px}
+#bi-builder form {display:grid; gap:10px}
+#bi-builder #bi-title {width:100%; margin-bottom:8px; padding:9px 10px}
+#bi-builder form > label {font-size:13px; font-weight:650}
+#bi-builder p {font-size:14px; color:var(--muted); line-height:1.6; margin:6px 0 0}
+#bi-builder fieldset {border: 0; min-width: 0; margin: 4px 0; padding: 0}
+#bi-builder legend {padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 650}
+#bi-builder .bi-choice {padding: 11px 0; border-bottom: 1px solid var(--line)}
+#bi-builder .bi-choice label {display:flex; gap:10px; align-items:center; cursor:pointer; font-weight:500}
+#bi-builder .bi-choice label span {overflow-wrap:anywhere; flex:1}
+#bi-builder .bi-choice label small {color:var(--muted); white-space:nowrap}
+#bi-builder input[type=checkbox] {width:17px; height:17px; flex:none; margin:0; accent-color:var(--accent)}
+#bi-builder input:not([type=checkbox]) {box-sizing:border-box; min-width:0; color:var(--text); background:var(--panel); border:1px solid var(--line); font:inherit; border-radius:8px}
+#bi-builder .bi-choice input:not([type=checkbox]) {width:calc(100% - 27px); margin:9px 0 0 27px; padding:8px 10px}
+#bi-builder output {margin-right:auto; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums}
+#bi-builder .bi-controls, #bi-screen .bi-controls {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+#bi-builder button, #bi-screen button {min-height:36px}
+#bi-builder .bi-controls {position:sticky; bottom:0; padding:8px 0; background:var(--panel)}
+#bi-screen {
+  --text:#edf6ff; --muted:#a4bbcf; --accent:#55dfc2; --line:#254157; --panel:#102639;
+  color-scheme: dark;
+  position:fixed; inset:0; margin:0; padding:0; border:0; border-radius:0; overflow:hidden;
+  max-width:none; max-height:none; width:100%; height:100dvh; background:#081725; color:var(--text);
+}
+#bi-screen .bi-frame {
+  background:radial-gradient(ellipse at 8% 0%, #12404c88, transparent 42%),#081725;
+  height:100%; width:100%; overflow:auto; overscroll-behavior:contain; box-sizing:border-box;
+  padding:clamp(16px,2.3vh,36px) clamp(16px,3vw,72px) 32px;
+  font-variant-numeric:tabular-nums;
+}
+#bi-screen .bi-heading {display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin-bottom:clamp(18px,2.7vh,36px)}
+#bi-screen .bi-title-group {display:flex; align-items:center; flex-wrap:wrap; gap:14px 24px; min-width:0; flex:1}
+#bi-screen .bi-wordmark {display:flex; align-items:baseline; color:#e4fbff; letter-spacing:-.6px; font-size:19px; font-weight:720}
+#bi-screen .bi-wordmark i {width:5px; height:12px; border-radius:1px; background:#52e4c4; margin-right:3px}
+#bi-screen .bi-wordmark i:nth-child(2) {height:20px}
+#bi-screen .bi-wordmark i:nth-child(3) {height:16px; margin-right:9px}
+#bi-screen h2 {font-size:clamp(20px,1.85vw,35px); line-height:1.25; letter-spacing:.01em; overflow-wrap:anywhere}
+#bi-status {color:#bbcede; font-size:14px; overflow-wrap:anywhere; max-width:min(100%,540px)}
+#bi-screen button {color:#dcebf9; border:1px solid #365267; background:#102639; border-radius:8px; font-size:13px; padding:7px 15px}
+#bi-screen button:hover {background:#203e54}
+#bi-screen #bi-refresh {color:var(--accent); border-color:#317168; background:#103736}
+#bi-screen :focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+#bi-screen .bi-grid, #bi-screen .bi-grid > div {display:grid; gap:clamp(12px,1.6vh,24px); min-width:0; grid-template-columns:minmax(0,1fr)}
+#bi-screen .bi-grid .bi-kpis {grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+#bi-screen .bi-grid .bi-charts {grid-template-columns:repeat(2,minmax(0,1fr))}
+#bi-screen .bi-grid .bi-charts > :only-child {grid-column:1/-1}
+#bi-screen .bi-grid .bi-tables {grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr))}
+#bi-screen .bi-panel {
+  padding:clamp(16px,1.25vw,30px); min-width:0; border-radius:14px; border:1px solid var(--line);
+  background:linear-gradient(110deg,#102739,#0e2234); overflow-wrap:anywhere;
+}
+#bi-screen .bi-panel-head {display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap}
+#bi-screen h3 {font-size:clamp(15px,1.15vw,22px); line-height:1.3; margin:0; font-weight:620}
+#bi-screen small {font-size:clamp(11px,.82vw,15px); color:var(--muted)}
+#bi-screen .bi-kpis .bi-panel {background:linear-gradient(110deg,#10363f,#102739)}
+#bi-screen .bi-kpis .bi-panel:nth-child(even) {background:linear-gradient(110deg,#172f51,#102739)}
+#bi-screen .bi-kpis h3 {color:#c0d8df; font-weight:500}
+#bi-screen .bi-value {display:block; font-size:clamp(30px,3.05vw,66px); font-weight:640; line-height:1.15; margin-top:10px; color:var(--accent); letter-spacing:-.02em}
+#bi-screen .bi-kpis .bi-panel:nth-child(even) .bi-value {color:#91c7ff}
+#bi-screen .result-chart {border:0; padding:0; background:none; max-width:none; margin:8px 0 0}
+#bi-screen .result-chart figcaption {margin:0; font-size:13px; color:#b9d1e8}
+#bi-screen .result-chart svg {max-height:clamp(220px,29vh,580px)}
+#bi-screen .result-chart polyline {stroke-width:3.6}
+#bi-screen .result-chart circle {stroke:#103447; stroke-width:1; r:6px}
+#bi-screen .chart-label, #bi-screen .chart-value {font-size:14px; fill:#c2d6e6}
+#bi-screen .bi-reading {font:600 16px "Segoe UI",sans-serif; fill:#edf6ff; paint-order:stroke; stroke:#102639; stroke-width:4px; stroke-linejoin:round}
+#bi-screen .chart-axis {stroke:#92b5cd}
+#bi-screen .chart-legend {display:none}
+#bi-screen .bi-table {margin-top:12px; width:100%; overflow:auto}
+#bi-screen table {width:100%; color:var(--text); font-size:clamp(13px,1vw,20px); border-collapse:collapse; background:transparent; line-height:1.45}
+#bi-screen th, #bi-screen td {border:0; padding:8px 14px; text-align:left; background:transparent; border-bottom:1px solid #223c52; white-space:nowrap}
+#bi-screen th {background:#17344b; font-weight:550; color:#bfd5e6}
+#bi-screen tr:last-child td {border-bottom:0}
+#bi-screen .bi-warning {display:block; color:#ffd18c; margin-top:8px; font-size:13px}
+@media (max-width:900px) {
+  #bi-screen .bi-grid .bi-charts {grid-template-columns:minmax(0,1fr)}
+  #bi-screen .bi-heading {gap:12px}
+  #bi-screen .bi-title-group {flex-basis:100%}
+  #bi-screen .bi-controls {margin-left:auto}
+}
+@media (max-width:600px) {
+  #bi-screen .bi-heading, #bi-screen .bi-title-group {display:grid; grid-template-columns:minmax(0,1fr)}
+  #bi-screen .bi-heading, #bi-screen .bi-title-group {gap:8px}
+  #bi-screen .bi-heading h2, #bi-screen #bi-status {margin:0}
+  #bi-screen .bi-reading {font-size:20px}
+  #bi-screen .bi-controls {margin:0}
+  #bi-screen .bi-controls button {padding:7px 10px; flex:auto}
+  #bi-screen .chart-label, #bi-screen .chart-value {font-size:19px}
+}

@@ -27,6 +27,7 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 | **核对策略变更** | 按对象定位规则，核对每一项写入结果，再检查通配规则是否仍允许访问。 [跨页检索](docs/v6.12.0-policy-navigation.md) · [提交回执](docs/v6.11.0-policy-receipts.md) · [撤权复核](docs/v6.13.0-revocation-review.md) |
 | **管理列与临时授权** | 核对 PostgreSQL 列的输出和引用权限，按数据标签查关联，按到期时间处理待办。 [列登记](docs/v6.14.0-pg-column-enrollment.md) · [标签影响](docs/v6.15.0-tag-impact.md) · [审批待办](docs/v6.16.0-approval-inbox.md) |
 | **验证问数口径** | 提问时确认固定指标，发布前对比口径，按地区等维度核对每组结果。 [提问确认](docs/v6.17.0-metric-intent.md) · [版本对比](docs/v6.18.0-metric-review.md) · [分组回归](docs/v6.19.0-grouped-regression.md) |
+| **[个人 BI 大屏](docs/v6.20.0-bi-screen.md)** | 从同一次对话选取 1 至 6 项问数结果，保存为个人仪表板。打开大屏或刷新时，系统按当前权限重新查询，并在每张卡片上显示审计编号。 |
 | **核对升级记录** | 运维方签署升级与恢复记录。验签后仍需核对服务状态、版本和配置。 [快照验签](docs/v6.20.0-signed-rollout.md) |
 | **[多实例升级与恢复核验](docs/v6.10.0-rollout.md)** | 对比网关、问数或组合部署在升级前、升级后及恢复后的实例、版本和就绪状态。 |
 | **[MySQL 单表指标问数](docs/v6.9.0-mysql-metrics.md)** | 在问数工作台选择 MySQL 指标和常用问题，按当前权限汇总单表，核对版本与审计编号。 |
@@ -54,6 +55,14 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 | ![v4.26.0 原生问数的多指标图表](website/public/assets/screenshots/chart-per-measure-units-v426-zh.png) | ![v4.16.0 原生界面实测，成员仅见华东合成订单，邮箱脱敏](website/public/assets/screenshots/native-q5-masked-result-v416-zh.png) |
 
 [查看真实中文产品界面](https://agentsql.cn/#qa-gallery)
+
+## 从问数生成个人 BI 大屏
+
+在问数结果下点击**生成 BI 大屏**，勾选同一对话中的结果，填写大屏名称和卡片标题，再点击**保存并生成**。日后可从**仪表板**打开已保存的配置，点击**大屏展示**。[查看操作步骤和展示限制](docs/v6.20.0-bi-screen.md)
+
+下图使用合成数据，展示默认中文界面。
+
+![个人 BI 大屏](website/public/assets/screenshots/bi-screen-620-zh.png)
 
 ## 产品能力与验收范围
 

@@ -1,6 +1,6 @@
 const svgNS = 'http://www.w3.org/2000/svg';
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const colors = ['#087f8c', '#b65a13', '#7551a8', '#287948'];
+const defaultColors = ['#087f8c', '#b65a13', '#7551a8', '#287948'];
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function element(name, attributes = {}, content = '') {
@@ -89,7 +89,7 @@ export function pieAllowed(series) {
     series.items.some(item => item.value > 0);
 }
 
-export function renderChart(series, type) {
+export function renderChart(series, type, colors = defaultColors, readings = false) {
   const { items, labelField, measures } = series;
   const figure = document.createElement('figure');
   figure.className = 'result-chart';
@@ -157,6 +157,14 @@ export function renderChart(series, type) {
             y: Math.min(y(0), y(value)), width: barWidth, height: Math.abs(y(value) - y(0)), fill: colors[measureIndex] });
         }
         numberTitle(mark, item, measureIndex);
+        if (readings && measures.length === 1 && items.length <= 8 && (type === 'line' || type === 'bar')) {
+          const label = rawLabel(item, measureIndex);
+          if (label.length * 12 + 8 <= width) {
+            const offset = type === 'bar' && value < 0 && y(value) < 255 ? 20 : -13;
+            svg.append(element('text', { x: center, y: y(value) + offset,
+              'text-anchor': 'middle', class: 'bi-reading' }, label));
+          }
+        }
       });
     }
     items.forEach((item, index) => {
