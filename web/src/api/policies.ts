@@ -11,7 +11,7 @@ export function listPolicies(params: PolicyQuery = {}, signal?: AbortSignal): Pr
 }
 
 export function createPolicy(input: PolicyInput): Promise<PolicyView> {
-  return request<PolicyView>({ method: "POST", url: "/policies", data: input });
+  return request<PolicyView>({ method: "POST", url: "/policies", data: input, suppressErrorMessage: true });
 }
 
 export function updatePolicy(id: string, input: PolicyInput, revision: string): Promise<PolicyView> {
@@ -28,10 +28,21 @@ export function deletePolicy(id: string, revision: string): Promise<DeleteView> 
   });
 }
 
+export class PolicyReviewError extends Error {
+  constructor(readonly reason:
+    | "缺少策略版本，请刷新后重新选择"
+    | "策略已变化，请刷新并重新选择"
+    | "此策略含结构化列授权，不能使用普通表单覆盖"
+    | "策略变更不完整，请刷新后重新选择"
+    | "无法核对策略版本，未发起写入。请刷新后重新选择，并检查代理的 ETag 响应头。") {
+    super(reason);
+  }
+}
+
 // The previewed policy, not a newly fetched revision, is the user's intent.
 export async function confirmedPolicyRevision(before: PolicyView, editing: boolean): Promise<string> {
   if (!Number.isSafeInteger(before.revision) || (before.revision ?? 0) < 1) {
-    throw new Error("缺少策略版本，请刷新后重新选择");
+    throw new PolicyReviewError("缺少策略版本，请刷新后重新选择");
   }
   const { data: current, revision } = await requestWithRevision<PolicyView>({
     method: "GET", url: `/policies/${encodeURIComponent(before.id)}`, suppressErrorMessage: true,
@@ -42,16 +53,19 @@ export async function confirmedPolicyRevision(before: PolicyView, editing: boole
       current.object_type !== before.object_type || current.object_name !== before.object_name ||
       current.relation_binding_id !== before.relation_binding_id ||
       current.action !== before.action || current.columns !== before.columns || current.row_filter !== before.row_filter) {
-    throw new Error("策略已变化，请刷新并重新选择");
+    throw new PolicyReviewError("策略已变化，请刷新并重新选择");
   }
   if (editing && (current.legacy_unrepresentable || current.relation_binding_id || current.column_permissions?.length)) {
-    throw new Error("此策略含结构化列授权，不能使用普通表单覆盖");
+    throw new PolicyReviewError("此策略含结构化列授权，不能使用普通表单覆盖");
+  }
+  if (!/^"[^"\s]+"$/.test(revision)) {
+    throw new PolicyReviewError("无法核对策略版本，未发起写入。请刷新后重新选择，并检查代理的 ETag 响应头。");
   }
   return revision;
 }
 
-export function preflightPolicy(input: { agent_id: string; datasource_id: string; sql: string }): Promise<PolicyPreflightView> {
-  return request<PolicyPreflightView>({ method: "POST", url: "/policies/preflight", data: input });
+export function preflightPolicy(input: { agent_id: string; datasource_id: string; sql: string }, signal?: AbortSignal): Promise<PolicyPreflightView> {
+  return request<PolicyPreflightView>({ method: "POST", url: "/policies/preflight", data: input, signal, suppressErrorMessage: true });
 }
 
 export interface MySQLColumnGrant {

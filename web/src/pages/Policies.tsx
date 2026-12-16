@@ -1,12 +1,12 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined, SaveOutlined } from "@ant-design/icons";
 import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag, message } from "antd";
 import type { TableProps } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { listAgents } from "@/api/agents";
 import { me } from "@/api/auth";
 import { listDatasources } from "@/api/datasources";
-import { bindMySQLColumnPolicy, confirmedPolicyRevision, createPolicy, deletePolicy, listPolicies, preflightPolicy, readPolicyRevision, updatePolicy } from "@/api/policies";
+import { bindMySQLColumnPolicy, listPolicies, preflightPolicy, readPolicyRevision } from "@/api/policies";
 import type { MySQLColumnGrant } from "@/api/policies";
 import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, PolicyView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
@@ -15,16 +15,10 @@ import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { PolicyDataTags } from "./PolicyDataTags";
 
-import { apiErrorMessage, httpStatus, isCanceled } from "./config/utils";
-
-type PolicyChangeKind = "create" | "update" | "delete";
-
-interface PolicyChange {
-  kind: PolicyChangeKind;
-  id: string;
-  before?: PolicyView;
-  after?: PolicyInput;
-}
+import { apiErrorMessage, isCanceled } from "./config/utils";
+import { removePending, removesDenial, submitPolicyChanges } from "./policies/commit";
+import type { PolicyChange, PolicyReceipt, PolicyScope } from "./policies/commit";
+import { SubmissionResult, submissionError } from "./policies/SubmissionResult";
 
 interface PolicyFormValues {
   object_type: "database" | "schema" | "table" | "column" | "key" | "key_field";
@@ -62,9 +56,9 @@ function policySummary(value: PolicyView | PolicyInput | undefined): string {
 }
 
 export function Policies() {
-  const locale = useLocaleStore((state) => state.locale);
+  const [agents, setAgents] = useState<AgentView[]>([]);
+  const [datasources, setDatasources] = useState<DatasourceView[]>([]);
   const [canManageTags, setCanManageTags] = useState(false);
-  const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
   useEffect(() => {
     let active = true;
     void me().then(({ permissions }) => {
@@ -74,31 +68,7 @@ export function Policies() {
     });
     return () => { active = false; };
   }, []);
-  const [form] = Form.useForm<PolicyFormValues>();
-  const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
-  const [agents, setAgents] = useState<AgentView[]>([]);
-  const [datasources, setDatasources] = useState<DatasourceView[]>([]);
-  const [agentID, setAgentID] = useState("");
-  const [datasourceID, setDatasourceID] = useState("");
-  const [list, setList] = useState<PolicyView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState<PolicyView | null>(null);
-  const [changes, setChanges] = useState<PolicyChange[]>([]);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [mysqlBinding, setMySQLBinding] = useState<{ policy: PolicyView; revision: string; columns: string[] } | null>(null);
-  const [mysqlOutput, setMySQLOutput] = useState<string[]>([]);
-  const [mysqlReference, setMySQLReference] = useState<string[]>([]);
-  const [bindingBusy, setBindingBusy] = useState(false);
-  const [preflightSQL, setPreflightSQL] = useState("");
-  const [preflightResult, setPreflightResult] = useState<PolicyPreflightView | null>(null);
-  const [preflightLoading, setPreflightLoading] = useState(false);
-  const mountedRef = useRef(true);
-  const listControllerRef = useRef<AbortController | null>(null);
-  const listSequenceRef = useRef(0);
-
+  const [scope, setScope] = useState<PolicyScope>({ agentID: "", datasourceID: "" });
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -120,7 +90,52 @@ export function Policies() {
     };
   }, []);
 
+  // A fresh scope owns its drafts, receipts and pending requests, including A → B → A.
+  return <ScopedPolicies key={JSON.stringify(scope)} {...scope} agents={agents} datasources={datasources} setScope={setScope} canManageTags={canManageTags} />;
+}
+
+function ScopedPolicies({ agentID, datasourceID, agents, datasources, setScope, canManageTags }: PolicyScope & {
+  canManageTags: boolean;
+  agents: AgentView[];
+  datasources: DatasourceView[];
+  setScope: (scope: PolicyScope) => void;
+}) {
+  const locale = useLocaleStore((state) => state.locale);
+  const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
+  const [form] = Form.useForm<PolicyFormValues>();
+  const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
+  const [list, setList] = useState<PolicyView[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editing, setEditing] = useState<PolicyView | null>(null);
+  const [changes, setChanges] = useState<PolicyChange[]>([]);
+  const [receipts, setReceipts] = useState<PolicyReceipt[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mysqlBinding, setMySQLBinding] = useState<{ policy: PolicyView; revision: string; columns: string[] } | null>(null);
+  const [mysqlOutput, setMySQLOutput] = useState<string[]>([]);
+  const [mysqlReference, setMySQLReference] = useState<string[]>([]);
+  const [bindingBusy, setBindingBusy] = useState(false);
+  const [preflightSQL, setPreflightSQL] = useState("");
+  const [preflightResult, setPreflightResult] = useState<PolicyPreflightView | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const mountedRef = useRef(true);
+  const committingRef = useRef(false);
+  const preflightRef = useRef<AbortController | null>(null);
+  const listControllerRef = useRef<AbortController | null>(null);
+  const listSequenceRef = useRef(0);
+
+  const clearPreflight = useCallback(() => {
+    preflightRef.current?.abort();
+    preflightRef.current = null;
+    setPreflightLoading(false);
+    setPreflightResult(null);
+  }, []);
+
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    clearPreflight();
     if (!agentID || !datasourceID) {
       setList([]);
       setFailed(false);
@@ -142,24 +157,22 @@ export function Policies() {
       if (listControllerRef.current === controller) listControllerRef.current = null;
       if (mountedRef.current && sequence === listSequenceRef.current) setLoading(false);
     }
-  }, [agentID, datasourceID]);
+  }, [agentID, datasourceID, clearPreflight]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     void load();
     return () => {
       mountedRef.current = false;
+      preflightRef.current?.abort();
       listControllerRef.current?.abort();
       listSequenceRef.current += 1;
     };
   }, [load]);
 
   const changeScope = (nextAgent: string, nextDatasource: string) => {
-    setAgentID(nextAgent);
-    setDatasourceID(nextDatasource);
-    setChanges([]);
-    setList([]);
-    setPreflightResult(null);
+    if (committingRef.current || bindingBusy) return;
+    setScope({ agentID: nextAgent, datasourceID: nextDatasource });
   };
 
   const openMySQLBinding = async (row: PolicyView) => {
@@ -215,16 +228,21 @@ export function Policies() {
   };
 
   const runPreflight = async () => {
-    if (!agentID || !datasourceID || !preflightSQL.trim()) return;
+    if (!agentID || !datasourceID || !preflightSQL.trim() || committingRef.current) return;
+    clearPreflight();
+    const controller = new AbortController();
+    preflightRef.current = controller;
     setPreflightLoading(true);
-    setPreflightResult(null);
     try {
-      const result = await preflightPolicy({ agent_id: agentID, datasource_id: datasourceID, sql: preflightSQL });
-      if (mountedRef.current) setPreflightResult(result);
+      const result = await preflightPolicy({ agent_id: agentID, datasource_id: datasourceID, sql: preflightSQL }, controller.signal);
+      if (!controller.signal.aborted) setPreflightResult(result);
     } catch (error: unknown) {
-      if (mountedRef.current) void message.error(apiErrorMessage(error, "离线策略预检失败"));
+      if (!controller.signal.aborted) void message.error(apiErrorMessage(error, "离线策略预检失败"));
     } finally {
-      if (mountedRef.current) setPreflightLoading(false);
+      if (preflightRef.current === controller && mountedRef.current) {
+        preflightRef.current = null;
+        setPreflightLoading(false);
+      }
     }
   };
 
@@ -248,10 +266,8 @@ export function Policies() {
   };
 
   const queueChange = (change: PolicyChange) => {
-    setChanges((current) => {
-      const withoutSame = current.filter((item) => item.id !== change.id);
-      return [...withoutSame, change];
-    });
+    if (!mountedRef.current || committingRef.current) return;
+    setChanges((current) => [...removePending(current, change.id), change]);
   };
 
   const queueForm = async () => {
@@ -261,6 +277,7 @@ export function Policies() {
     } catch {
       return;
     }
+    if (!mountedRef.current || committingRef.current) return;
     const objectName = values.object_name;
     const patternError = validateObjectPattern(objectName, values.object_type);
     if (patternError) {
@@ -282,7 +299,8 @@ export function Policies() {
     };
     if (values.object_type === "column") input.columns = columns.join(",");
     if (values.object_type !== "key" && values.object_type !== "key_field" && values.row_filter?.trim()) input.row_filter = values.row_filter.trim();
-    queueChange({ kind: editing ? "update" : "create", id: input.id, before: editing || undefined, after: input });
+    queueChange(editing ? { kind: "update", id: input.id, before: editing, after: input }
+      : { kind: "create", id: input.id, after: input });
     setDrawerOpen(false);
     void message.success("变更已加入待提交清单");
   };
@@ -297,47 +315,31 @@ export function Policies() {
   };
 
   const commit = async () => {
-    if (saving || changes.length === 0) return;
+    if (committingRef.current || changes.length === 0 || bindingBusy || !mountedRef.current) return;
+    committingRef.current = true;
     setSaving(true);
-    let succeeded = 0;
+    clearPreflight();
     try {
-      for (const change of changes) {
-        if (!mountedRef.current) return;
-        if (change.kind === "create" && change.after) {
-          await createPolicy(change.after);
-        } else if (change.kind !== "create" && change.before?.id === change.id) {
-          const revision = await confirmedPolicyRevision(change.before, change.kind === "update");
-          if (!mountedRef.current) return;
-          if (change.kind === "delete") await deletePolicy(change.id, revision);
-          else if (change.after) await updatePolicy(change.id, change.after, revision);
-          else throw new Error("策略变更不完整，请刷新后重新选择");
-        } else {
-          throw new Error("策略变更不完整，请刷新后重新选择");
-        }
-        succeeded += 1;
-      }
-      if (!mountedRef.current) return;
-      setChanges([]);
+      const result = await submitPolicyChanges(changes, { agentID, datasourceID }, () => mountedRef.current);
+      if (!result || !mountedRef.current) return;
+      setChanges(result.pending);
+      setReceipts(result.receipts);
       setPreviewOpen(false);
-      void message.success(`已成功提交 ${succeeded} 项策略变更`);
-    } catch (error: unknown) {
-      if (mountedRef.current) {
-        setChanges((current) => current.slice(succeeded));
-        setPreviewOpen(false);
-        const status = httpStatus(error);
-        const reason = status === 412 || status === 404
-          ? "策略已变化或已删除，请刷新后重新选择"
-          : status === 428 ? "未收到策略版本，请检查控制台版本及代理请求头" : apiErrorMessage(error, "策略保存失败");
-        void message.error(`提交在第 ${succeeded + 1} 项停止，已成功 ${succeeded} 项：${reason}`);
-      }
+      const error = submissionError(result.receipts, locale);
+      if (error) void message.error(error);
+      else void message.success(`已成功提交 ${result.receipts.length} 项策略变更`);
     } finally {
+      committingRef.current = false;
       if (mountedRef.current) {
         setSaving(false);
+        // Never offer a stale row for re-selection if the refresh fails.
+        setList([]);
         void load();
       }
     }
   };
 
+  const busy = saving || bindingBusy;
   const selectedDatasource = datasources.find((source) => source.id === datasourceID);
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
@@ -352,18 +354,20 @@ export function Policies() {
         && <Button type="link" size="small" disabled={changes.length > 0 || saving} onClick={() => setTagPolicy(row)}>
           {localeText("数据标签", "Data tags", locale)}
         </Button>}
-      <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
+      <Button type="link" size="small" disabled={busy || loading || failed} icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" disabled={busy || loading || failed} icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
   ];
 
   const hasColumnPolicy = list.some((policy) => policy.object_type === "column") || changes.some((change) => change.after?.object_type === "column");
 
   return (
-    <PageContainer title="权限" subtitle="配置 Agent 可访问的数据库对象与列级白名单" extra={<Space><Button icon={<SaveOutlined />} disabled={changes.length === 0} onClick={() => setPreviewOpen(true)}>提交变更 ({changes.length})</Button><Button type="primary" icon={<PlusOutlined />} disabled={!agentID || !datasourceID} onClick={openCreate}>新增策略</Button></Space>}>
+    <PageContainer title="权限" subtitle="配置 Agent 可访问的数据库对象与列级白名单" extra={<Space><Button icon={<SaveOutlined />} disabled={changes.length === 0 || busy} onClick={() => setPreviewOpen(true)}>提交变更 ({changes.length})</Button><Button type="primary" icon={<PlusOutlined />} disabled={!agentID || !datasourceID || busy} onClick={openCreate}>新增策略</Button></Space>}>
       <section className="cfg-scope-filter">
-        <Select className="cfg-scope-select" allowClear showSearch optionFilterProp="label" value={agentID || undefined} placeholder="先选择 Agent" options={agents.map((agent) => ({ value: agent.id, label: agent.name || agent.id }))} onChange={(value) => changeScope(value || "", datasourceID)} />
-        <Select className="cfg-scope-select" allowClear showSearch optionFilterProp="label" value={datasourceID || undefined} placeholder="再选择数据源" options={datasources.map((source) => ({ value: source.id, label: `${source.name || source.id} · ${source.db_type}` }))} onChange={(value) => changeScope(agentID, value || "")} />
+        <Select className="cfg-scope-select" disabled={busy} allowClear showSearch optionFilterProp="label" value={agentID || undefined} placeholder="先选择 Agent" options={agents.map((agent) => ({ value: agent.id, label: agent.name || agent.id }))} onChange={(value) => changeScope(value || "", datasourceID)} />
+        <Select className="cfg-scope-select" disabled={busy} allowClear showSearch optionFilterProp="label" value={datasourceID || undefined} placeholder="再选择数据源" options={datasources.map((source) => ({ value: source.id, label: `${source.name || source.id} · ${source.db_type}` }))} onChange={(value) => changeScope(agentID, value || "")} />
       </section>
       {!agentID || !datasourceID ? <div className="cfg-empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先选择 Agent 与数据源" /></div> : <>
+        {receipts.length > 0 && <SubmissionResult receipts={receipts} locale={locale}
+          refresh={() => void load()} loading={loading} disabled={busy} />}
         {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="策略加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
         {hasColumnPolicy && <Alert className="cfg-inline-alert" type={selectedDatasource?.db_type === "postgres" || selectedDatasource?.db_type === "mysql" || selectedDatasource?.db_type === "clickhouse" || selectedDatasource?.db_type === "milvus" ? "warning" : "error"} showIcon
           message={selectedDatasource?.db_type === "mysql" ? "MySQL 单表查询须完成列授权登记" : selectedDatasource?.db_type === "postgres" ? "列级策略要求 PostgreSQL B2 绑定器可用" : selectedDatasource?.db_type === "clickhouse" ? "ClickHouse query_analytics 必须同时配置精确表授权和显式列授权" : selectedDatasource?.db_type === "milvus" ? "Milvus search_vectors 必须同时配置精确 collection 授权和显式字段授权" : "当前数据源的列级授权尚无可验证路径"}
@@ -380,8 +384,8 @@ export function Policies() {
         <section className="cfg-scope-filter" style={{ display: "block", marginTop: 20 }}>
           <strong>SQL 策略离线预检</strong>
           <p>按已保存的策略解析对象并运行支持的静态规则；仅能明确拒绝或给出待验证结论，不连接业务库，也不执行 SQL。待提交变更不参与预检。</p>
-          <Input.TextArea value={preflightSQL} onChange={(event) => { setPreflightSQL(event.target.value); setPreflightResult(null); }} rows={3} maxLength={16_384} placeholder="SELECT id FROM public.customers LIMIT 10" />
-          <Button style={{ marginTop: 8 }} onClick={() => void runPreflight()} loading={preflightLoading} disabled={!preflightSQL.trim()}>运行离线预检</Button>
+          <Input.TextArea value={preflightSQL} onChange={(event) => { setPreflightSQL(event.target.value); clearPreflight(); }} rows={3} maxLength={16_384} placeholder="SELECT id FROM public.customers LIMIT 10" />
+          <Button style={{ marginTop: 8 }} onClick={() => void runPreflight()} loading={preflightLoading} disabled={!preflightSQL.trim() || busy}>运行离线预检</Button>
           {preflightResult ? <Alert style={{ marginTop: 12 }} showIcon type={preflightResult.decision === "deny" ? "error" : "warning"}
             message={preflightResult.decision === "deny" ? "明确拒绝" : "尚不能确认允许"}
             description={<><div>{preflightResult.reason}{preflightResult.static_rule ? `（${preflightResult.static_rule}）` : ""}</div>
@@ -427,8 +431,28 @@ export function Policies() {
       {tagPolicy && <PolicyDataTags key={tagPolicy.id} policy={tagPolicy}
         onClose={() => setTagPolicy(null)}
         onApplied={() => { setTagPolicy(null); void load(); }} />}
-      <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交" confirmLoading={saving} onOk={() => void commit()} onCancel={() => { if (!saving) setPreviewOpen(false); }}>
-        <div className="cfg-diff-list">{changes.map((change, index) => <div className="cfg-diff" key={`${change.id}-${index}`}><Tag color={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "processing"}>{change.kind === "create" ? "新增" : change.kind === "update" ? "修改" : "删除"}</Tag><code>{change.id}</code><div><span>变更前</span><p>{policySummary(change.before)}</p></div><div><span>变更后</span><p>{policySummary(change.after)}</p></div></div>)}</div>
+      <Modal open={previewOpen} title="策略变更预览" width={720} okText="确认并串行提交"
+        confirmLoading={saving} okButtonProps={{ disabled: !changes.length }}
+        closable={!saving} maskClosable={!saving} cancelButtonProps={{ disabled: saving }}
+        onOk={() => void commit()} onCancel={() => { if (!committingRef.current) setPreviewOpen(false); }}>
+        <p>遇错即停，已提交的变更会保留。</p>
+        {changes.some(removesDenial) && <Alert className="cfg-inline-alert" type="warning" showIcon
+          message="移除拒绝规则可能扩大访问范围。请核对同一对象及通配范围的允许规则。" />}
+        <div className="cfg-diff-list">{changes.map((change) => <div className="cfg-diff" key={change.id}>
+          <Space direction="vertical" size={4}>
+            <Tag color={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "processing"}>
+              {change.kind === "create" ? "新增" : change.kind === "update" ? "修改" : "删除"}
+            </Tag>
+            <Button type="link" size="small" disabled={saving} onClick={() => {
+              if (committingRef.current) return;
+              setChanges(removePending(changes, change.id));
+              if (changes.length === 1) setPreviewOpen(false);
+            }}>移出待提交</Button>
+          </Space>
+          <code>{change.id}</code>
+          <div><span>变更前</span><p>{policySummary(change.before)}</p></div>
+          <div><span>变更后</span><p>{policySummary(change.after)}</p></div>
+        </div>)}</div>
       </Modal>
     </PageContainer>
   );

@@ -1700,5 +1700,22 @@
   "此策略含结构化列授权，不能使用普通表单覆盖": "Use the column grant workflow to change this policy. The standard form cannot preserve its structured permissions.",
   "策略变更不完整，请刷新后重新选择": "Incomplete change. Refresh and select the policy again.",
   "策略已变化或已删除，请刷新后重新选择": "The policy changed or was deleted. Refresh and select it again.",
-  "未收到策略版本，请检查控制台版本及代理请求头": "Missing policy revision. Check the console version and proxy headers."
+  "未收到策略版本，请检查控制台版本及代理请求头": "Missing policy revision. Check the console version and proxy headers.",
+  "无法核对策略版本，未发起写入。请刷新后重新选择，并检查代理的 ETag 响应头。": "Could not verify the policy revision. No write was sent. Refresh and select the policy again. Check the proxy's ETag response header.",
+  "请核对登录状态和策略管理权限。": "Check your sign-in status and policy management permissions.",
+  "请刷新后核对策略编号、列授权和关联的表策略，再重新选择。": "Refresh and check the policy ID, column grants and related table policies before selecting again.",
+  "请检查策略内容和版本信息，刷新后重新选择。": "Check the policy details and revision, then refresh and select again.",
+  "写入可能已生效。请刷新并核对当前策略，确认仍需变更后再重新选择。": "The write may have taken effect. Refresh and check the saved policy before selecting it again.",
+  "最近一次提交结果": "Last submission",
+  "刷新策略列表": "Refresh policies",
+  "已提交": "Submitted",
+  "版本冲突": "Conflict",
+  "核对失败": "Verification failed",
+  "结果未知": "Outcome unknown",
+  "未发起": "Not attempted",
+  "移出待提交": "Remove from pending changes",
+  "移除拒绝规则可能扩大访问范围。请核对同一对象及通配范围的允许规则。": "Removing a deny rule can expand access. Check allow rules on this object and any matching wildcard rules.",
+  "遇错即停，已提交的变更会保留。": "Submission stops at the first error. Previously submitted changes remain in effect.",
+  "仅后续未发起的变更留在待提交清单，可在预览中逐项移除。系统不会自动重试。": "Only subsequent unattempted changes remain pending. Remove individual items in the preview. There are no automatic retries.",
+  "请在有效权限中心核对其他允许或拒绝规则。": "Check other allow and deny rules in Effective Access."
 }

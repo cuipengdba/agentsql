@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.11.0]
+
+- [Policy change receipts](docs/en/v6.11.0-policy-receipts.md) · Review each policy write, remove pending items and check uncertain outcomes before resubmitting.
+
 ## [v6.10.1]
 
 - [Editing and deleting policies](docs/en/v6.10.1-policy-commit.md) · Fix HTTP 428 when committing policy edits or deletions. The console checks the previewed revision and stops if the policy changes.

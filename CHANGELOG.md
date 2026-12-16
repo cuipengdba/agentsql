@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.11.0]
+
+- [策略提交回执](docs/v6.11.0-policy-receipts.md) · 逐项检查提交结果，移除待办。遇到冲突或响应中断，先核实策略现状再操作。
+
 ## [v6.10.1]
 
 - [策略编辑与删除](docs/v6.10.1-policy-commit.md) · 修复权限页面串行提交编辑、删除时的 HTTP 428 错误。控制台核对预览时的策略版本，发现变更即停止。
