@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "workspace": "2",
+  "datasource": "7",
+  "cases": [
+    {
+      "name": "orders-by-region",
+      "token_slot": "MEMBER",
+      "user": "3",
+      "question": "Count synthetic orders in each region.",
+      "metric": "16",
+      "metric_version": 2,
+      "expect": "result",
+      "groups": {
+        "dimension_field": "dimension",
+        "value_field": "value",
+        "rows": [
+          {"dimension": "east", "value": "2"},
+          {"dimension": "west", "value": "1"}
+        ]
+      }
+    },
+    {
+      "name": "orders-total",
+      "token_slot": "MEMBER",
+      "user": "3",
+      "question": "Count all synthetic orders.",
+      "metric": "17",
+      "metric_version": 1,
+      "expect": "result",
+      "value": "3"
+    },
+    {
+      "name": "orders-unavailable",
+      "token_slot": "REVOKED",
+      "user": "4",
+      "question": "Count synthetic orders in each region.",
+      "metric": "16",
+      "metric_version": 2,
+      "expect": "session_rejected"
+    }
+  ]
+}

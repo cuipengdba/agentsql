@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v6.19.0]
+
+- [Grouped Q&A regression checks](docs/en/v6.19.0-grouped-regression.md) · Extend scalar regression checks to compare bounded dimension and value pairs.
+
 ## [v6.18.0]
 
 - [Metric publication and restore review](docs/en/v6.18.0-metric-review.md) · Compare aggregates, dimensions, relationships and verified questions before publication or restore.
