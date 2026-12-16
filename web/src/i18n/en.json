@@ -1717,5 +1717,15 @@
   "移除拒绝规则可能扩大访问范围。请核对同一对象及通配范围的允许规则。": "Removing a deny rule can expand access. Check allow rules on this object and any matching wildcard rules.",
   "遇错即停，已提交的变更会保留。": "Submission stops at the first error. Previously submitted changes remain in effect.",
   "仅后续未发起的变更留在待提交清单，可在预览中逐项移除。系统不会自动重试。": "Only subsequent unattempted changes remain pending. Remove individual items in the preview. There are no automatic retries.",
-  "请在有效权限中心核对其他允许或拒绝规则。": "Check other allow and deny rules in Effective Access."
+  "请在有效权限中心核对其他允许或拒绝规则。": "Check other allow and deny rules in Effective Access.",
+  "匹配": "Matches",
+  "Agent 加载失败": "Could not load agents",
+  "按名称或 ID 搜索": "Search by name or ID",
+  "没有匹配的选项": "No matching options",
+  "暂无可选项": "No options available",
+  "清除筛选": "Clear filter",
+  "搜索内容最多 128 个字符": "Enter up to 128 characters",
+  "按对象名或策略 ID 搜索": "Search by object name or policy ID",
+  "没有匹配的策略": "No matching policies",
+  "当前范围暂无策略": "No policies in this scope"
 }

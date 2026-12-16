@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v6.12.0]
+
+- [大规模授权检索](docs/v6.12.0-policy-navigation.md) · 按名称、对象名或 ID 跨页查找，同一授权范围内翻页和筛选都保留待办。
+
 ## [v6.11.0]
 
 - [策略提交回执](docs/v6.11.0-policy-receipts.md) · 逐项检查提交结果，移除待办。遇到冲突或响应中断，先核实策略现状再操作。

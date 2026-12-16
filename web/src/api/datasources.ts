@@ -1,11 +1,11 @@
 import { request } from "./client";
-import type { DatasourceInput, DatasourceTypeView, DatasourceView, DeleteView, NativePingView, PageQuery, PageResp, PingView } from "./types";
+import type { DatasourceInput, DatasourceTypeView, DatasourceView, DeleteView, NativePingView, PageResp, PingView, ResourcePageQuery } from "./types";
 
 export function listDatasourceTypes(signal?: AbortSignal): Promise<DatasourceTypeView[]> {
   return request<DatasourceTypeView[]>({ method: "GET", url: "/datasource-types", signal });
 }
 
-export function listDatasources(params: PageQuery = {}, signal?: AbortSignal): Promise<PageResp<DatasourceView>> {
+export function listDatasources(params: ResourcePageQuery = {}, signal?: AbortSignal): Promise<PageResp<DatasourceView>> {
   return request<PageResp<DatasourceView>>({ method: "GET", url: "/datasources", params, signal });
 }
 

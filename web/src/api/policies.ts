@@ -1,7 +1,7 @@
 import { request, requestWithRevision } from "./client";
-import type { DeleteView, PageQuery, PageResp, PolicyInput, PolicyPreflightView, PolicyView } from "./types";
+import type { DeleteView, PageResp, PolicyInput, PolicyPreflightView, PolicyView, ResourcePageQuery } from "./types";
 
-export interface PolicyQuery extends PageQuery {
+export interface PolicyQuery extends ResourcePageQuery {
   agent_id?: string;
   datasource_id?: string;
 }

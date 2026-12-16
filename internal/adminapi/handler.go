@@ -756,21 +756,28 @@ func newOpaqueToken() (string, string, error) {
 }
 
 func (handler *Handler) agentsList(writer http.ResponseWriter, request *http.Request) {
-	agents, err := handler.deps.Runtime.Store.Agents().List(request.Context())
-	if err != nil {
-		handler.internal(writer, err)
-		return
-	}
 	page, size, err := parsePage(request)
 	if err != nil {
 		handler.fail(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	views := make([]agentView, 0, len(agents))
-	for _, agent := range agents {
-		views = append(views, agentToView(agent, ""))
+	search, err := parseInventorySearch(request)
+	if err != nil {
+		handler.fail(writer, http.StatusBadRequest, err.Error())
+		return
 	}
-	handler.ok(writer, paginate(views, page, size))
+	agents, err := handler.deps.Runtime.Store.Agents().List(request.Context())
+	if err != nil {
+		handler.internal(writer, err)
+		return
+	}
+	filtered := agents[:0]
+	for _, item := range agents {
+		if search.matches(item.ID, item.Name) {
+			filtered = append(filtered, item)
+		}
+	}
+	handler.ok(writer, paginateInventory(filtered, page, size, func(agent model.Agent) agentView { return agentToView(agent, "") }))
 }
 
 // validAgentLevel mirrors mcpserver.validAgentLevel. The level vocabulary is a
@@ -889,21 +896,28 @@ func (handler *Handler) agentsDelete(writer http.ResponseWriter, request *http.R
 }
 
 func (handler *Handler) datasourcesList(writer http.ResponseWriter, request *http.Request) {
-	datasources, err := handler.deps.Runtime.Store.Datasources().List(request.Context())
-	if err != nil {
-		handler.internal(writer, err)
-		return
-	}
 	page, size, err := parsePage(request)
 	if err != nil {
 		handler.fail(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	views := make([]datasourceView, 0, len(datasources))
-	for _, datasource := range datasources {
-		views = append(views, datasourceToView(datasource))
+	search, err := parseInventorySearch(request)
+	if err != nil {
+		handler.fail(writer, http.StatusBadRequest, err.Error())
+		return
 	}
-	handler.ok(writer, paginate(views, page, size))
+	datasources, err := handler.deps.Runtime.Store.Datasources().List(request.Context())
+	if err != nil {
+		handler.internal(writer, err)
+		return
+	}
+	filtered := datasources[:0]
+	for _, item := range datasources {
+		if search.matches(item.ID, item.Name) {
+			filtered = append(filtered, item)
+		}
+	}
+	handler.ok(writer, paginateInventory(filtered, page, size, datasourceToView))
 }
 
 func (handler *Handler) datasourcesCreate(writer http.ResponseWriter, request *http.Request) {
@@ -1278,8 +1292,17 @@ func datasourceFromInput(input datasourceInput) (model.Datasource, error) {
 }
 
 func (handler *Handler) policiesList(writer http.ResponseWriter, request *http.Request) {
+	page, size, err := parsePage(request)
+	if err != nil {
+		handler.fail(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	search, err := parseInventorySearch(request)
+	if err != nil {
+		handler.fail(writer, http.StatusBadRequest, err.Error())
+		return
+	}
 	var policies []model.Policy
-	var err error
 	agentID, datasourceID := request.URL.Query().Get("agent_id"), request.URL.Query().Get("datasource_id")
 	if agentID != "" && datasourceID != "" {
 		policies, err = handler.deps.Runtime.Store.Policies().ListByAgentAndDatasource(request.Context(), agentID, datasourceID)
@@ -1292,12 +1315,13 @@ func (handler *Handler) policiesList(writer http.ResponseWriter, request *http.R
 		handler.internal(writer, err)
 		return
 	}
-	page, size, err := parsePage(request)
-	if err != nil {
-		handler.fail(writer, http.StatusBadRequest, err.Error())
-		return
+	filtered := policies[:0]
+	for _, policy := range policies {
+		if (datasourceID == "" || policy.DatasourceID == datasourceID) && search.matches(policy.ID, policy.ObjectName) {
+			filtered = append(filtered, policy)
+		}
 	}
-	handler.ok(writer, paginate(policyToViews(policies), page, size))
+	handler.ok(writer, paginateInventory(filtered, page, size, policyToView))
 }
 
 func policyFromInput(input policyInput) model.Policy {
