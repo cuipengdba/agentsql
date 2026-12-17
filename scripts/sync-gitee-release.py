@@ -27,6 +27,13 @@ FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,179}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 NOTES_MARKER = "<!-- agentsql-github-release-assets -->"
 MAX_VERIFICATION_BYTES = 4_000_000
+MAX_ANDROID_BYTES = 100_000_000
+
+
+def android_artifact(tag):
+    if re.fullmatch(r"v7\.(?:[89]|1[0-9]|20)\.0", tag):
+        return f"agentsql-{tag}-android.apk"
+    return None
 
 
 class MirrorError(RuntimeError):
@@ -137,7 +144,10 @@ def verify_signatures(files, tag):
     with tempfile.TemporaryDirectory(prefix="agentsql-gitee-signatures-") as directory:
         root = Path(directory)
         (root / "public.der").write_bytes(public_der)
-        for name in ("SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"):
+        payloads = ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"]
+        if apk := android_artifact(tag):
+            payloads.append(apk)
+        for name in payloads:
             content = files[name]
             signature = json.loads(files[f"{name}.sig.json"])
             if (signature["signedArtifact"] != name or signature["keyId"] != key["keyId"] or
@@ -165,6 +175,16 @@ def load_verification_assets(assets, tag):
             raise MirrorError(f"Required verification asset is missing or too large: {name}")
         files[name] = request(asset["browser_download_url"])
         validate_bytes(name, files[name], asset)
+    # Android is shipped independently of the Linux offline archive. It must
+    # pass detached release verification before the mirror is allowed to write.
+    apk = android_artifact(tag)
+    if apk:
+        for name, bound in ((apk + ".sig.json", 4096), (apk, MAX_ANDROID_BYTES)):
+            asset = assets.get(name)
+            if not asset or not 0 < asset["size"] <= bound:
+                raise MirrorError(f"Android release asset missing or too large: {name}")
+            files[name] = request(asset["browser_download_url"], limit=bound)
+            validate_bytes(name, files[name], asset)
     verify_signatures(files, tag)
     manifest = {}
     for line in files["SHA256SUMS"].decode("utf-8").splitlines():
@@ -173,6 +193,8 @@ def load_verification_assets(assets, tag):
             raise MirrorError("Invalid entry in the signed SHA-256 manifest")
         manifest[name] = f"sha256:{digest}"
     unhashed = {"SHA256SUMS", "SHA256SUMS.sig.json", outer, f"{outer}.sig.json"}
+    if apk:
+        unhashed.update((apk, apk + ".sig.json"))
     if set(manifest) != assets.keys() - unhashed or any(assets[n]["digest"] != value for n, value in manifest.items()):
         raise MirrorError("GitHub assets differ from the signed SHA-256 inventory")
     outer_signature = json.loads(files[f"{outer}.sig.json"])
@@ -274,7 +296,8 @@ def sync(tag, check_only, wait_seconds):
                     if matches or attempt == 2 or "HTTP 403" in str(error) or "HTTP 401" in str(error):
                         raise
         if name not in limited:
-            validate_bytes(name, request(public), assets[name])
+            size_limit = MAX_ANDROID_BYTES if name == android_artifact(tag) else MAX_VERIFICATION_BYTES
+            validate_bytes(name, request(public, limit=size_limit), assets[name])
 
     body = release_notes(report, tag, assets, release["body"] or None, limited)
     if (release["body"] or "").strip() != body.strip():
@@ -294,7 +317,8 @@ def sync(tag, check_only, wait_seconds):
     return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files.keys() - limited),
             "githubOnly": sorted(assets.keys() - (files.keys() - limited) - existing.keys()),
             "sizeRejected": sorted(limited),
-            "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"],
+            "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"] +
+                               ([android_artifact(tag)] if android_artifact(tag) else []),
             "url": f"{GITEE}/releases/tag/{tag}"}
 
 
