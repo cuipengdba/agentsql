@@ -173,6 +173,10 @@ func (handler *Handler) oidcCallback(writer http.ResponseWriter, request *http.R
 		handler.fail(writer, http.StatusUnauthorized, "OIDC authorization failed")
 		return
 	}
+	if transaction.ReturnTo == mobileReturn {
+		handler.mobileOIDCPage(writer, request, claims.Subject)
+		return
+	}
 	principal, err := handler.externalPrincipal(request.Context(), "oidc", claims.Subject, claims.Username, claims.Groups,
 		handler.oidc.config.TenantID, handler.oidc.config.AutoProvision, handler.oidc.config.GroupRoleMap)
 	if err != nil {

@@ -24,6 +24,7 @@ type MFAConfig struct {
 }
 
 type OIDCConfig struct {
+	MobileQA        bool                `yaml:"mobile_qa"`
 	Enabled         bool                `yaml:"enabled"`
 	IssuerURL       string              `yaml:"issuer_url"`
 	ClientID        string              `yaml:"client_id"`

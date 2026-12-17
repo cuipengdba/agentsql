@@ -33,7 +33,7 @@ func (i *Identity) activeDevices(ctx context.Context, u User) ([]mobileSession, 
 	}
 	active := make([]mobileSession, 0, len(stored))
 	for _, entry := range stored {
-		if entry.Revision != u.AuthRevision || entry.Created+int64(8*24*time.Hour/time.Second) <= i.now().Unix() {
+		if entry.Revision != u.AuthRevision || entry.Created+int64(8*24*time.Hour/time.Second) <= i.now().Unix() || (i.mobileAnchors[u.ID] != "" && entry.Created+1800 <= i.now().Unix()) {
 			continue
 		}
 		if len(entry.ID) != 32 || len(entry.Digest) != 64 {

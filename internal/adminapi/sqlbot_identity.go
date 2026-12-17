@@ -140,10 +140,12 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 		return
 	}
 	var input struct {
-		BindingID      string `json:"binding_id"`
-		WorkspaceID    string `json:"workspace_id"`
-		DatasourceName string `json:"datasource_name"`
-		SQLBotUserID   string `json:"sqlbot_user_id"`
+		BindingID      string  `json:"binding_id"`
+		WorkspaceID    string  `json:"workspace_id"`
+		DatasourceName string  `json:"datasource_name"`
+		SQLBotUserID   string  `json:"sqlbot_user_id"`
+		MobileCode     *string `json:"mobile_oidc_code,omitempty"`
+		MobileProof    *string `json:"mobile_oidc_proof,omitempty"`
 	}
 	if decodeJSON(writer, request, &input) != nil || input.BindingID != b.ID || input.WorkspaceID != b.WorkspaceID ||
 		input.DatasourceName != b.DatasourceName || input.SQLBotUserID != b.SQLBotUserID {
@@ -166,12 +168,34 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 		handler.fail(writer, http.StatusForbidden, "SQLBot identity or datasource mapping unavailable")
 		return
 	}
+	var mobileProof string
+	if input.MobileCode != nil || input.MobileProof != nil {
+		var code, proof string
+		if input.MobileCode != nil {
+			code = *input.MobileCode
+		}
+		if input.MobileProof != nil {
+			proof = *input.MobileProof
+		}
+		if input.MobileCode != nil && input.MobileProof != nil {
+			handler.fail(writer, 403, "Mobile sign-in unavailable")
+			return
+		}
+		mobileProof, err = handler.resolveMobile(ctx, b, code, proof)
+		if err != nil {
+			handler.fail(writer, 403, "Mobile sign-in unavailable")
+			return
+		}
+	}
 	if handler.deps.Runtime.ManagementAudit == nil {
 		handler.fail(writer, http.StatusServiceUnavailable, "audit unavailable")
 		return
 	}
 	details, _ := json.Marshal(map[string]any{"binding_id": b.ID, "revision": b.Revision, "sqlbot_user_id": b.SQLBotUserID, "workspace_id": b.WorkspaceID, "expires_at": expires.Format(time.RFC3339)})
 	action, actorType, encoded := "sqlbot_identity_issue", "user", string(details)
+	if input.MobileCode != nil {
+		action = "mobile_oidc_exchange"
+	}
 	recorded, err := handler.deps.Runtime.ManagementAudit.Record(ctx, model.AuditLog{AgentID: &b.AgentID, DatasourceID: &b.DatasourceID,
 		Decision: string(model.DecisionAllow), Action: &action, ActorType: &actorType, ActorID: &principal.UserID, DetailsJSON: &encoded})
 	if err != nil {
@@ -192,7 +216,11 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 	if current.DatasourceDBType == "mysql" {
 		dialect = "mysql"
 	}
-	handler.ok(writer, map[string]any{"binding_id": current.ID, "revision": current.Revision, "agent_id": current.AgentID,
+	result := map[string]any{"binding_id": current.ID, "revision": current.Revision, "agent_id": current.AgentID,
 		"datasource_id": current.DatasourceID, "schema": current.SchemaName, "numeric_columns": current.NumericColumns,
-		"dialect": dialect, "user_token": token, "expires_at": expires.Format(time.RFC3339)})
+		"dialect": dialect, "user_token": token, "expires_at": expires.Format(time.RFC3339)}
+	if mobileProof != "" {
+		result["mobile_oidc_proof"] = mobileProof
+	}
+	handler.ok(writer, result)
 }

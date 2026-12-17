@@ -75,6 +75,7 @@ type ControlledGateway struct {
 }
 
 type resolvedBinding struct {
+	MobileProof    string    `json:"mobile_oidc_proof,omitempty"`
 	ID             string    `json:"binding_id"`
 	Revision       int64     `json:"revision"`
 	Agent          string    `json:"agent_id"`
@@ -87,6 +88,9 @@ type resolvedBinding struct {
 }
 
 func (gateway *ControlledGateway) resolve(ctx context.Context, p Principal, b Binding) (resolvedBinding, error) {
+	return gateway.resolveFor(ctx, p, b, "", p.mobileProof)
+}
+func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b Binding, code, proof string) (resolvedBinding, error) {
 	if b.User != p.User.ID || b.Workspace != p.Workspace || !b.Datasource.Valid() || b.Name == "" || b.BindingID == "" || b.ConnectorToken == "" || b.AgentKey == "" || (b.Dialect != "pg" && b.Dialect != "mysql") {
 		return resolvedBinding{}, ErrGateway
 	}
@@ -98,7 +102,14 @@ func (gateway *ControlledGateway) resolve(ctx context.Context, p Principal, b Bi
 	if b.ResolveName != "" {
 		resolveName = b.ResolveName
 	}
-	payload, _ := json.Marshal(map[string]string{"binding_id": b.BindingID, "workspace_id": string(p.Workspace), "sqlbot_user_id": string(p.User.ID), "datasource_name": resolveName})
+	values := map[string]string{"binding_id": b.BindingID, "workspace_id": string(p.Workspace), "sqlbot_user_id": string(p.User.ID), "datasource_name": resolveName}
+	if code != "" {
+		values["mobile_oidc_code"] = code
+	}
+	if proof != "" {
+		values["mobile_oidc_proof"] = proof
+	}
+	payload, _ := json.Marshal(values)
 	u.Path = strings.TrimSuffix(u.Path, "/mcp") + "/api/v1/integrations/sqlbot/resolve"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 	if err != nil {
@@ -133,6 +144,9 @@ func (gateway *ControlledGateway) resolve(ctx context.Context, p Principal, b Bi
 		return resolvedBinding{}, ErrGateway
 	}
 	r := envelope.Data
+	if (code != "" || proof != "") && (r.MobileProof == "" || len(r.MobileProof) > 3072 || (proof != "" && proof != r.MobileProof)) {
+		return resolvedBinding{}, ErrGatewaySourceDenied
+	}
 	if r.ID != b.BindingID || r.Revision < 1 || r.Agent == "" || r.Datasource == "" || r.Schema == "" || r.Dialect != b.Dialect || len(r.Token) > 16384 || !strings.HasPrefix(r.Token, "SQB1.") || !r.Expires.After(time.Now()) {
 		return resolvedBinding{}, ErrGateway
 	}

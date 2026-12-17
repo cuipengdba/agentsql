@@ -65,6 +65,10 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
     final status = reply.statusCode;
     if (status != 200) {
       throw switch (status) {
+        400 || 401
+            when uri.path.endsWith('/agentsql/login') &&
+                body?['mobile_oidc_code'] != null =>
+          const Problem('登录码已失效或未关联账号。请重新获取登录码或联系管理员。'),
         400 || 401 when uri.path.endsWith('/agentsql/login') => const Problem(
           '账号或密码不正确，请使用问数账号。',
         ),
@@ -233,6 +237,8 @@ class Workspace {
   int _epoch = 0;
   bool _busy = false;
   bool _confirmed = false;
+  bool _oidcAvailable = false;
+  bool get oidcAvailable => _confirmed && _oidcAvailable;
   bool get signedIn => _token != null;
   String _deviceSession = '';
   String get sessionLabel =>
@@ -253,6 +259,7 @@ class Workspace {
             .hasMatch(version)) {
       throw const Problem('此客户端需要 v7.9.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
     }
+    _oidcAvailable = response['mobile_oidc'] == true;
     _confirmed = true;
     return version;
   }
@@ -282,13 +289,22 @@ class Workspace {
       key.length <= 16384 &&
       !key.contains(RegExp(r'[\x00-\x20\x7f]'));
 
-  Future<List<Source>> login(String account, String password) async {
+  Future<List<Source>> login(
+    String account,
+    String password, {
+    bool oidc = false,
+  }) async {
+    if (oidc &&
+        (!oidcAvailable ||
+            !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(password.trim()))) {
+      throw const Problem('请使用企业登录页生成的完整一次性登录码。');
+    }
     if (!_confirmed || signedIn || _busy) throw const Problem('请核对企业地址再登录。');
     _busy = true;
     try {
       final login = await _api('agentsql/login', {
         'username': account.trim(),
-        'password': password,
+        if (oidc) 'mobile_oidc_code': password.trim() else 'password': password,
         'device': 'android',
       });
       if (login is! Json || !_validToken(login['access_token'])) {
