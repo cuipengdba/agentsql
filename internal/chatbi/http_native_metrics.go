@@ -10,7 +10,20 @@ import (
 type availableMetric struct {
 	metricRecord
 	TimeScope         string   `json:"time_scope"`
+	Annual            bool     `json:"annual_dimension,omitempty"`
+	Aggregation       string   `json:"aggregation,omitempty"`
 	VerifiedQuestions []string `json:"verified_questions,omitempty"`
+}
+
+func annualMetric(d MetricDefinition) bool {
+	if d.Dimension == nil {
+		return false
+	}
+	switch strings.ToLower(d.Dimension.Name) {
+	case "year", "calendar_year", "年度", "年份":
+		return true
+	}
+	return false
 }
 
 type nativeMetricSnapshot struct {
@@ -72,6 +85,8 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 			items = append(items, availableMetric{
 				metricRecord:      metricRecord{metricSelection{metric.ID, metric.Active}, version.Definition.Name},
 				TimeScope:         mobileMetricScope,
+				Annual:            annualMetric(version.Definition),
+				Aggregation:       version.Definition.Aggregate,
 				VerifiedQuestions: version.Definition.VerifiedQuestions,
 			})
 		}

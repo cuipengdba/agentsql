@@ -160,6 +160,12 @@ Choose a published scalar under Q&A. Set a strict upper threshold, 5, 15 or 30 m
 
 An incident alerts once until recovery. Quiet checks continue and alert after quiet hours only if still above threshold. A change of version or access, missing value or unverified result stops monitoring. Stop, leave the screen or switch out of the app to end scheduling. A submitted query may still appear in history. Settings stay on this screen without background services or push delivery.
 
+### v7.18 · Open a business brief
+
+Select a source and a published metric and open a single-metric brief. A new conversation queries as the viewer and shows the name, version, aggregation, raw values and audit number. Select another metric for a separate brief. The gateway computes the values independently of the model. Ask follow-ups in the new conversation.
+
+Scalars cover all authorized time. For published groups by year, calendar_year, 年度 or 年份 the app compares the two previous full calendar years using the device year. The publisher is responsible for period completeness. Divide the difference by the base and round half up to two percentage decimals. Nonpositive bases display values only. Duplicate years, missing periods, null values, truncation and authorization failures block display.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

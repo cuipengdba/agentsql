@@ -162,7 +162,16 @@ class Source {
 }
 
 class PublishedMetric {
-  const PublishedMetric._(this.id, this.source, this.name, this.version);
+  const PublishedMetric._(
+    this.id,
+    this.source,
+    this.name,
+    this.version,
+    this.annual,
+    this.aggregation,
+  );
+  final bool annual;
+  final String aggregation;
   final String id, source, name;
   final int version;
   String get label => '$name · v$version · 全部授权时间';
@@ -452,10 +461,45 @@ class Workspace {
           version > 50) {
         throw const Problem('指标信息无效，请重新读取。');
       }
-      next[id] = PublishedMetric._(id, source.id, name, version);
+      next[id] = PublishedMetric._(
+        id,
+        source.id,
+        name,
+        version,
+        entry['annual_dimension'] == true,
+        switch (entry['aggregation']) {
+          'count' => '计数',
+          'sum' => '合计',
+          'avg' => '平均值',
+          'max' => '最大值',
+          'min' => '最小值',
+          _ => '已发布指标',
+        },
+      );
     }
     _metrics.addAll(next);
     return next.values.toList(growable: false);
+  }
+
+  Conversation? _brief;
+  Future<(Answer, Conversation)> morning(
+    Source source,
+    PublishedMetric metric,
+  ) async {
+    final result = await ask(
+      source,
+      metric.label,
+      metric: metric,
+      startBrief: true,
+    );
+    final ref = _brief;
+    _brief = null;
+    if (ref == null || !signedIn || ref.source != source.id)
+      throw const Problem('请重新打开晨报。');
+    _recent
+      ..clear()
+      ..[ref.id] = ref;
+    return (result, ref);
   }
 
   Future<Answer> ask(
@@ -463,6 +507,7 @@ class Workspace {
     String question, {
     Conversation? resume,
     PublishedMetric? metric,
+    bool startBrief = false,
   }) async {
     if (_busy || hasPending) throw const Problem('正在查询，请稍等。');
     if (metric != null &&
@@ -504,7 +549,10 @@ class Workspace {
         key: key,
         metric: metric,
       );
-      return await _submit();
+      final answer = await _submit();
+      if (startBrief && metric != null && resume == null)
+        _brief = Conversation._(chatId, source.id, text, DateTime.now());
+      return answer;
     } finally {
       _busy = false;
     }
@@ -853,6 +901,7 @@ class Workspace {
   }
 
   void logout() {
+    _brief = null;
     _screens.clear();
     _metrics.clear();
     ++_epoch;
