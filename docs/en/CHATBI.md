@@ -108,6 +108,17 @@ Android enterprise distribution is available. Installation, in-place updates, ca
 2. Check the domain and tenant. Use a local gateway account and the authenticator code when required. This session is independent of Q&A and does not use its sign-in code. Grant least privilege. The gateway account retains its existing permissions while this screen only lists requests.
 3. Reviewers need both query execution and strategy management. The server filters by tenant, current reviewer role, prior votes, expiry and policy, excluding the user's own requests. The inbox shows up to 100 rows and time left at retrieval. Reload an expired list. In v7.11 use the web console to review decisions. The mobile inbox does not display SQL or issue keys. Leaving the app clears local access and attempts logout. Confirm revocation in the gateway after a network outage.
 
+### v7.12 · iOS build and mobile compatibility
+
+| Client | Q&A service | Installation |
+| --- | --- | --- |
+| Android v7.12 | 7.x starting with 7.9. Enterprise login requires 7.10+ and gateway reviews require 7.11+. | Verify the release signature before installing the APK. |
+| iOS v7.12 | 7.x starting with 7.12 | Source and an iPhone simulator workflow. No signed IPA or physical iPhone validation. |
+
+On macOS install Xcode with an iOS simulator, CocoaPods and Flutter 3.50.3. From the source root run `python3 mobile/prepare_ios.py "$TMPDIR/agentsql712"` with a new output directory. Change into that directory, run `open -a Simulator` and `flutter devices`, then `flutter run -d <simulator-id>`. Enter the trusted HTTPS Q&A endpoint. Upgrade an incompatible server first. Camera access for scanning the endpoint is optional. Revoke a lost session by ID in the web Q&A client. Client-reported platform labels never grant access.
+
+For enterprise deployment open the generated `ios/Runner.xcworkspace` in Xcode. Set your managed app ID, signing team and distribution profile. Archive and verify under your organization's entitlements. Pilot installation, upgrades, identity login, lock screen and network changes on real devices before rollout. Do not distribute simulator builds.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

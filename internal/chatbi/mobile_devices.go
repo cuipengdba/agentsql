@@ -12,6 +12,7 @@ import (
 // The directory only names sessions. It cannot authenticate a device.
 // Revocations go through the same durable deny list as normal logout.
 type mobileSession struct {
+	Platform string
 	ID       string
 	Digest   string
 	Created  int64
@@ -36,7 +37,10 @@ func (i *Identity) activeDevices(ctx context.Context, u User) ([]mobileSession, 
 		if entry.Revision != u.AuthRevision || entry.Created+int64(8*24*time.Hour/time.Second) <= i.now().Unix() || (i.mobileAnchors[u.ID] != "" && entry.Created+1800 <= i.now().Unix()) {
 			continue
 		}
-		if len(entry.ID) != 32 || len(entry.Digest) != 64 {
+		if entry.Platform == "" {
+			entry.Platform = "android"
+		} // Prior to 7.12 only Android registered sessions.
+		if (entry.Platform != "ios" && entry.Platform != "android") || len(entry.ID) != 32 || len(entry.Digest) != 64 {
 			return nil, 0, ErrUnavailable
 		}
 		var at int64
@@ -50,12 +54,15 @@ func (i *Identity) activeDevices(ctx context.Context, u User) ([]mobileSession, 
 	return active, rev, nil
 }
 
-func (i *Identity) registerAndroid(ctx context.Context, user User, token string) (string, error) {
+func (i *Identity) registerMobile(ctx context.Context, user User, token, platform string) (string, error) {
+	if platform != "android" && platform != "ios" {
+		return "", ErrUnauthenticated
+	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return "", ErrUnavailable
 	}
-	entry := mobileSession{ID: hex.EncodeToString(random[:]), Digest: revokedKey(token).ID, Created: i.now().Unix(), Revision: user.AuthRevision}
+	entry := mobileSession{Platform: platform, ID: hex.EncodeToString(random[:]), Digest: revokedKey(token).ID, Created: i.now().Unix(), Revision: user.AuthRevision}
 	for attempt := 0; attempt < 3; attempt++ {
 		active, rev, err := i.activeDevices(ctx, user)
 		if err != nil {
@@ -106,7 +113,7 @@ func (h *Handler) myDevices(w http.ResponseWriter, r *http.Request, p Principal,
 	}
 	list := make([]map[string]any, 0, len(entries))
 	for _, d := range entries {
-		list = append(list, map[string]any{"id": d.ID, "created": d.Created, "current": d.Digest == revokedKey(token).ID})
+		list = append(list, map[string]any{"id": d.ID, "platform": d.Platform, "created": d.Created, "current": d.Digest == revokedKey(token).ID})
 	}
 	okay(w, list)
 }

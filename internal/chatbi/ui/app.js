@@ -201,13 +201,13 @@ Object.assign(copy['en'], {
 let modelDiscoveryRequest=null,modelDirty=false,modelAllowHTTP=false;
 let workspaceModelEpoch=0;
 Object.assign(copy['zh-CN'],{
-  deviceTitle:'Android 登录会话', deviceNote:'仅显示 v7.1 起登记的会话。请对照手机显示的编号。挂失会撤销该会话，无法远程擦除手机。',
-  deviceSignOut:'挂失此会话', deviceNone:'暂无已登记的 Android 会话。', deviceConfirm:'确认撤销这个登录会话？', deviceOther:'请切回账号默认工作空间查看。', deviceRetry:'状态未确认。请重新读取后核实。', deviceLoad:'读取设备', deviceCurrent:'当前设备',
+  deviceTitle:'移动端登录会话', deviceNote:'仅显示 v7.1 起登记的会话。请对照手机显示的编号。挂失会撤销该会话，无法远程擦除手机。',
+  deviceSignOut:'挂失此会话', deviceNone:'暂无已登记的移动端会话。', deviceConfirm:'确认撤销这个登录会话？', deviceOther:'请切回账号默认工作空间查看。', deviceRetry:'状态未确认。请重新读取后核实。', deviceLoad:'读取设备', deviceCurrent:'当前设备',
   readyCheck:'检查个人绑定', readyAction:'检查访问', readyBound:'已读取可见字段，实际查询时仍会检查权限。', readyMissing:'未找到个人绑定，请联系管理员为当前账号和工作空间配置绑定。',readyDenied:'目前无权读取，请管理员检查数据源映射及表列授权。',readyRetry:'暂时无法确认访问权限，请稍后重试或联系管理员检查网关服务。'
 });
 Object.assign(copy.en,{
-  deviceTitle:'Android sessions',deviceNote:'Only sessions registered since v7.1 appear here. Match the ID shown on the phone. Revocation ends a session but cannot erase a phone.',
-  deviceSignOut:'Revoke session',deviceNone:'No registered Android sessions.',deviceConfirm:'Revoke this session?',deviceOther:'Switch to your default workspace to view devices.',deviceRetry:'Status unconfirmed. Reload to check.',deviceLoad:'Load devices',deviceCurrent:'Current device',
+  deviceTitle:'Mobile sessions',deviceNote:'Only sessions registered since v7.1 appear here. Match the ID shown on the phone. Revocation ends a session but cannot erase a phone.',
+  deviceSignOut:'Revoke session',deviceNone:'No registered mobile sessions.',deviceConfirm:'Revoke this session?',deviceOther:'Switch to your default workspace to view devices.',deviceRetry:'Status unconfirmed. Reload to check.',deviceLoad:'Load devices',deviceCurrent:'Current device',
   readyCheck:'Personal access',readyAction:'Check access',readyBound:'Visible fields are available. Permissions will be checked again for each query.',readyMissing:'No personal binding found. Ask an administrator to bind this workspace and account.',readyDenied:'Access denied. Ask an administrator to check the mapping and table or column grants.',readyRetry:'Unable to confirm access. Retry or contact the gateway administrator.'
 });
 addMetricIntentLabels(copy);
@@ -1023,7 +1023,7 @@ async function loadDevices(){
     for(const item of items){
       if(!/^[a-f0-9]{32}$/.test(item.id)||!Number.isSafeInteger(item.created))throw new Error();
       const line=node('div',undefined,'account-actions');
-      const label='Android · '+item.id.slice(0,8)+' · '+new Date(item.created*1000).toLocaleString(lang);
+      const label=(item.platform==='ios'?'iOS':'Android')+' · '+item.id.slice(0,8)+' · '+new Date(item.created*1000).toLocaleString(lang);
       const action=node('button',t('deviceSignOut'),'quiet');
       action.type='button';
       action.onclick=async()=>{
