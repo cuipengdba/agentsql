@@ -1,5 +1,9 @@
 // Render the application's vector mark from mobile/icon.xml at Xcode's required sizes.
-import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+
+enum RenderError: Error { case invalidSize, bitmap, png }
 struct Catalog: Decodable {
     struct Icon: Decodable { let size: String; let scale: String; let filename: String? }
     let images: [Icon]
@@ -8,12 +12,16 @@ let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: folder.appendingPathComponent("Contents.json")))
 for entry in catalog.images {
     guard let file = entry.filename else { continue }
-    let size = Double(entry.size.split(separator: "x")[0])! * Double(entry.scale.dropLast())!
+    guard let points = Double(entry.size.split(separator: "x").first ?? ""),
+          let scale = Double(entry.scale.dropLast()),
+          (1...1024).contains(points * scale) else { throw RenderError.invalidSize }
+    let size = points * scale
     let pixels = Int(size.rounded())
-    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
-        bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    let ctx = NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext
+    // 8-bit RGB needs a fourth (ignored) byte for a drawable context.
+    guard let ctx = CGContext(data: nil, width: pixels, height: pixels,
+        bitsPerComponent: 8, bytesPerRow: pixels * 4,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { throw RenderError.bitmap }
     ctx.scaleBy(x: CGFloat(size / 108), y: CGFloat(size / 108))
     ctx.translateBy(x: 0, y: 108)
     ctx.scaleBy(x: 1, y: -1)
@@ -39,5 +47,10 @@ for entry in catalog.images {
         ctx.addLine(to: CGPoint(x: 70, y: 41))
         ctx.strokePath()
     }
-    try bitmap.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(file))
+    let url = folder.appendingPathComponent(file) as CFURL
+    guard let image = ctx.makeImage(),
+          let dst = CGImageDestinationCreateWithURL(url, "public.png" as CFString, 1, nil)
+    else { throw RenderError.png }
+    CGImageDestinationAddImage(dst, image, nil)
+    guard CGImageDestinationFinalize(dst) else { throw RenderError.png }
 }
