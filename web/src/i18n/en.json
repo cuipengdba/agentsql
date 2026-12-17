@@ -1,4 +1,12 @@
 {
+  "为智能问数接入数据库": "Connect a database for Q&A",
+  "在当前页选择已有连接，或用只读账号新建连接。测试只检查连通性，不会自动授权。": "Select a connection on this page or create one with a read-only account. A connection test never grants access.",
+  "选择当前页的 PostgreSQL 或 MySQL 连接": "Select a PostgreSQL or MySQL connection on this page",
+  "测试所选连接": "Test selected connection",
+  "新建 PostgreSQL": "New PostgreSQL",
+  "新建 MySQL": "New MySQL",
+  "连接测试通过。下一步请配置只读 Agent 的表和列权限，再为问数用户建立个人绑定。": "Connection test passed. Configure read-only Agent table and column access, then create the user’s Q&A binding.",
+  "连接测试失败。请检查地址、端口、证书和只读账号。没有新增问数权限。": "Connection test failed. Check the host, port, certificate and read-only account. No new Q&A permissions were granted.",
   "状态": "Status",
   "数据源": "data source",
   "操作": "Actions",

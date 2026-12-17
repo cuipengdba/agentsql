@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 typedef Json = Map<String, dynamic>;
 typedef Exchange = Future<Json> Function(Uri, String?, Json?);
@@ -91,7 +92,7 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
 
   try {
     return await send().timeout(
-      Duration(seconds: uri.path.endsWith('/ask') ? 180 : 30),
+      Duration(seconds: uri.path.endsWith('/questions') ? 180 : 30),
     );
   } on Problem {
     rethrow;
@@ -237,7 +238,7 @@ class Workspace {
   }
 
   Future<Answer> ask(Source source, String question) async {
-    if (_busy) throw const Problem('正在查询，请稍等。');
+    if (_busy || hasPending) throw const Problem('正在查询，请稍等。');
     final text = question.trim();
     if (text.isEmpty || utf8.encode(text).length > 16000)
       throw const Problem('请检查问题长度。');
@@ -251,56 +252,131 @@ class Workspace {
       if (chat is! Json || chat['datasource'] != source.id)
         throw const Problem('会话与数据源不一致。');
       final chatId = validID(chat['id']);
-      final record = await _api('agentsql/chat/ask', {
-        'chat_id': chatId,
-        'question': text,
-      });
-      if (record is! Json ||
-          record['chat_id'] != chatId ||
-          record['datasource'] != source.id ||
-          record['finish'] != true ||
-          record['error'] != '' ||
-          record['data'] is! Json) {
-        throw const Problem('未获得已完成的查询结果。');
-      }
-      final data = record['data'] as Json;
-      final audit = data['audit_id'],
-          fields = data['fields'],
-          rows = data['data'];
-      if (audit is! int ||
-          audit <= 0 ||
-          fields is! List ||
-          fields.isEmpty ||
-          fields.any((e) => e is! String || e.isEmpty) ||
-          fields.toSet().length != fields.length ||
-          rows is! List ||
-          data['truncated'] is! bool) {
-        throw const Problem('结果或审计编号不完整，已停止展示。');
-      }
-      final columns = fields.cast<String>();
-      final values = rows.take(100).map((r) {
-        if (r is! Json || !columns.every(r.containsKey))
-          throw const Problem('结果列不完整。');
-        return columns.map((f) {
-          final value = r[f];
-          if (value is Map || value is List)
-            throw const Problem('请在工作台查看复杂类型。');
-          return value?.toString() ?? '—';
-        }).toList();
-      }).toList();
-      return Answer(
-        audit,
-        columns,
-        values,
-        rows.length > 100 || data['truncated'] == true,
-      );
+      final rng = Random.secure();
+      final key = List.generate(
+        16,
+        (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      _pending = (chat: chatId, source: source.id, question: text, key: key);
+      return await _submit();
     } finally {
       _busy = false;
     }
   }
 
+  // The ticket lives in this login only. Confirming its state never runs SQL.
+  ({String chat, String source, String question, String key})? _pending;
+  bool _retry = false;
+  bool get hasPending => _pending != null;
+  bool get canRetry => hasPending && _retry;
+
+  Future<String> checkReceipt() async {
+    final ticket = _pending;
+    if (_busy || ticket == null) throw const Problem('当前没有可检查的请求。');
+    _busy = true;
+    _retry = false;
+    try {
+      final raw = await _api(
+        'agentsql/mobile/questions/${ticket.chat}/${ticket.key}',
+      );
+      if (raw is! Json ||
+          raw['chat_id'] != ticket.chat ||
+          raw['request_id'] != ticket.key) {
+        throw const Problem('回执与当前请求不一致。');
+      }
+      switch (raw['state']) {
+        case 'missing':
+          _retry = true;
+          return '尚未收到这次请求，可以使用原请求编号重试。';
+        case 'running':
+          return '服务器正在处理，请稍后再检查。';
+        case 'completed':
+          _pending = null;
+          return '查询已完成，无需重新发送。请到网页历史查看，读取数据会重新核验和查询。';
+        case 'failed':
+          _pending = null;
+          return '本次请求失败，未自动重发。请核对工作台记录。';
+        case 'interrupted':
+          _pending = null;
+          return '处理已中断，请先核对工作台记录。未自动重发。';
+        default:
+          throw const Problem('暂时无法确认处理状态，请稍后再检查。');
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<Answer> retry() async {
+    if (_busy || !canRetry) throw const Problem('请先检查请求状态。');
+    _busy = true;
+    try {
+      return await _submit();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void dismissReceipt() {
+    if (_busy) return;
+    _retry = false;
+    _pending = null;
+  }
+
+  Future<Answer> _submit() async {
+    _retry = false;
+    final ticket = _pending!;
+    final record = await _api('agentsql/mobile/questions', {
+      'chat_id': ticket.chat,
+      'question': ticket.question,
+      'request_id': ticket.key,
+    });
+    if (record is! Json ||
+        record['chat_id'] != ticket.chat ||
+        record['request_id'] != ticket.key ||
+        record['datasource'] != ticket.source ||
+        record['finish'] != true ||
+        record['error'] != '' ||
+        record['data'] is! Json) {
+      throw const Problem('未获得已完成的查询结果。');
+    }
+    final data = record['data'] as Json;
+    final audit = data['audit_id'],
+        fields = data['fields'],
+        rows = data['data'];
+    if (audit is! int ||
+        audit <= 0 ||
+        fields is! List ||
+        fields.isEmpty ||
+        fields.any((e) => e is! String || e.isEmpty) ||
+        fields.toSet().length != fields.length ||
+        rows is! List ||
+        data['truncated'] is! bool) {
+      throw const Problem('结果或审计编号不完整，已停止展示。');
+    }
+    final columns = fields.cast<String>();
+    final values = rows.take(100).map((r) {
+      if (r is! Json || !columns.every(r.containsKey))
+        throw const Problem('结果列不完整。');
+      return columns.map((f) {
+        final value = r[f];
+        if (value is Map || value is List) throw const Problem('请在工作台查看复杂类型。');
+        return value?.toString() ?? '—';
+      }).toList();
+    }).toList();
+    _pending = null;
+    return Answer(
+      audit,
+      columns,
+      values,
+      rows.length > 100 || data['truncated'] == true,
+    );
+  }
+
   void logout() {
     ++_epoch;
+    _pending = null;
+    _retry = false;
     _confirmed = false;
     final old = _token;
     _token = null;
