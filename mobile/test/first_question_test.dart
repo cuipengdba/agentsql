@@ -32,6 +32,9 @@ class Service {
   String? receipt;
   bool drop = false;
   bool mismatch = false;
+  bool missingAudit = false;
+  Completer<Json>? refresh;
+  static const screen = '70558786412332ef70558786412332ef';
   Future<Json> call(Uri uri, String? token, Json? body) async {
     paths.add(uri.path);
     expect(uri.host, 'example.invalid');
@@ -61,6 +64,27 @@ class Service {
     switch (uri.path) {
       case '/qa/api/v1/agentsql/access-status/$source':
         return ok({'state': 'denied'});
+      case '/qa/api/v1/agentsql/mobile/screens':
+        return ok([
+          {'id': screen, 'name': '本周销售'},
+        ]);
+      case '/qa/api/v1/agentsql/mobile/screens/$screen':
+        if (refresh != null) return refresh!.future;
+        return ok({
+          'id': screen,
+          'name': '本周销售',
+          'revision': 2,
+          'cards': [
+            {'title': '已发货', 'data': answer()['data']},
+            {
+              'title': '待发货',
+              'data': {
+                ...(answer()['data'] as Json),
+                'audit_id': missingAudit ? 0 : 65002,
+              },
+            },
+          ],
+        });
       case '/qa/api/v1/datasource/list':
         return ok([
           {'name': '合成订单', 'id': source},
@@ -115,6 +139,56 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test(
+    'a complete board is required on every refresh, including the last audit',
+    () async {
+      final svc = Service();
+      final (w, _) = await signIn(svc);
+      final ref = (await w.screens()).single;
+      expect((await w.openScreen(ref)).cards.last.answer.audit, 65002);
+      svc.missingAudit = true;
+      await expectLater(w.openScreen(ref), throwsA(isA<Problem>()));
+      expect(svc.paths.where((p) => p.endsWith(Service.screen)), hasLength(2));
+      final fresh = (await w.screens()).single;
+      await expectLater(w.openScreen(ref), throwsA(isA<Problem>()));
+      svc.refresh = Completer<Json>();
+      final late = w.openScreen(fresh);
+      w.logout();
+      svc.refresh!.complete(ok({}));
+      await expectLater(
+        late,
+        throwsA(isA<Problem>().having((p) => p.expired, 'expired', true)),
+      );
+    },
+  );
+  testWidgets('private screen clears old results during a failed refresh', (
+    tester,
+  ) async {
+    final svc = Service();
+    await tester.pumpWidget(MaterialApp(home: Desk(exchange: svc.call)));
+    Future<void> tap(String text) async {
+      final target = find.text(text);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(find.byKey(const Key('address')), home);
+    await tap('检查连接');
+    await tester.enterText(find.byKey(const Key('account')), 'member');
+    await tester.enterText(find.byKey(const Key('password')), 'test');
+    await tap('确认地址并登录');
+    await tap('我的 BI 大屏');
+    await tap('本周销售');
+    expect(find.text('已发货'), findsOneWidget);
+    svc.missingAudit = true;
+    await tap('按当前权限刷新全部卡片');
+    expect(find.text('已发货'), findsNothing);
+    expect(find.text('42'), findsNothing);
+    expect(find.textContaining('审计编号不完整'), findsOneWidget);
+  });
   test('only verified numeric columns are eligible for drawing', () async {
     final svc = Service();
     final (w, s) = await signIn(svc);
@@ -165,6 +239,14 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Desk(exchange: svc.call)));
     Future<void> press(String label) async {
       final target = find.text(label);
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          target,
+          100,
+          scrollable: find.byType(Scrollable).first,
+          maxScrolls: 12,
+        );
+      }
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
       if (target.hitTestable().evaluate().isEmpty) {

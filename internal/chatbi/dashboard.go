@@ -220,6 +220,10 @@ func (service *Service) dashboardCardsValid(ctx context.Context, p Principal, ta
 }
 
 func (service *Service) Dashboards(ctx context.Context, p Principal) ([]Dashboard, error) {
+	return service.listDashboards(ctx, p, false)
+}
+
+func (service *Service) listDashboards(ctx context.Context, p Principal, mobile bool) ([]Dashboard, error) {
 	if err := service.live(ctx, p); err != nil {
 		return nil, err
 	}
@@ -233,6 +237,9 @@ func (service *Service) Dashboards(ctx context.Context, p Principal) ([]Dashboar
 		if json.Unmarshal(raw, &item) != nil || !validDashboardID(item.ID) {
 			return nil, ErrUnavailable
 		}
+		if mobile && !mobileScreenLayout(item) {
+			continue
+		}
 		item.Cards = nil // The list is metadata only.
 		result = append(result, item)
 	}
@@ -240,6 +247,10 @@ func (service *Service) Dashboards(ctx context.Context, p Principal) ([]Dashboar
 }
 
 func (service *Service) Dashboard(ctx context.Context, p Principal, id string, withData bool) (DashboardView, error) {
+	return service.dashboardView(ctx, p, id, withData, false)
+}
+
+func (service *Service) dashboardView(ctx context.Context, p Principal, id string, withData, mobile bool) (DashboardView, error) {
 	if err := service.live(ctx, p); err != nil {
 		return DashboardView{}, err
 	}
@@ -254,6 +265,10 @@ func (service *Service) Dashboard(ctx context.Context, p Principal, id string, w
 	}
 	if item.ID != id {
 		return DashboardView{}, ErrUnavailable
+	}
+	// Validate the exact revision to be refreshed, before any card queries.
+	if mobile && !mobileScreenLayout(item) {
+		return DashboardView{}, ErrNotFound
 	}
 	item.Revision = revision
 	view := DashboardView{Dashboard: item, Results: map[string]QueryData{}}

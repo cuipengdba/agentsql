@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v7.5.0](https://img.shields.io/badge/Version-v7.5.0-blue)
+![Version v7.6.0](https://img.shields.io/badge/Version-v7.6.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,11 +10,11 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v7.5.0](https://github.com/cuipengdba/agentsql/releases/tag/v7.5.0) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v7.6.0](https://github.com/cuipengdba/agentsql/releases/tag/v7.6.0) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
-**v7.5.0** · The Android pilot chooses a single value, trend, bar chart or table from verified results. Tap for exact values and scroll wide tables with the first column pinned. Physical devices remain untested.
+**v7.6.0** · Open a personal BI screen from the Android pilot. Refresh checks access and reruns every card. Any failed card clears the view. Physical devices remain untested.
 
 [First connection](docs/en/CHATBI.md#first-connection-and-troubleshooting) · [Configure a model and connect a database](docs/en/CHATBI.md#configure-a-model-and-personal-datasources) · [Mobile roadmap](ROADMAP.en.md)
 
@@ -86,18 +86,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v7.5.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v7.6.0) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v7.5.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v7.6.0/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v7.5.0
+sudo sh ./install.sh install --version v7.6.0
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v7.5.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v7.5.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v7.6.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v7.6.0
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.
