@@ -172,6 +172,37 @@ After configuring gateway MFA, responders with audit viewing, policy management 
 
 Inspect up to 30 unrevoked grants expiring within an hour either side of the check. Opening an item fetches the current grant under the active gateway identity. Revocation still requires a new authenticator code. Results clear after 60 seconds. Events are foreground only and on demand, without lock-screen or external delivery.
 
+### v7.20 · Managed rollout
+
+Verify the server and earlier clients in isolation. Use Android application restrictions or iOS managed app configuration on pilot devices. Keys are case-sensitive. Without configuration the client allows manual entry. Managed addresses are locked. A policy read error or unsupported group blocks entry until the policy is reloaded. The app reads policy at launch and on foreground resume. The gateway requires separate authentication.
+
+| Key | Example | Purpose |
+| --- | --- | --- |
+| `agentsql_ask` | `https://ask.example.invalid` | Required Q&A service |
+| `agentsql_gateway` | `https://admin.example.invalid` | Separate gateway. Omit to hide |
+| `agentsql_floor` | Integer 72000 | Minimum managed build |
+| `agentsql_ring` | `pilot`, `wave`, `stable` | Rollout group. Use `hold` to pause managed access |
+
+Send endpoints and policy only. Earlier builds ignore these keys. Enforce the minimum separately through device management and enterprise network access. Removing configuration restores manual entry. Use the enterprise inventory export. The planner collects no hardware IDs. A web device session represents a login and cannot replace asset inventory.
+
+#### Rollout and pause
+
+Use Python 3.10 or newer. Create a UTF-8 CSV with these columns and pseudonyms only. Exclude personal identifiers and secrets.
+
+```csv
+device_alias,platform,build,group
+lab01,android,71900,pilot
+lab02,android,71900,wave
+lab03,android,71900,stable
+```
+
+1. From the repository root run `python mobile/tool/fleet.py devices.csv`. This creates a local plan. Verify signatures and distribute to the pilot in your MDM. Check the Android APK signature and build. Your iOS team must build from source with its team identity and profiles. Never distribute a simulator build.
+2. Per platform test sign-in, refresh, lock, Q&A, dashboards, lost-device removal, approval and revocation. Recheck earlier clients and MCP. Keep the public demo static. On success export a fresh inventory and read the digest from the updated plan.
+3. Run `python mobile/tool/fleet.py devices.csv --through wave --verified-inventory-sha256 DIGEST` using the reviewed digest. Each platform must have build 72000 throughout earlier cohorts. The digest detects inventory changes and requires separate human approval. Repeat for stable after checking wave.
+4. On failure create a pause plan with `--halt` and stop distribution in the MDM. Set affected groups to hold and revoke affected sessions. Retain the previous supported server and client combination. Restore the old service or matching backup following the deployment guide, then recheck the pilot. Keep platform signature and downgrade protections in place. Use managed removal and reinstallation if a downgrade is needed, then sign in again. Never use a newer database directly with an older service.
+
+Delivery includes source, managed configuration reading and a local plan. Enterprise signing, live MDM delivery, physical pilots and device rollback require deployment-side verification.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

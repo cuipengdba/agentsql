@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'workspace.dart';
+import 'managed.dart';
 import 'monitor.dart';
 import 'brief.dart';
 import 'result_view.dart';
@@ -19,10 +20,11 @@ const lead = TextStyle(
 );
 const note = TextStyle(color: muted, height: 1.6);
 const gap = SizedBox(height: 16);
-void main() => runApp(const AgentSQL());
+void main() => runApp(ManagedLaunch((p) => AgentSQL(policy: p)));
 
 class AgentSQL extends StatelessWidget {
-  const AgentSQL({super.key});
+  const AgentSQL({super.key, this.policy});
+  final ClientPolicy? policy;
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
@@ -57,13 +59,14 @@ class AgentSQL extends StatelessWidget {
           ),
         ),
       ),
-      home: const Desk(),
+      home: Desk(policy: policy),
     );
   }
 }
 
 class Desk extends StatefulWidget {
-  const Desk({super.key, this.exchange = sendJson});
+  const Desk({super.key, this.exchange = sendJson, this.policy});
+  final ClientPolicy? policy;
   final Exchange exchange;
   @override
   State<Desk> createState() => _DeskState();
@@ -110,6 +113,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    address.text = widget.policy?.ask ?? "";
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -240,7 +244,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     TextField(
       key: const Key('address'),
       controller: address,
-      enabled: !busy,
+      enabled: !busy && widget.policy == null,
       autocorrect: false,
       keyboardType: TextInputType.url,
       enableSuggestions: false,
@@ -268,24 +272,30 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       child: const Text('检查连接'),
     ),
     const SizedBox(height: 10),
-    OutlinedButton.icon(
-      onPressed: busy ? null : scan,
-      icon: const Icon(Icons.qr_code_scanner),
-      label: const Text('扫描企业地址二维码'),
-    ),
+    if (widget.policy != null)
+      Text('企业受管 · 批次 ${widget.policy!.ring} · 构建 $clientBuild', style: note)
+    else
+      OutlinedButton.icon(
+        onPressed: busy ? null : scan,
+        icon: const Icon(Icons.qr_code_scanner),
+        label: const Text('扫描企业地址二维码'),
+      ),
     gap,
     const Text('首次接入请向管理员核对完整域名。请勿输入数据库连接串、密码或模型密钥。', style: note),
     gap,
     const Divider(),
-    TextButton.icon(
-      icon: const Icon(Icons.shield_outlined),
-      label: const Text('独立登录安全网关'),
-      onPressed: busy
-          ? null
-          : () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const ReviewDesk())),
-    ),
+    if (widget.policy == null || widget.policy!.gateway.isNotEmpty)
+      TextButton.icon(
+        icon: const Icon(Icons.shield_outlined),
+        label: const Text('独立登录安全网关'),
+        onPressed: busy
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ReviewDesk(fixed: widget.policy?.gateway),
+                ),
+              ),
+      ),
   ];
 
   List<Widget> login(Workspace current) => [
