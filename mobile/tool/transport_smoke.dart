@@ -31,9 +31,14 @@ Future<void> main(List<String> args) async {
   final parent = HttpOverrides.current;
   await HttpOverrides.runZoned(() async {
     final workspace = Workspace('https://pilot.example', exchange: local);
-    check(await workspace.inspect() == 'v7.0.0', 'version');
+    check(await workspace.inspect() == 'v7.1.0', 'version');
     final sources = await workspace.login('analyst', 'Synthetic-password-1');
     check(sources.single.id == '10', 'personal mapping');
+    check(workspace.sessionLabel.length == 8, 'device session');
+    check(
+      (await workspace.checkAccess(sources.single)).contains('已读取'),
+      'access',
+    );
     final answer = await workspace.ask(sources.single, '销售金额');
     check(
       answer.audit == 1 && answer.rows.single.single == '123',

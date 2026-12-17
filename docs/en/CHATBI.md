@@ -40,6 +40,14 @@ A dedicated demonstration instance can initialize a standard account with `agent
 
 In the Android pilot, enter or scan the HTTPS Q&A address from your administrator. The QR code contains only the address. Check the full address before signing in with your Q&A account. Choose a granted data source, ask a question, check the result and audit ID, then sign out. If the request times out, check history on the web before retrying. Keep gateway administration URLs, database passwords and Agent Keys out of the mobile sign-in flow.
 
+### Check access and revoke an Android session
+
+In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
+
+The Android v7.1 pilot requires the matching session registration API. The phone displays an eight-character session reference. In your default workspace on the web, open **Settings → Android sessions → Load devices**. Compare the reference and login time, confirm revocation, then reload the list to check. Each login has a separate session. Up to 16 active sessions per user in the default workspace can be registered. Locking clears the local session and requests logout. When offline, confirm revocation separately on the web.
+
+Revocation prevents further requests with that session. It cannot erase a lost phone or retract displayed data. Earlier clients did not register sessions. If you cannot identify the session, change the account password to invalidate previous logins. Android installation and camera scanning on a physical device remain unverified.
+
 ## Configure a model and personal datasources
 
 In the gateway console, configure a business data source, a read-only Agent in the same tenant, a person with `query.execute`, and the required table and column grants. Open **Q&A and Gateway → Add mapping**. Set the AgentSQL Q&A workspace, user, data-source name, and corresponding gateway person, Agent, and data source. Configure the personal binding below with the returned mapping ID, connector credential, and separate Agent Key. Workspace ID, user ID, and data-source name must match the Q&A configuration. The example uses `10` as the Q&A data-source ID. [Gateway grants](USER_GUIDE.md)

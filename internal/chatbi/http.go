@@ -111,6 +111,9 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("PUT /api/v1/agentsql/models/{id}/default", h.auth(h.nativeAdditionalModelSetDefault))
 	h.mux.HandleFunc("POST /api/v1/agentsql/models/{id}/check", h.bounded(h.auth(h.nativeAdditionalModelCheck)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/login", h.nativeLogin)
+	h.mux.HandleFunc("GET /api/v1/agentsql/me/devices", h.auth(h.myDevices))
+	h.mux.HandleFunc("DELETE /api/v1/agentsql/me/devices/{device}", h.auth(h.forgetDevice))
+	h.mux.HandleFunc("GET /api/v1/agentsql/access-status/{id}", h.bounded(h.auth(h.accessStatus)))
 	h.mux.HandleFunc("POST /api/v1/login/logout", h.auth(h.logout))
 	h.mux.HandleFunc("GET /api/v1/user/info", h.auth(h.userInfo))
 	h.mux.HandleFunc("GET /api/v1/user/defaultPwd", h.auth(h.sqlbotDefaultPassword))
@@ -634,7 +637,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, "Invalid login")
 		return
 	}
-	h.issueLogin(w, r, account, password)
+	h.issueLogin(w, r, account, password, false)
 }
 
 // The native UI uses TLS-protected credentials. The legacy encrypted endpoint
@@ -647,11 +650,16 @@ func (h *Handler) nativeLogin(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Device   string `json:"device,omitempty"`
 	}
 	if !readBody(w, r, &input) {
 		return
 	}
-	h.issueLogin(w, r, input.Username, input.Password)
+	if input.Device != "" && input.Device != "android" {
+		writeJSON(w, http.StatusUnprocessableEntity, "Unsupported device")
+		return
+	}
+	h.issueLogin(w, r, input.Username, input.Password, input.Device == "android")
 }
 
 func (h *Handler) loginIdentity(ctx context.Context, account, password string) (User, string, bool, error) {
@@ -670,8 +678,8 @@ func (h *Handler) loginIdentity(ctx context.Context, account, password string) (
 	return user, token, false, nil
 }
 
-func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, password string) {
-	_, token, needChange, err := h.loginIdentity(r.Context(), account, password)
+func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, password string, mobile bool) {
+	user, token, needChange, err := h.loginIdentity(r.Context(), account, password)
 	if err != nil {
 		if errors.Is(err, ErrUnauthenticated) {
 			writeJSON(w, 400, "Invalid login")
@@ -684,7 +692,16 @@ func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, pa
 		okay(w, map[string]any{"access_token": "", "token_type": "bearer", "platform_info": nil, "need_change_pwd": true})
 		return
 	}
-	okay(w, map[string]any{"access_token": token, "token_type": "bearer", "platform_info": nil, "need_change_pwd": false})
+	reply := map[string]any{"access_token": token, "token_type": "bearer", "platform_info": nil, "need_change_pwd": false}
+	if mobile {
+		id, err := h.service.Identity.registerAndroid(r.Context(), user, token)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		reply["device_session"] = id
+	}
+	okay(w, reply)
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request, _ Principal, token string) {
