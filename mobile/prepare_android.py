@@ -20,7 +20,7 @@ if out.exists() or out.is_relative_to(root):
 subprocess.run([sdk, "create", "--no-pub", "--platforms=android",
                 "--org", "cn.agentsql", "--project-name", "agentsql_mobile", str(out)], check=True)
 # This project has no dependency on the optional lint package in the sample app.
-(out/"analysis_options.yaml").write_text("analyzer:\n  language:\n    strict-casts: false\n",encoding="utf-8")
+(out/"analysis_options.yaml").write_text("analyzer:\n  exclude:\n    - build/**\n",encoding="utf-8")
 for name in ("pubspec.yaml", "pubspec.lock"):
     if (root/name).exists():
         shutil.copyfile(root/name, out/name)

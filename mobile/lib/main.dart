@@ -1,245 +1,514 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import 'workspace.dart';
 
-const ink=Color(0xff102d44);
-const teal=Color(0xff007b72);
-const muted=Color(0xff4d6777);
-const canvas=Color(0xfff1f6f7);
-const lead=TextStyle(fontSize:24,fontWeight:FontWeight.w700,letterSpacing:-.5,color:ink);
-const note=TextStyle(color:muted,height:1.6);
-const gap=SizedBox(height:16);
-void main()=>runApp(const AgentSQL());
+const ink = Color(0xff102d44);
+const teal = Color(0xff007b72);
+const muted = Color(0xff4d6777);
+const canvas = Color(0xfff1f6f7);
+const lead = TextStyle(
+  fontSize: 24,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -.5,
+  color: ink,
+);
+const note = TextStyle(color: muted, height: 1.6);
+const gap = SizedBox(height: 16);
+void main() => runApp(const AgentSQL());
 
 class AgentSQL extends StatelessWidget {
   const AgentSQL({super.key});
-  @override Widget build(BuildContext context) {
-    final shape=RoundedRectangleBorder(borderRadius:BorderRadius.circular(15));
-    return MaterialApp(title:'AgentSQL',debugShowCheckedModeBanner:false,
-      theme:ThemeData(
-        useMaterial3:true,
-        scaffoldBackgroundColor:canvas,
-        colorScheme:ColorScheme.fromSeed(seedColor:teal).copyWith(primary:teal,surface:Colors.white),
-        inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Colors.white,
-          border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xffd8e4e8)))),
-        filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:shape)),
-        outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(minimumSize:const Size(0,52),shape:shape)),
-      ),home:const Desk());
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(15),
+    );
+    return MaterialApp(
+      title: 'AgentSQL',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: canvas,
+        colorScheme: ColorScheme.fromSeed(seedColor: teal)
+            .copyWith(primary: teal, surface: Colors.white),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xffd8e4e8)),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 52),
+            shape: shape,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 52),
+            shape: shape,
+          ),
+        ),
+      ),
+      home: const Desk(),
+    );
   }
 }
 
 class Desk extends StatefulWidget {
-  const Desk({super.key, this.exchange=sendJson});
+  const Desk({super.key, this.exchange = sendJson});
   final Exchange exchange;
-  @override State<Desk> createState()=>_DeskState();
+  @override
+  State<Desk> createState() => _DeskState();
 }
 
 class _DeskState extends State<Desk> with WidgetsBindingObserver {
-  final address=TextEditingController(),account=TextEditingController(),
-      password=TextEditingController(),question=TextEditingController();
+  final address = TextEditingController(),
+      account = TextEditingController(),
+      password = TextEditingController(),
+      question = TextEditingController();
   Workspace? workspace;
   Answer? answer;
   Source? selected;
-  List<Source> sources=[];
-  String version='',error='',asked='';
-  bool busy=false,hidden=false;
-  int epoch=0;
-  @override void initState(){
+  List<Source> sources = [];
+  String version = '', error = '', asked = '';
+  bool busy = false, hidden = false;
+  int epoch = 0;
+  @override
+  void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
   }
-  @override void dispose(){
+
+  @override
+  void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     epoch++;
     workspace?.logout();
-    for(final c in [address,account,password,question]){c.dispose();}
+    for (final c in [address, account, password, question]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void reset({String message=''}) {
+  void reset({String message = ''}) {
     epoch++;
     workspace?.logout();
-    workspace=null;
-    answer=null;
-    selected=null;
-    sources=[];
+    workspace = null;
+    answer = null;
+    selected = null;
+    sources = [];
     account.clear();
     password.clear();
     question.clear();
-    asked='';
-    busy=false;
-    error=message;
-    version='';
+    asked = '';
+    busy = false;
+    error = message;
+    version = '';
   }
 
-  @override void didChangeAppLifecycleState(AppLifecycleState state){
-    if(!mounted)return;
-    setState((){
-      hidden=state!=AppLifecycleState.resumed;
-      if(hidden){
-        answer=null;
-        asked='';
-        if(state==AppLifecycleState.paused || state==AppLifecycleState.detached){
-          reset(message:workspace!=null?'为保护企业数据，返回后请重新连接。':'');
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      hidden = state != AppLifecycleState.resumed;
+      if (hidden) {
+        answer = null;
+        asked = '';
+        if (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) {
+          reset(message: workspace != null ? '为保护企业数据，返回后请重新连接。' : '');
         }
       }
     });
   }
 
   Future<void> run(Future<void Function()> Function() task) async {
-    if(busy || hidden)return;
+    if (busy || hidden) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final generation=++epoch;
-    setState((){busy=true;error='';answer=null;asked='';});
-    bool active()=>mounted&&generation==epoch;
+    final generation = ++epoch;
+    setState(() {
+      busy = true;
+      error = '';
+      answer = null;
+      asked = '';
+    });
+    bool active() => mounted && generation == epoch;
     try {
-      final apply=await task();
-      if(active()&&!hidden)setState(apply);
-    } on Problem catch(e){
-      if(active())setState((){
-        if(e.expired){reset(message:e.message);}else{error=e.message;}
-      });
-    } catch(_){
-      if(active())setState(()=>error='无法完成请求，请联系管理员检查服务和版本。');
+      final apply = await task();
+      if (active() && !hidden) setState(apply);
+    } on Problem catch (e) {
+      if (active())
+        setState(() {
+          if (e.expired) {
+            reset(message: e.message);
+          } else {
+            error = e.message;
+          }
+        });
+    } catch (_) {
+      if (active()) setState(() => error = '无法完成请求，请联系管理员检查服务和版本。');
     } finally {
-      if(active())setState(()=>busy=false);
+      if (active()) setState(() => busy = false);
     }
   }
 
   Future<void> scan() async {
-    final raw=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>const Scan()));
-    if(raw==null || !mounted)return;
-    setState((){
-      try{
-        address.text=enterpriseAddress(raw).toString();
-        error='';
-      }on Problem catch(e){
+    final raw = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => const Scan()));
+    if (raw == null || !mounted) return;
+    setState(() {
+      try {
+        address.text = enterpriseAddress(raw).toString();
+        error = '';
+      } on Problem catch (e) {
         address.clear();
-        error=e.message;
+        error = e.message;
       }
     });
   }
 
-  Widget banner(String heading,String text,IconData icon)=>Container(
-    padding:const EdgeInsets.all(20),
-    decoration:BoxDecoration(borderRadius:BorderRadius.circular(22),gradient:const LinearGradient(
-      colors:[Color(0xff0c263e),Color(0xff114754)],end:Alignment.bottomRight)),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Icon(icon,color:const Color(0xff74ead6),size:30),gap,
-      Text(heading,style:lead.copyWith(color:Colors.white)),const SizedBox(height:7),
-      Text(text,style:const TextStyle(height:1.6,color:Color(0xffd0e6ed))),
-    ]));
+  Widget banner(String heading, String text, IconData icon) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      gradient: const LinearGradient(
+        colors: [Color(0xff0c263e), Color(0xff114754)],
+        end: Alignment.bottomRight,
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: const Color(0xff74ead6), size: 30),
+        gap,
+        Text(heading, style: lead.copyWith(color: Colors.white)),
+        const SizedBox(height: 7),
+        Text(
+          text,
+          style: const TextStyle(height: 1.6, color: Color(0xffd0e6ed)),
+        ),
+      ],
+    ),
+  );
 
-  List<Widget> connect()=>[
-    banner('连接企业工作台','使用管理员提供的问数地址。内网部署请先连接企业网络或 VPN。',Icons.hub_outlined),
-    gap,gap,
-    TextField(key:const Key('address'),controller:address,enabled:!busy,autocorrect:false,
-      keyboardType:TextInputType.url,enableSuggestions:false,
-      decoration:const InputDecoration(labelText:'企业 HTTPS 地址',hintText:'https://ask.example.com',prefixIcon:Icon(Icons.language))),
+  List<Widget> connect() => [
+    banner('连接企业工作台', '使用管理员提供的问数地址。内网部署请先连接企业网络或 VPN。', Icons.hub_outlined),
     gap,
-    FilledButton(onPressed:busy?null:()=>run(()async{
-      final instance=Workspace(address.text,exchange:widget.exchange);
-      final result=await instance.inspect();
-      return (){workspace=instance;version=result;};
-    }),child:const Text('检查连接')),
-    const SizedBox(height:10),
-    OutlinedButton.icon(onPressed:busy?null:scan,icon:const Icon(Icons.qr_code_scanner),label:const Text('扫描企业地址二维码')),
-    gap,const Text('首次接入请向管理员核对完整域名。请勿输入数据库连接串、密码或模型密钥。',style:note),
+    gap,
+    TextField(
+      key: const Key('address'),
+      controller: address,
+      enabled: !busy,
+      autocorrect: false,
+      keyboardType: TextInputType.url,
+      enableSuggestions: false,
+      decoration: const InputDecoration(
+        labelText: '企业 HTTPS 地址',
+        hintText: 'https://ask.example.com',
+        prefixIcon: Icon(Icons.language),
+      ),
+    ),
+    gap,
+    FilledButton(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              final instance = Workspace(
+                address.text,
+                exchange: widget.exchange,
+              );
+              final result = await instance.inspect();
+              return () {
+                workspace = instance;
+                version = result;
+              };
+            }),
+      child: const Text('检查连接'),
+    ),
+    const SizedBox(height: 10),
+    OutlinedButton.icon(
+      onPressed: busy ? null : scan,
+      icon: const Icon(Icons.qr_code_scanner),
+      label: const Text('扫描企业地址二维码'),
+    ),
+    gap,
+    const Text('首次接入请向管理员核对完整域名。请勿输入数据库连接串、密码或模型密钥。', style: note),
   ];
 
-  List<Widget> login(Workspace current)=>[
-    banner('确认企业地址','${current.base}\n${version.isEmpty?'AgentSQL 问数':'AgentSQL 问数 · $version'}',Icons.verified_user_outlined),
-    gap,const Text('请与管理员核对上方地址后再输入问数账号。',style:note),gap,
-    TextField(key:const Key('account'),controller:account,enabled:!busy,
-      decoration:const InputDecoration(labelText:'问数账号',prefixIcon:Icon(Icons.person_outline))),
+  List<Widget> login(Workspace current) => [
+    banner(
+      '确认企业地址',
+      '${current.base}\n${version.isEmpty ? 'AgentSQL 问数' : 'AgentSQL 问数 · $version'}',
+      Icons.verified_user_outlined,
+    ),
     gap,
-    TextField(key:const Key('password'),controller:password,enabled:!busy,obscureText:true,autocorrect:false,enableSuggestions:false,
-      decoration:const InputDecoration(labelText:'密码',prefixIcon:Icon(Icons.lock_outline))),
+    const Text('请与管理员核对上方地址后再输入问数账号。', style: note),
     gap,
-    FilledButton(onPressed:busy?null:()=>run(()async{
-      if(account.text.trim().isEmpty||password.text.isEmpty)throw const Problem('请输入问数账号和密码。');
-      final pending=current.login(account.text,password.text);
-      password.clear();
-      final items=await pending;
-      return (){sources=items;selected=items.isEmpty?null:items.first;};
-    }),child:const Text('确认地址并登录')),
-    TextButton(onPressed:busy?null:()=>setState(()=>reset()),child:const Text('更换地址')),
+    TextField(
+      key: const Key('account'),
+      controller: account,
+      enabled: !busy,
+      decoration: const InputDecoration(
+        labelText: '问数账号',
+        prefixIcon: Icon(Icons.person_outline),
+      ),
+    ),
+    gap,
+    TextField(
+      key: const Key('password'),
+      controller: password,
+      enabled: !busy,
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: const InputDecoration(
+        labelText: '密码',
+        prefixIcon: Icon(Icons.lock_outline),
+      ),
+    ),
+    gap,
+    FilledButton(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              if (account.text.trim().isEmpty || password.text.isEmpty)
+                throw const Problem('请输入问数账号和密码。');
+              final pending = current.login(account.text, password.text);
+              password.clear();
+              final items = await pending;
+              return () {
+                sources = items;
+                selected = items.isEmpty ? null : items.first;
+              };
+            }),
+      child: const Text('确认地址并登录'),
+    ),
+    TextButton(
+      onPressed: busy ? null : () => setState(() => reset()),
+      child: const Text('更换地址'),
+    ),
   ];
 
-  List<Widget> query(Workspace current)=>[
-    Text('向数据提问',style:lead),
-    const SizedBox(height:4),Text(current.base.host,style:note),
+  List<Widget> query(Workspace current) => [
+    Text('向数据提问', style: lead),
+    const SizedBox(height: 4),
+    Text(current.base.host, style: note),
     gap,
-    if(sources.isEmpty)
-      banner('暂无可用数据源','请让管理员检查个人绑定和数据源授权。配置完成后重新登录。',Icons.storage_rounded)
+    if (sources.isEmpty)
+      banner('暂无可用数据源', '请让管理员检查个人绑定和数据源授权。配置完成后重新登录。', Icons.storage_rounded)
     else ...[
-      DropdownButtonFormField<Source>(initialValue:selected,isExpanded:true,
-        decoration:const InputDecoration(labelText:'已授权数据源',prefixIcon:Icon(Icons.storage_rounded)),
-        items:sources.map((s)=>DropdownMenuItem(value:s,child:Text(s.name,overflow:TextOverflow.ellipsis))).toList(),
-        onChanged:busy?null:(s)=>setState((){selected=s;answer=null;asked='';error='';question.clear();})),
+      DropdownButtonFormField<Source>(
+        initialValue: selected,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: '已授权数据源',
+          prefixIcon: Icon(Icons.storage_rounded),
+        ),
+        items: sources
+            .map(
+              (s) => DropdownMenuItem(
+                value: s,
+                child: Text(s.name, overflow: TextOverflow.ellipsis),
+              ),
+            )
+            .toList(),
+        onChanged: busy
+            ? null
+            : (s) => setState(() {
+                selected = s;
+                answer = null;
+                asked = '';
+                error = '';
+                question.clear();
+              }),
+      ),
       gap,
-      TextField(key:const Key('question'),controller:question,enabled:!busy,minLines:2,maxLines:4,maxLength:2000,
-        enableSuggestions:false,autocorrect:false,decoration:const InputDecoration(labelText:'你的问题',hintText:'例如，本月已支付订单有多少笔？')),
-      FilledButton.icon(onPressed:busy?null:()=>run(()async{
-        final value=question.text.trim();
-        final result=await current.ask(selected!,value);
-        return (){asked=value;answer=result;question.clear();};
-      }),icon:const Icon(Icons.arrow_upward_rounded),label:Text(busy?'正在核验并查询…':'发送问题')),
-      if(answer!=null)...[gap,resultPanel(answer!)],
-    ]
+      TextField(
+        key: const Key('question'),
+        controller: question,
+        enabled: !busy,
+        minLines: 2,
+        maxLines: 4,
+        maxLength: 2000,
+        enableSuggestions: false,
+        autocorrect: false,
+        decoration: const InputDecoration(
+          labelText: '你的问题',
+          hintText: '例如，本月已支付订单有多少笔？',
+        ),
+      ),
+      FilledButton.icon(
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                final value = question.text.trim();
+                final result = await current.ask(selected!, value);
+                return () {
+                  asked = value;
+                  answer = result;
+                  question.clear();
+                };
+              }),
+        icon: const Icon(Icons.arrow_upward_rounded),
+        label: Text(busy ? '正在核验并查询…' : '发送问题'),
+      ),
+      if (answer != null) ...[gap, resultPanel(answer!)],
+    ],
   ];
 
-  Widget resultPanel(Answer a){
-    final single=a.fields.length==1&&a.rows.length==1&&!a.truncated;
-    return Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
-        color:Colors.white,borderRadius:BorderRadius.circular(18),border:Border.all(color:const Color(0xffd9e5ea))),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(asked,style:const TextStyle(color:ink,fontSize:16,fontWeight:FontWeight.bold)),gap,
-        if(a.truncated)const Text('结果仅展示部分数据，请缩小查询范围。',style:TextStyle(color:Color(0xff935515))),
-        if(a.rows.isEmpty)const Text('没有匹配的数据。')
-        else if(single)...[Text(a.fields.first,style:note),Text(a.rows.first.first,style:lead.copyWith(fontSize:32,color:teal))]
-        else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-          horizontalMargin:0,columnSpacing:24,columns:a.fields.map((name)=>DataColumn(label:Text(name))).toList(),
-          rows:a.rows.map((row)=>DataRow(cells:row.map((v)=>DataCell(Text(v))).toList())).toList())),
-        const Divider(height:28),Text('已展示 ${a.rows.length} 行  ·  审计 #${a.audit}',style:note),
-      ]));
+  Widget resultPanel(Answer a) {
+    final single = a.fields.length == 1 && a.rows.length == 1 && !a.truncated;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xffd9e5ea)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            asked,
+            style: const TextStyle(
+              color: ink,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          gap,
+          if (a.truncated)
+            const Text(
+              '结果仅展示部分数据，请缩小查询范围。',
+              style: TextStyle(color: Color(0xff935515)),
+            ),
+          if (a.rows.isEmpty)
+            const Text('没有匹配的数据。')
+          else if (single) ...[
+            Text(a.fields.first, style: note),
+            Text(
+              a.rows.first.first,
+              style: lead.copyWith(fontSize: 32, color: teal),
+            ),
+          ] else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                horizontalMargin: 0,
+                columnSpacing: 24,
+                columns: a.fields
+                    .map((name) => DataColumn(label: Text(name)))
+                    .toList(),
+                rows: a.rows
+                    .map(
+                      (row) => DataRow(
+                        cells: row.map((v) => DataCell(Text(v))).toList(),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          const Divider(height: 28),
+          Text('已展示 ${a.rows.length} 行  ·  审计 #${a.audit}', style: note),
+        ],
+      ),
+    );
   }
 
-  @override Widget build(BuildContext context){
-    final current=workspace;
-    if(hidden)return const ColoredBox(color:ink);
-    return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:600),
-      child:ListView(padding:const EdgeInsets.fromLTRB(22,12,22,24),children:[
-        Row(children:[
-          const Icon(Icons.shield_outlined,color:teal,size:26),const SizedBox(width:7),
-          const Expanded(child:Text('AgentSQL',style:TextStyle(fontSize:20,color:ink,fontWeight:FontWeight.w800))),
-          if(current?.signedIn==true)TextButton(onPressed:()=>setState(()=>reset()),child:const Text('退出登录'))
-          else const Text('移动问数',style:note),
-        ]),gap,
-        if(current==null)...connect() else if(!current.signedIn)...login(current) else ...query(current),
-        if(busy)...[gap,const LinearProgressIndicator()],
-        if(error.isNotEmpty)...[gap,Semantics(liveRegion:true,child:Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error,height:1.6)))],
-      ])))));
+  @override
+  Widget build(BuildContext context) {
+    final current = workspace;
+    if (hidden) return const ColoredBox(color: ink);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.shield_outlined, color: teal, size: 26),
+                    const SizedBox(width: 7),
+                    const Expanded(
+                      child: Text(
+                        'AgentSQL',
+                        style: TextStyle(
+                          fontSize: 20,
+                          color: ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (current?.signedIn == true)
+                      TextButton(
+                        onPressed: () => setState(() => reset()),
+                        child: const Text('退出登录'),
+                      )
+                    else
+                      const Text('移动问数', style: note),
+                  ],
+                ),
+                gap,
+                if (current == null)
+                  ...connect()
+                else if (!current.signedIn)
+                  ...login(current)
+                else
+                  ...query(current),
+                if (busy) ...[gap, const LinearProgressIndicator()],
+                if (error.isNotEmpty) ...[
+                  gap,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        height: 1.6,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
-class Scan extends StatefulWidget{
+class Scan extends StatefulWidget {
   const Scan({super.key});
-  @override State<Scan> createState()=>_ScanState();
+  @override
+  State<Scan> createState() => _ScanState();
 }
-class _ScanState extends State<Scan>{
-  bool done=false;
-  @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('扫描企业地址')),
-    body:MobileScanner(onDetect:(capture){
-      if(done||!mounted)return;
-      for(final code in capture.barcodes){
-        final value=code.rawValue;
-        if(code.format==BarcodeFormat.qrCode&&value!=null){
-          done=true;
-          Navigator.of(context).pop(value);
-          return;
+
+class _ScanState extends State<Scan> {
+  bool done = false;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('扫描企业地址')),
+    body: MobileScanner(
+      onDetect: (capture) {
+        if (done || !mounted) return;
+        for (final code in capture.barcodes) {
+          final value = code.rawValue;
+          if (code.format == BarcodeFormat.qrCode && value != null) {
+            done = true;
+            Navigator.of(context).pop(value);
+            return;
+          }
         }
-      }
-    },errorBuilder:(context,error)=>const Center(child:Text('相机不可用，请返回并手动填写企业地址。'))));
+      },
+      errorBuilder: (context, error) =>
+          const Center(child: Text('相机不可用，请返回并手动填写企业地址。')),
+    ),
+  );
 }

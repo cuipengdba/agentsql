@@ -68,7 +68,7 @@ jobs:
         run: |
           python3 mobile/prepare_android.py "$RUNNER_TEMP/agentsql_mobile"
           cd "$RUNNER_TEMP/agentsql_mobile"
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test --reporter expanded
       - name: Build the unsigned pilot APK

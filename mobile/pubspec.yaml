@@ -3,10 +3,11 @@ description: AgentSQL private workspace mobile client
 publish_to: none
 version: 7.0.0+70000
 environment:
-  sdk: '>=3.10.0 <4.0.0'
+  sdk: '>=3.13.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: 1.14.0
   mobile_scanner: 7.5.1
 dev_dependencies:
   flutter_test:

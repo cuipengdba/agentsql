@@ -16,11 +16,20 @@ class Problem implements Exception {
 Uri enterpriseAddress(String input) {
   final raw = input.trim();
   final u = Uri.tryParse(raw);
-  if (u == null || raw.length > 512 ||
-      !RegExp(r'^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9_-]+)*/?$').hasMatch(raw) ||
-      u.host.isEmpty || u.host == 'localhost' || u.host.endsWith('.localhost') ||
-      u.host.split('.').any((s) => s.isEmpty || s.startsWith('-') || s.endsWith('-')) ||
-      u.host.startsWith('127.') || u.host == '0.0.0.0' || u.port < 1 || u.port > 65535) {
+  if (u == null ||
+      raw.length > 512 ||
+      !RegExp(r'^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9_-]+)*/?$')
+          .hasMatch(raw) ||
+      u.host.isEmpty ||
+      u.host == 'localhost' ||
+      u.host.endsWith('.localhost') ||
+      u.host
+          .split('.')
+          .any((s) => s.isEmpty || s.startsWith('-') || s.endsWith('-')) ||
+      u.host.startsWith('127.') ||
+      u.host == '0.0.0.0' ||
+      u.port < 1 ||
+      u.port > 65535) {
     throw const Problem('请使用管理员提供的企业 HTTPS 地址，不含账号、查询参数或本机回环地址。');
   }
   return u.replace(path: u.path.endsWith('/') ? u.path : '${u.path}/');
@@ -40,9 +49,11 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
     final reply = await request.close();
     final status = reply.statusCode;
     if (status != 200) {
-      throw switch(status) {
-        400 when uri.path.endsWith('/agentsql/login') => const Problem('账号或密码不正确，请使用问数账号。'),
-        401 => const Problem('登录状态已失效，请重新登录。', expired:true),
+      throw switch (status) {
+        400 when uri.path.endsWith('/agentsql/login') => const Problem(
+          '账号或密码不正确，请使用问数账号。',
+        ),
+        401 => const Problem('登录状态已失效，请重新登录。', expired: true),
         403 => const Problem('查询未获准或无法完成审计，请联系管理员核对授权。'),
         404 => const Problem('找不到服务或数据源，请核对企业入口和服务版本。'),
         409 => const Problem('当前请求正在处理或配置已变更，请到工作台核对记录。'),
@@ -65,7 +76,9 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
   }
 
   try {
-    return await send().timeout(Duration(seconds: uri.path.endsWith('/ask') ? 180 : 30));
+    return await send().timeout(
+      Duration(seconds: uri.path.endsWith('/ask') ? 180 : 30),
+    );
   } on Problem {
     rethrow;
   } on HandshakeException {
@@ -77,13 +90,15 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
   } on FormatException {
     throw const Problem('收到无法识别的响应，请核对问数服务地址。');
   } finally {
-    client.close(force:true);
+    client.close(force: true);
   }
 }
 
 String validID(dynamic value) {
-  if(value is! String || !RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value) ||
-      int.tryParse(value) == null) throw const Problem('服务返回的编号无效。');
+  if (value is! String ||
+      !RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value) ||
+      int.tryParse(value) == null)
+    throw const Problem('服务返回的编号无效。');
   return value;
 }
 
@@ -92,6 +107,7 @@ class Source {
   final String id;
   final String name;
 }
+
 class Answer {
   Answer(this.audit, this.fields, this.rows, this.truncated);
   final int audit;
@@ -101,7 +117,8 @@ class Answer {
 }
 
 class Workspace {
-  Workspace(String url, {this.exchange=sendJson}) : base=enterpriseAddress(url);
+  Workspace(String url, {this.exchange = sendJson})
+    : base = enterpriseAddress(url);
   final Uri base;
   final Exchange exchange;
   String? _token;
@@ -112,96 +129,135 @@ class Workspace {
 
   Future<String> inspect() async {
     final response = await exchange(base.resolve('healthz'), null, null);
-    if(response['status'] != 'ok' || response['service'] != 'chatbi') {
+    if (response['status'] != 'ok' || response['service'] != 'chatbi') {
       throw const Problem('此地址不是可用的问数入口，请向管理员确认。');
     }
     _confirmed = true;
-    final version=response['version'];
-    return version is String && RegExp(r'^v?[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(version) ? version : '';
+    final version = response['version'];
+    return version is String &&
+            RegExp(r'^v?[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(version)
+        ? version
+        : '';
   }
 
   Future<dynamic> _api(String path, [Json? body]) async {
-    final epoch=_epoch;
+    final epoch = _epoch;
     if (_token == null && path != 'agentsql/login') {
-      throw const Problem('请重新登录。',expired:true);
+      throw const Problem('请重新登录。', expired: true);
     }
     final data = await exchange(base.resolve('api/v1/$path'), _token, body);
-    if (epoch != _epoch) throw const Problem('会话已变更。',expired:true);
+    if (epoch != _epoch) throw const Problem('会话已变更。', expired: true);
     if (data['code'] != 0) throw const Problem('服务未完成请求。');
     return data['data'];
   }
 
-  Future<List<Source>> login(String account,String password) async {
+  Future<List<Source>> login(String account, String password) async {
     if (!_confirmed || signedIn || _busy) throw const Problem('请核对企业地址再登录。');
-    _busy=true;
+    _busy = true;
     try {
-      final login=await _api('agentsql/login',{'username':account.trim(),'password':password});
-      if(login is! Json || login['need_change_pwd']==true) {
+      final login = await _api('agentsql/login', {
+        'username': account.trim(),
+        'password': password,
+      });
+      if (login is! Json || login['need_change_pwd'] == true) {
         throw const Problem('请先在问数工作台完成密码设置。');
       }
-      final key=login['access_token'];
-      if (key is! String || key.isEmpty || key.length>16384 || key.contains(RegExp(r'[\x00-\x20\x7f]'))) {
+      final key = login['access_token'];
+      if (key is! String ||
+          key.isEmpty ||
+          key.length > 16384 ||
+          key.contains(RegExp(r'[\x00-\x20\x7f]'))) {
         throw const Problem('登录未完成，请核对账号。');
       }
-      _token=key;
-      final list=await _api('datasource/list');
-      if(list is! List) throw const Problem('读取数据源失败。');
-      return list.map((s){
+      _token = key;
+      final list = await _api('datasource/list');
+      if (list is! List) throw const Problem('读取数据源失败。');
+      return list.map((s) {
         if (s is! Json || s['name'] is! String) throw const Problem('无法读取数据源。');
-        return Source(validID(s['id']),s['name'] as String);
+        return Source(validID(s['id']), s['name'] as String);
       }).toList();
     } catch (_) {
       logout();
       rethrow;
     } finally {
-      _busy=false;
+      _busy = false;
     }
   }
 
   Future<Answer> ask(Source source, String question) async {
     if (_busy) throw const Problem('正在查询，请稍等。');
-    final text=question.trim();
-    if(text.isEmpty || utf8.encode(text).length>16000) throw const Problem('请检查问题长度。');
-    _busy=true;
+    final text = question.trim();
+    if (text.isEmpty || utf8.encode(text).length > 16000)
+      throw const Problem('请检查问题长度。');
+    _busy = true;
     try {
-      final chat = await _api('chat/start', {'datasource':source.id,'question':text,'origin':0});
-      if(chat is! Json || chat['datasource']!=source.id) throw const Problem('会话与数据源不一致。');
+      final chat = await _api('chat/start', {
+        'datasource': source.id,
+        'question': text,
+        'origin': 0,
+      });
+      if (chat is! Json || chat['datasource'] != source.id)
+        throw const Problem('会话与数据源不一致。');
       final chatId = validID(chat['id']);
-      final record = await _api('agentsql/chat/ask',{'chat_id':chatId,'question':text});
-      if(record is! Json || record['chat_id']!=chatId || record['datasource']!=source.id ||
-          record['finish']!=true || record['error']!='' || record['data'] is! Json){
+      final record = await _api('agentsql/chat/ask', {
+        'chat_id': chatId,
+        'question': text,
+      });
+      if (record is! Json ||
+          record['chat_id'] != chatId ||
+          record['datasource'] != source.id ||
+          record['finish'] != true ||
+          record['error'] != '' ||
+          record['data'] is! Json) {
         throw const Problem('未获得已完成的查询结果。');
       }
-      final data=record['data'] as Json;
-      final audit=data['audit_id'], fields=data['fields'], rows=data['data'];
-      if (audit is! int || audit<=0 || fields is! List || fields.isEmpty ||
-          fields.any((e)=>e is! String || e.isEmpty) || fields.toSet().length!=fields.length ||
-          rows is! List || data['truncated'] is! bool) {
+      final data = record['data'] as Json;
+      final audit = data['audit_id'],
+          fields = data['fields'],
+          rows = data['data'];
+      if (audit is! int ||
+          audit <= 0 ||
+          fields is! List ||
+          fields.isEmpty ||
+          fields.any((e) => e is! String || e.isEmpty) ||
+          fields.toSet().length != fields.length ||
+          rows is! List ||
+          data['truncated'] is! bool) {
         throw const Problem('结果或审计编号不完整，已停止展示。');
       }
-      final columns=fields.cast<String>();
-      final values = rows.take(100).map((r){
-        if(r is! Json || !columns.every(r.containsKey)) throw const Problem('结果列不完整。');
+      final columns = fields.cast<String>();
+      final values = rows.take(100).map((r) {
+        if (r is! Json || !columns.every(r.containsKey))
+          throw const Problem('结果列不完整。');
         return columns.map((f) {
-          final value=r[f];
-          if(value is Map || value is List) throw const Problem('请在工作台查看复杂类型。');
+          final value = r[f];
+          if (value is Map || value is List)
+            throw const Problem('请在工作台查看复杂类型。');
           return value?.toString() ?? '—';
         }).toList();
       }).toList();
-      return Answer(audit,columns,values,rows.length>100 || data['truncated']==true);
+      return Answer(
+        audit,
+        columns,
+        values,
+        rows.length > 100 || data['truncated'] == true,
+      );
     } finally {
-      _busy=false;
+      _busy = false;
     }
   }
 
-  void logout(){
+  void logout() {
     ++_epoch;
-    final old=_token;
-    _token=null;
-    if(old!=null) unawaited(_revoke(old));
+    final old = _token;
+    _token = null;
+    if (old != null) unawaited(_revoke(old));
   }
+
   Future<void> _revoke(String old) async {
-    try {await exchange(base.resolve('api/v1/login/logout'),old,{});} catch (_) {
+    try {
+      await exchange(base.resolve('api/v1/login/logout'), old, {});
+    } catch (_) {
       // Local credentials are already gone. A lost response cannot prove revocation.
     }
   }
