@@ -78,6 +78,8 @@ This checks membership and visible columns, then creates an encrypted binding wi
 
 On the Android pilot, select a published metric, confirm its name, version and full authorized time range, then run it. There is no additional date filter. Canceling only closes the selection. If the definition changes, check the receipt and select the current version again.
 
+On Android, tap a plotted column or date for its original value and field label. No unit conversion is applied. Use Details for a pinned first column. Tap a cell to read its full text. Two-column charts require one confirmed numeric measure and 2 to 12 distinct labels. Only regular, ascending ISO dates produce a trend. Missing values stay empty. Large decimals, mixed formats and partial results use the original table. The client displays at most 100 rows and marks partial results.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

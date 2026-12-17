@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'workspace.dart';
+import 'result_view.dart';
 
 const ink = Color(0xff102d44);
 const teal = Color(0xff007b72);
@@ -582,64 +583,8 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     ],
   ];
 
-  Widget resultPanel(Answer a) {
-    final single = a.fields.length == 1 && a.rows.length == 1 && !a.truncated;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xffd9e5ea)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            asked,
-            style: const TextStyle(
-              color: ink,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          gap,
-          if (a.truncated)
-            const Text(
-              '结果仅展示部分数据，请缩小查询范围。',
-              style: TextStyle(color: Color(0xff935515)),
-            ),
-          if (a.rows.isEmpty)
-            const Text('没有匹配的数据。')
-          else if (single) ...[
-            Text(a.fields.first, style: note),
-            Text(
-              a.rows.first.first,
-              style: lead.copyWith(fontSize: 32, color: teal),
-            ),
-          ] else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                horizontalMargin: 0,
-                columnSpacing: 24,
-                columns: a.fields
-                    .map((name) => DataColumn(label: Text(name)))
-                    .toList(),
-                rows: a.rows
-                    .map(
-                      (row) => DataRow(
-                        cells: row.map((v) => DataCell(Text(v))).toList(),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-          const Divider(height: 28),
-          Text('已展示 ${a.rows.length} 行  ·  审计 #${a.audit}', style: note),
-        ],
-      ),
-    );
-  }
+  Widget resultPanel(Answer a) =>
+      ResultView(a, title: asked, key: ObjectKey(a));
 
   @override
   Widget build(BuildContext context) {

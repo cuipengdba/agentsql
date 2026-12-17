@@ -140,7 +140,20 @@ class Conversation {
 }
 
 class Answer {
-  Answer(this.audit, this.fields, this.rows, this.truncated);
+  Answer(
+    this.audit,
+    this.fields,
+    this.rows,
+    this.truncated, {
+    this.numeric = const {},
+    this.nulls = const {},
+    this.definition,
+  });
+  final Set<int> numeric;
+  final Set<(int, int)> nulls;
+  final String? definition;
+  String cell(int row, int column) =>
+      nulls.contains((row, column)) ? '空值' : rows[row][column];
   final int audit;
   final List<String> fields;
   final List<List<String>> rows;
@@ -502,11 +515,29 @@ class Workspace {
       throw const Problem('结果或审计编号不完整，已停止展示。');
     }
     final columns = fields.cast<String>();
-    final values = rows.take(100).map((r) {
+    final numeric = <int>{};
+    final info = data['fields_info'];
+    if (info is List && info.length == columns.length) {
+      for (final (i, f) in info.indexed) {
+        if (f is! Json || f['name'] != columns[i] || f['is_numeric'] is! bool) {
+          numeric.clear();
+          break;
+        }
+        if (f['is_numeric'] == true) numeric.add(i);
+      }
+    }
+    final nulls = <(int, int)>{};
+    final values = rows.take(100).indexed.map((entry) {
+      final (index, r) = entry;
       if (r is! Json || !columns.every(r.containsKey))
         throw const Problem('结果列不完整。');
-      return columns.map((f) {
+      return columns.indexed.map((field) {
+        final (col, f) = field;
         final value = r[f];
+        if (value == null) nulls.add((index, col));
+        // Production exact numerics are wire strings. Do not turn a JSON
+        // double already rounded during parsing into a precise-looking point.
+        if (value is double) numeric.remove(col);
         if (value is Map || value is List) throw const Problem('请在工作台查看复杂类型。');
         return value?.toString() ?? '—';
       }).toList();
@@ -517,6 +548,9 @@ class Workspace {
       columns,
       values,
       rows.length > 100 || data['truncated'] == true,
+      numeric: numeric,
+      nulls: nulls,
+      definition: chosen?.label,
     );
   }
 
