@@ -52,6 +52,8 @@ export function Datasources() {
   const [editing, setEditing] = useState<DatasourceView | null>(null);
   const [saving, setSaving] = useState(false);
   const [pingingID, setPingingID] = useState("");
+  const [qaID, setQAID] = useState<string>();
+  const [qaResult, setQAResult] = useState<boolean | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DatasourceView | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -65,6 +67,8 @@ export function Datasources() {
     const controller = new AbortController();
     const sequence = ++requestRef.current;
     controllerRef.current = controller;
+    setQAID(undefined);
+    setQAResult(null);
     setLoading(true);
     setFailed(false);
     try {
@@ -112,6 +116,19 @@ export function Datasources() {
     setSelectedType("postgres");
     form.resetFields();
     form.setFieldsValue(defaultDatasource);
+    setDrawerOpen(true);
+  };
+
+  const qaSources = list.filter(row => (row.db_type === "postgres" || row.db_type === "mysql") && typeByKey[row.db_type]?.kind === "relational");
+  const qaSelection = qaSources.find(row => row.id === qaID);
+  const openQA = (kind: "postgres" | "mysql") => {
+    if (typeByKey[kind]?.kind !== "relational") return;
+    setQAResult(null);
+    setEditing(null);
+    setSelectedType(kind);
+    form.resetFields();
+    form.setFieldsValue({ ...defaultDatasource, db_type: kind, port: kind === "postgres" ? 5432 : 3306,
+      tls_mode: kind === "postgres" ? "verify-full" : undefined });
     setDrawerOpen(true);
   };
 
@@ -183,19 +200,31 @@ export function Datasources() {
     }
   };
 
-  const ping = async (datasource: DatasourceView) => {
+  const ping = async (datasource: DatasourceView, qa = false) => {
+    if (pingingID) return;
     if (!typeByKey[datasource.db_type]) {
       void message.error("数据源类型尚未加载，无法选择连接测试路径");
       return;
     }
+    const generation = requestRef.current;
+    setQAResult(null);
     setPingingID(datasource.id);
     try {
       const result = typeByKey[datasource.db_type]?.kind === "nosql"
         ? await nativePingDatasource(datasource.id) : await pingDatasource(datasource.id);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || generation !== requestRef.current) return;
+      if (qa) {
+        setQAResult(result.ok === true);
+        return;
+      }
       if (result.ok) void message.success(`连接成功，延迟 ${Number.isFinite(result.latency_ms) ? result.latency_ms : 0} ms`);
       else void message.error("连接测试未通过");
     } catch (error: unknown) {
+      if (!mountedRef.current || generation !== requestRef.current) return;
+      if (qa) {
+        setQAResult(false);
+        return;
+      }
       void message.error(apiErrorMessage(error, "连接失败，请检查网络与凭证"));
     } finally {
       if (mountedRef.current) setPingingID("");
@@ -246,6 +275,27 @@ export function Datasources() {
 
   return (
     <PageContainer title="数据源" subtitle="配置受控数据库连接与执行限额" extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建数据源</Button>}>
+      <details className="cfg-inline-alert">
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>为智能问数接入数据库</summary>
+        <p>在当前页选择已有连接，或用只读账号新建连接。测试只检查连通性，不会自动授权。</p>
+        <Space wrap>
+          <Select showSearch optionFilterProp="label" aria-label="选择当前页的 PostgreSQL 或 MySQL 连接"
+            placeholder="选择当前页的 PostgreSQL 或 MySQL 连接" style={{ width: "min(330px, 65vw)" }}
+            disabled={loading || failed || typesFailed || !!pingingID} value={qaSelection?.id}
+            options={qaSources.map(row => ({ value: row.id, label: `${row.name} · ${row.db_type} · ${row.id}` }))}
+            onChange={(id: string) => { setQAID(id); setQAResult(null); }} />
+          <Button type="primary" loading={!!qaSelection && pingingID === qaSelection.id}
+            disabled={!qaSelection || loading || failed || typesFailed || !!pingingID}
+            onClick={() => qaSelection && void ping(qaSelection, true)}>测试所选连接</Button>
+          <Button disabled={!typeByKey.postgres} onClick={() => openQA("postgres")}>新建 PostgreSQL</Button>
+          <Button disabled={!typeByKey.mysql} onClick={() => openQA("mysql")}>新建 MySQL</Button>
+        </Space>
+        {qaResult !== null && qaSelection && <div role="status" style={{ marginTop: 12 }}>
+          {qaResult
+            ? <Alert type="success" showIcon message="连接测试通过。下一步请配置只读 Agent 的表和列权限，再为问数用户建立个人绑定。" />
+            : <Alert type="error" showIcon message="连接测试失败。请检查地址、端口、证书和只读账号。没有新增问数权限。" />}
+        </div>}
+      </details>
       {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="数据源列表加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
       {typesFailed ? <Alert type="error" showIcon message="数据源类型加载失败，请刷新页面后重试" /> : null}
       <div className="cfg-table"><Table<DatasourceView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_800 }} /></div>

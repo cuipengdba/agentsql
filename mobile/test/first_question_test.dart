@@ -28,6 +28,10 @@ class Service {
   final paths = <String>[];
   final record = answer();
   Completer<Json>? pending;
+  final posts = <Json>[];
+  String? receipt;
+  bool drop = false;
+  bool mismatch = false;
   Future<Json> call(Uri uri, String? token, Json? body) async {
     paths.add(uri.path);
     expect(uri.host, 'example.invalid');
@@ -45,6 +49,15 @@ class Service {
       });
     }
     expect(token, 'synthetic');
+    if (uri.path.contains('/mobile/questions/321/')) {
+      expect(body, isNull);
+      expect(uri.pathSegments.last, posts.single['request_id']);
+      return ok({
+        'chat_id': '321',
+        'request_id': mismatch ? 'unknown' : posts.single['request_id'],
+        'state': receipt,
+      });
+    }
     switch (uri.path) {
       case '/qa/api/v1/agentsql/access-status/$source':
         return ok({'state': 'denied'});
@@ -55,8 +68,12 @@ class Service {
       case '/qa/api/v1/chat/start':
         expect(body!['datasource'], source);
         return ok({'id': '321', 'datasource': source});
-      case '/qa/api/v1/agentsql/chat/ask':
+      case '/qa/api/v1/agentsql/mobile/questions':
         expect(body!['chat_id'], '321');
+        expect(body['request_id'], matches(RegExp(r'^[0-9a-f]{32}$')));
+        posts.add(body);
+        record['request_id'] = body['request_id'];
+        if (drop) throw const Problem('network');
         if (pending != null) return pending!.future;
         return ok(record);
       case '/qa/api/v1/login/logout':
@@ -75,6 +92,52 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test('only an absent request permits an explicit identical retry', () async {
+    final svc = Service()..drop = true;
+    final (w, s) = await signIn(svc);
+    await expectLater(w.ask(s, '原问题'), throwsA(isA<Problem>()));
+    await expectLater(w.retry(), throwsA(isA<Problem>()));
+    await expectLater(w.ask(s, '另一问题'), throwsA(isA<Problem>()));
+    svc.receipt = 'missing';
+    svc.mismatch = true;
+    await expectLater(w.checkReceipt(), throwsA(isA<Problem>()));
+    expect(w.canRetry, isFalse);
+    svc.mismatch = false;
+    expect(await w.checkReceipt(), contains('尚未收到'));
+    svc.drop = false;
+    expect((await w.retry()).audit, 65001);
+    expect(svc.posts.length, 2);
+    expect(svc.posts.first, svc.posts.last);
+    expect(w.hasPending, isFalse);
+    expect(svc.paths.where((p) => p.endsWith('/start')).length, 1);
+  });
+  test(
+    'running, completed and interrupted receipts do not repeat a query',
+    () async {
+      for (final state in ['completed', 'failed', 'interrupted']) {
+        final svc = Service()..drop = true;
+        final (w, s) = await signIn(svc);
+        await expectLater(w.ask(s, '原问题'), throwsA(isA<Problem>()));
+        svc.receipt = 'running';
+        expect(await w.checkReceipt(), contains('正在处理'));
+        expect(w.hasPending, isTrue);
+        await expectLater(w.retry(), throwsA(isA<Problem>()));
+        svc.receipt = state;
+        await w.checkReceipt();
+        expect(w.hasPending, isFalse);
+        expect(svc.posts.length, 1);
+        await expectLater(w.retry(), throwsA(isA<Problem>()));
+      }
+    },
+  );
+  test('a receipt cannot move between sessions', () async {
+    final svc = Service()..drop = true;
+    final (w, s) = await signIn(svc);
+    await expectLater(w.ask(s, '原问题'), throwsA(isA<Problem>()));
+    w.logout();
+    expect(w.hasPending, isFalse);
+    await expectLater(w.checkReceipt(), throwsA(isA<Problem>()));
+  });
   test(
     'device label and access check stay local to the active sign-in',
     () async {
@@ -82,7 +145,7 @@ void main() {
       final (w, s) = await signIn(svc);
       expect(w.sessionLabel, '01234567');
       expect(await w.checkAccess(s), contains('网关授权'));
-      expect(svc.paths.any((p) => p.endsWith('/ask')), isFalse);
+      expect(svc.paths.any((p) => p.endsWith('/questions')), isFalse);
       w.logout();
       expect(w.sessionLabel, isEmpty);
       await expectLater(w.checkAccess(s), throwsA(isA<Problem>()));
@@ -192,7 +255,7 @@ void main() {
     svc.pending!.complete(ok(svc.record));
     await expectLater(result, throwsA(isA<Problem>()));
     expect(w.signedIn, false);
-    expect(svc.paths.where((p) => p.endsWith('/ask')).length, 1);
+    expect(svc.paths.where((p) => p.endsWith('/questions')).length, 1);
   });
   test('cannot show incomplete, unrelated or unaudited responses', () async {
     for (final change in <Json>[

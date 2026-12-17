@@ -38,30 +38,31 @@ type Chat struct {
 }
 
 type Record struct {
-	ID          ID            `json:"id"`
-	Chat        ID            `json:"chat_id"`
-	Datasource  ID            `json:"datasource"`
-	Question    string        `json:"question"`
-	Created     time.Time     `json:"create_time"`
-	FinishedAt  *time.Time    `json:"finish_time"`
-	SQL         string        `json:"sql"`
-	SQLAnswer   string        `json:"sql_answer"`
-	Chart       string        `json:"chart,omitempty"`
-	Analysis    string        `json:"analysis,omitempty"`
-	PredictText string        `json:"predict_content,omitempty"`
-	AnalysisOf  ID            `json:"analysis_record_id,omitempty"`
-	PredictOf   ID            `json:"predict_record_id,omitempty"`
-	Action      string        `json:"action,omitempty"`
-	DataDigest  string        `json:"data_digest,omitempty"`
-	Data        *QueryData    `json:"data,omitempty"`
-	Finish      bool          `json:"finish"`
-	FirstChat   bool          `json:"first_chat,omitempty"`
-	Error       string        `json:"error"`
-	ErrorStage  string        `json:"error_stage,omitempty"`
-	ErrorCode   string        `json:"error_code,omitempty"`
-	TotalTokens int           `json:"total_tokens"`
-	Duration    float64       `json:"duration"`
-	Metric      *metricRecord `json:"metric,omitempty"`
+	MobileRequestID string        `json:"mobile_request_id,omitempty"`
+	ID              ID            `json:"id"`
+	Chat            ID            `json:"chat_id"`
+	Datasource      ID            `json:"datasource"`
+	Question        string        `json:"question"`
+	Created         time.Time     `json:"create_time"`
+	FinishedAt      *time.Time    `json:"finish_time"`
+	SQL             string        `json:"sql"`
+	SQLAnswer       string        `json:"sql_answer"`
+	Chart           string        `json:"chart,omitempty"`
+	Analysis        string        `json:"analysis,omitempty"`
+	PredictText     string        `json:"predict_content,omitempty"`
+	AnalysisOf      ID            `json:"analysis_record_id,omitempty"`
+	PredictOf       ID            `json:"predict_record_id,omitempty"`
+	Action          string        `json:"action,omitempty"`
+	DataDigest      string        `json:"data_digest,omitempty"`
+	Data            *QueryData    `json:"data,omitempty"`
+	Finish          bool          `json:"finish"`
+	FirstChat       bool          `json:"first_chat,omitempty"`
+	Error           string        `json:"error"`
+	ErrorStage      string        `json:"error_stage,omitempty"`
+	ErrorCode       string        `json:"error_code,omitempty"`
+	TotalTokens     int           `json:"total_tokens"`
+	Duration        float64       `json:"duration"`
+	Metric          *metricRecord `json:"metric,omitempty"`
 }
 
 type Service struct {
@@ -898,6 +899,10 @@ func (service *Service) AskWithModel(ctx context.Context, p Principal, id ID, qu
 }
 
 func (service *Service) ask(ctx context.Context, p Principal, id ID, question string, selected *ID, metric *metricSelection, check func(context.Context) error, onStart func(ID) error) (Record, error) {
+	return service.askTracked(ctx, p, id, question, selected, metric, check, onStart, "")
+}
+
+func (service *Service) askTracked(ctx context.Context, p Principal, id ID, question string, selected *ID, metric *metricSelection, check func(context.Context) error, onStart func(ID) error, requestID string) (Record, error) {
 	ctx, cancelRequest := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancelRequest()
 	if check == nil {
@@ -912,6 +917,18 @@ func (service *Service) ask(ctx context.Context, p Principal, id ID, question st
 	chat, revision, err := service.chat(ctx, p, id)
 	if err != nil {
 		return Record{}, err
+	}
+	if requestID != "" {
+		if !validMobileRequestID(requestID) || p.EmbeddedApp != "" || chat.Origin != 0 || selected != nil || metric != nil {
+			return Record{}, ErrInvalidMetric
+		}
+		// The nonce and pending record use the same revision-checked write
+		// before inference. A retry can never turn into a second query.
+		for _, previous := range chat.Records {
+			if previous.MobileRequestID == requestID {
+				return Record{}, ErrConflict
+			}
+		}
 	}
 	var definition MetricVersion
 	var metricRevision int64
@@ -1007,7 +1024,7 @@ func (service *Service) ask(ctx context.Context, p Principal, id ID, question st
 			chat.Records[i].Data = nil
 		}
 	}
-	record := Record{ID: recordID, Chat: id, Datasource: chat.Datasource, Question: question, Created: now}
+	record := Record{ID: recordID, Chat: id, Datasource: chat.Datasource, Question: question, MobileRequestID: requestID, Created: now}
 	chat.Records = append(chat.Records, record)
 	chat.LeaseUntil = now.Add(5 * time.Minute)
 	chat.Latest = now

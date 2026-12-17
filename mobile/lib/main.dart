@@ -320,7 +320,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
               ),
             )
             .toList(),
-        onChanged: busy
+        onChanged: busy || current.hasPending
             ? null
             : (s) => setState(() {
                 selected = s;
@@ -349,35 +349,82 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       if (access.isNotEmpty)
         Semantics(liveRegion: true, child: Text(access, style: note)),
       gap,
-      TextField(
-        key: const Key('question'),
-        controller: question,
-        enabled: !busy,
-        minLines: 2,
-        maxLines: 4,
-        maxLength: 2000,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: const InputDecoration(
-          labelText: '你的问题',
-          hintText: '例如，本月已支付订单有多少笔？',
+      if (current.hasPending) ...[
+        banner(
+          '确认查询状态',
+          '请先检查回执，避免重复查询。检查状态不会运行 SQL。',
+          Icons.receipt_long_outlined,
         ),
-      ),
-      FilledButton.icon(
-        onPressed: busy
-            ? null
-            : () => run(() async {
-                final value = question.text.trim();
-                final result = await current.ask(selected!, value);
-                return () {
-                  asked = value;
-                  answer = result;
+        OutlinedButton(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  final status = await current.checkReceipt();
+                  return () {
+                    access = status;
+                    if (!current.hasPending) question.clear();
+                  };
+                }),
+          child: const Text('检查处理状态'),
+        ),
+        if (current.canRetry)
+          FilledButton(
+            onPressed: busy
+                ? null
+                : () => run(() async {
+                    final result = await current.retry();
+                    return () {
+                      access = '原请求重试成功。';
+                      asked = question.text.trim();
+                      answer = result;
+                      question.clear();
+                    };
+                  }),
+            child: const Text('用原请求重试'),
+          ),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  current.dismissReceipt();
+                  access = '已关闭本机回执，服务器任务可能仍在执行。';
                   question.clear();
-                };
-              }),
-        icon: const Icon(Icons.arrow_upward_rounded),
-        label: Text(busy ? '正在核验并查询…' : '发送问题'),
-      ),
+                  error = '';
+                }),
+          child: const Text('关闭回执，不重发'),
+        ),
+      ] else ...[
+        TextField(
+          key: const Key('question'),
+          controller: question,
+          enabled: !busy,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 2000,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: '你的问题',
+            hintText: '例如，本月已支付订单有多少笔？',
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  access = '';
+                  final value = question.text.trim();
+                  final result = await current.ask(selected!, value);
+                  return () {
+                    asked = value;
+                    answer = result;
+                    question.clear();
+                  };
+                }),
+          icon: const Icon(Icons.arrow_upward_rounded),
+          label: Text(busy ? '正在核验并查询…' : '发送问题'),
+        ),
+      ],
       if (answer != null) ...[gap, resultPanel(answer!)],
     ],
   ];

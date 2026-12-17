@@ -40,6 +40,18 @@ A dedicated demonstration instance can initialize a standard account with `agent
 
 In the Android pilot, enter or scan the HTTPS Q&A address from your administrator. The QR code contains only the address. Check the full address before signing in with your Q&A account. Choose a granted data source, ask a question, check the result and audit ID, then sign out. If the request times out, check history on the web before retrying. Keep gateway administration URLs, database passwords and Agent Keys out of the mobile sign-in flow.
 
+### Check a mobile question after a network interruption
+
+Use the v7.2 pilot with a matching server. Check the receipt in the same session after a lost connection or timeout. This reads status only, without running SQL or returning historical rows.
+
+- If processing is under way, check again later. A manual retry is offered only for a missing receipt. It reuses the chat, question and request ID. The server records the ID before inference and rejects duplicate submissions in that chat.
+- For completed questions, check web history. Loading historical data reauthorizes and queries the source. For failed or interrupted questions, inspect the record first. There is no automatic resend.
+- Dismissing a receipt does not cancel server work. The pending ticket stays in memory. After locking, signing out or closing the process, check web history. A new question receives a new ID.
+
+### Connect a business database for Q&A
+
+In the gateway admin console open Data sources → Connect a database for Q&A. Select a PostgreSQL or MySQL source from the current page or create one. Enter the host, port, database, read-only account, password and applicable TLS settings in the gateway only. After saving, find the source on its page, select it and test it. For a failed test check network access, port, certificate and credentials. Success only confirms connectivity. Grant least privilege to the Agent, bind the member and check access from the Q&A web console.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
