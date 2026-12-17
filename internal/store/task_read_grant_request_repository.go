@@ -340,14 +340,35 @@ func (repository *TaskReadGrantRequestRepository) review(ctx context.Context, id
 		request.CompletedApprovals >= request.RequiredApprovals {
 		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
-	if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, reviewerID, ""); err != nil {
-		if errors.Is(err, ErrNotFound) {
+	reviewers := []string{reviewerID}
+	if approve && request.RiskLevel == model.TaskReadGrantRiskHigh && request.CompletedApprovals > 0 {
+		previous, readErr := repository.approvedReviewerIDs(ctx, tx, request)
+		if readErr != nil {
+			return model.TaskReadGrantRequest{}, readErr
+		}
+		if len(previous) != request.CompletedApprovals {
 			return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 		}
-		return model.TaskReadGrantRequest{}, err
+		for _, id := range previous {
+			if id == reviewerID {
+				return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+			}
+		}
+		reviewers = append(reviewers, previous...)
+		sort.Strings(reviewers)
 	}
-	if err := repository.checkTaskRiskReviewer(ctx, tx, request, reviewerID, true); err != nil {
-		return model.TaskReadGrantRequest{}, err
+	for _, id := range reviewers {
+		if err := lockActiveUserIdentity(ctx, tx, repository.repositoryBase, tenantID, id, ""); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+			}
+			return model.TaskReadGrantRequest{}, err
+		}
+	}
+	for _, id := range reviewers {
+		if err := repository.checkTaskRiskReviewer(ctx, tx, request, id, true); err != nil {
+			return model.TaskReadGrantRequest{}, err
+		}
 	}
 	now := time.Now().UTC()
 	if !request.ExpiresAt.After(now) {

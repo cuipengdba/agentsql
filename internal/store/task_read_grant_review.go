@@ -220,7 +220,7 @@ func (repository *TaskReadGrantRequestRepository) validReviewDigest(request mode
 	return legacyPostgres || taskRequestDigest(request) == request.RequestDigest
 }
 
-func (repository *TaskReadGrantRequestRepository) issueReviewers(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest) ([]string, error) {
+func (repository *TaskReadGrantRequestRepository) approvedReviewerIDs(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, repository.bind(`
 SELECT reviewer_user_id FROM task_read_grant_review_steps
 WHERE tenant_id=? AND request_id=? AND decision='approved' AND request_digest=?
@@ -239,6 +239,17 @@ WHERE tenant_id=? AND request_id=? AND decision='approved' AND request_digest=?
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	return reviewers, nil
+}
+
+func (repository *TaskReadGrantRequestRepository) issueReviewers(ctx context.Context, tx *sql.Tx, request model.TaskReadGrantRequest) ([]string, error) {
+	reviewers, err := repository.approvedReviewerIDs(ctx, tx, request)
+	if err != nil {
+		return nil, err
+	}
+	if request.ReviewerUserID == nil {
+		return nil, ErrTaskReadGrantRequestConflict
 	}
 	// Requests approved before the review journal use their persisted single reviewer.
 	if request.ReviewPolicyRevision == 0 && request.RequiredApprovals == 1 && len(reviewers) == 0 &&

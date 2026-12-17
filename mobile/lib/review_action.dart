@@ -2,7 +2,7 @@ part of 'review_desk.dart';
 
 class ReviewCheck {
   final String requester, agent, source, table, purpose, _proof, id;
-  final int _issued, end;
+  final int _issued, end, done, total;
   ReviewCheck._(
     this.requester,
     this.agent,
@@ -13,6 +13,8 @@ class ReviewCheck {
     this.id,
     this._issued,
     this.end,
+    this.done,
+    this.total,
   );
 }
 
@@ -27,9 +29,8 @@ extension ReviewActions on ReviewSession {
 
   Future<ReviewCheck> inspectReview(Review row) async {
     final r = await _vote({'id': row.id, 'action': 'inspect'});
-    if (row.high ||
-        row.total != 1 ||
-        r['risk'] != 'standard' ||
+    if (row.total != (row.high ? 2 : 1) ||
+        r['risk'] != (row.high ? 'high' : 'standard') ||
         r['ticket'] != row.ticket ||
         r['done'] != row.done ||
         r['total'] != row.total ||
@@ -55,6 +56,8 @@ extension ReviewActions on ReviewSession {
       row.id,
       r['issued'],
       r['expires'],
+      row.done,
+      row.total,
     );
   }
 
@@ -68,7 +71,12 @@ extension ReviewActions on ReviewSession {
       'issued': c._issued,
       'code': code,
     });
-    if (r['status'] != (allow ? 'approved' : 'rejected'))
+    if (r['total'] != c.total ||
+        r['status'] !=
+            (allow
+                ? (c.done + 1 == c.total ? 'approved' : 'pending')
+                : 'rejected') ||
+        (allow && r['done'] != c.done + 1))
       throw const Problem('请重新核实状态。');
     return _reviewText(r);
   }
@@ -76,6 +84,8 @@ extension ReviewActions on ReviewSession {
   Future<String> readDecision(String id) async =>
       _reviewText(await _vote({'id': id, 'action': 'status'}));
   String _reviewText(Json x) {
+    if (x['status'] == 'pending' && x['total'] == 2 && x['done'] == 1)
+      return '首审已记录，待另一名审核人复核';
     const states = {
       'pending': '待审核',
       'approved': '审核通过，待签发',
@@ -164,6 +174,8 @@ class _ReviewActionState extends State<_ReviewAction> {
           Text('申请人 ${c.requester} · ${c.purpose}'),
           Text('Agent ${c.agent} · 数据源 ${c.source}'),
           Text('表 ${c.table} · 仅一次存在性核查'),
+          if (c.total == 2)
+            Text(c.done == 0 ? '高风险 · 首审后仍需第二位审核人' : '高风险 · 复核时将再次核对首审资格'),
           Text('截止 ${DateTime.fromMillisecondsSinceEpoch(c.end * 1000)}'),
           if (approval == null)
             Wrap(

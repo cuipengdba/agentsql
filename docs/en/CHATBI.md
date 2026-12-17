@@ -142,6 +142,12 @@ Enable MFA and enroll an authenticator on the gateway. Reviewers need both `quer
 
 Choose approval or rejection and confirm with a new six-digit authenticator code. Wait for a fresh code if the current one was used for login. The list stays visible for up to one minute. On a lost response check the review receipt or look up the ticket on the web after the card closes. Self-review and stale permissions block the operation. An approved request still needs separate issuance in a controlled environment. No grant secret reaches the phone.
 
+### v7.15 · Review a high-risk task
+
+Set high risk, two reviewers, a required role, a validity limit and a usage budget for the source on the gateway. The mobile template still permits one execution and at most a single constant result with no business fields. Provide a real ticket. Each reviewer signs in separately, holds the designated role directly and confirms with a new authenticator code. Each inbox is limited to eligible requests.
+
+The first approval waits for another reviewer. Changing phones cannot change reviewer identity. The second reviewer must load the latest step. Under a request lock the gateway checks the step and the first reviewer's current identity and role again. A changed request or revoked role blocks completion. Approved tasks still await separate issuance in a controlled environment. Approval cannot raise the agent ceiling.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
