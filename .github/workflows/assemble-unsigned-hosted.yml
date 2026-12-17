@@ -2,7 +2,7 @@ name: Assemble unsigned AgentSQL production candidates
 on:
   push:
     branches:
-      - release-lab/hosted-unsigned-v61001-go12612
+      - release-lab/hosted-unsigned-v7000-go12612
 permissions:
   contents: read
   actions: read
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: v6.10.1
-            source: 9978180b7b00b4629f1b2d663c9bcc815b744815
+          - version: v7.0.0
+            source: 94749742cc42aabfac9c1e9481b588627aa90f4a
     steps:
       - name: Checkout scoped fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REF_NAME" = release-lab/hosted-unsigned-v61001-go12612
+          test "$GITHUB_REF_NAME" = release-lab/hosted-unsigned-v7000-go12612
           mkdir -p "$RUNNER_TEMP/native" "$RUNNER_TEMP/dependencies" "$RUNNER_TEMP/exact"
           origin=https://github.com/cuipengdba/agentsql.git
           git -C "$RUNNER_TEMP/exact" init -q
@@ -43,14 +43,14 @@ jobs:
           git -C "$RUNNER_TEMP/exact" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$SOURCE"
           for i in $(seq 1 70); do
-            state=$(gh run view 49518845581 --repo cuipengdba/agentsql --json status --jq .status)
+            state=$(gh run view 49986959786 --repo cuipengdba/agentsql --json status --jq .status)
             if test "$state" = completed; then break; fi
             sleep 15
           done
-          gh run view 49518845581 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; r=json.load(sys.stdin); assert r == {'headSha':'47c472ea816373ef755224eb66779d28fbc2945e','conclusion':'success'}"
+          gh run view 49986959786 --repo cuipengdba/agentsql --json headSha,conclusion | python3 -c "import json,sys; r=json.load(sys.stdin); assert r == {'headSha':'f84e3fafa629210d4dbef33d4872dbac46d0dfd1','conclusion':'success'}"
           for arch in amd64 arm64; do
             name="native-$VERSION-$arch"
-            gh run download 49518845581 --repo cuipengdba/agentsql --name "$name" --dir "$RUNNER_TEMP/native/$name"
+            gh run download 49986959786 --repo cuipengdba/agentsql --name "$name" --dir "$RUNNER_TEMP/native/$name"
             (cd "$RUNNER_TEMP/native/$name" && sha256sum -c SHA256SUMS.hosted)
           done
           dir="$RUNNER_TEMP/dependencies"
