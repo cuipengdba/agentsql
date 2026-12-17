@@ -6,6 +6,7 @@ import 'workspace.dart';
 part 'presence_tasks.dart';
 part 'review_action.dart';
 part 'emergency.dart';
+part 'signals.dart';
 
 // No shared workspace, Q&A credentials or persisted admin refresh tokens.
 class ReviewSession {
@@ -17,6 +18,7 @@ class ReviewSession {
   bool _ready = false, _closed = false;
   bool get needsMfa => _challenge != null;
   bool get active => _token != null && !_closed;
+  bool signals = false;
   bool canDecide = false, canRevoke = false;
   bool canReview = false, _offersTasks = false, canRequest = false;
 
@@ -46,6 +48,7 @@ class ReviewSession {
     _offersTasks = info['mobile_tasks'] == true;
     canDecide = info['mobile_decide'] == true;
     canRevoke = info['mobile_revoke'] == true;
+    signals = info['mobile_events'] == true;
     _ready = true;
   }
 
@@ -204,6 +207,7 @@ class ReviewDesk extends StatefulWidget {
 }
 
 class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
+  final revokeKey = GlobalKey<_EmergencyState>();
   final address = TextEditingController(),
       user = TextEditingController(),
       secret = TextEditingController(),
@@ -449,7 +453,22 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
               if (current.active && current.canRequest)
                 _PresenceTasks(key: ObjectKey(current), session: current),
               if (current.active && current.canRevoke)
-                _Emergency(key: ValueKey(current), session: current),
+                _Emergency(key: revokeKey, session: current),
+              if (current.active && current.canRevoke && current.signals)
+                _Signals(
+                  key: ValueKey(current),
+                  session: current,
+                  jump: (id) {
+                    final pane = revokeKey.currentState;
+                    if (pane != null &&
+                        !pane.busy &&
+                        identical(pane.widget.session, current)) {
+                      pane.id.text = id;
+                      unawaited(pane.run());
+                      Scrollable.ensureVisible(pane.context);
+                    }
+                  },
+                ),
               TextButton(
                 onPressed: busy
                     ? null
