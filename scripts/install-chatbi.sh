@@ -240,5 +240,8 @@ printf '%s\n' "$VERSION" > "$STATE"
 chmod 0644 "$STATE"
 TRANSACTION=0
 echo "ChatBI $VERSION installed. Credentials: $ENVFILE (root only). Backup: $BACKUP"
-echo 'Configure a model and per-user gateway mappings before asking data questions.'
+echo 'Server-local addresses by default: gateway http://127.0.0.1:7780 | Q&A http://127.0.0.1:8000'
+echo 'After startup, check: agentsqlctl health --url http://127.0.0.1:8000/healthz'
+echo 'Configure the model in Q&A. Register the database in the gateway and configure a personal binding for each Q&A user.'
+echo 'For mobile access use the enterprise HTTPS Q&A address. Keep database passwords and Agent Keys on the server.'
 if [ "$MODE" = no-start ]; then echo 'ChatBI was not started or health-checked.'; fi

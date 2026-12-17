@@ -11,6 +11,21 @@ class Problem implements Exception {
   final bool expired;
 }
 
+// Reject numeric shorthand, octal and hexadecimal addresses before the OS
+// resolver can interpret them as a loopback alias.
+bool _addressHost(String host) {
+  final parts = host.split('.');
+  if (parts.any((p) => p.length > 63) || host.length > 253) return false;
+  if (!parts.every((p) => RegExp(r'^(?:[0-9]+|0x[0-9a-f]+)$').hasMatch(p)))
+    return true;
+  return parts.length == 4 &&
+      parts.every(
+        (p) =>
+            RegExp(r'^(0|[1-9][0-9]{0,2})$').hasMatch(p) && int.parse(p) <= 255,
+      ) &&
+      !['0', '127'].contains(parts.first);
+}
+
 // Both manual input and QR codes must be bare enterprise URLs. A QR code
 // cannot automatically select an identity, submit credentials or start a chat.
 Uri enterpriseAddress(String input) {
@@ -26,8 +41,7 @@ Uri enterpriseAddress(String input) {
       u.host
           .split('.')
           .any((s) => s.isEmpty || s.startsWith('-') || s.endsWith('-')) ||
-      u.host.startsWith('127.') ||
-      u.host == '0.0.0.0' ||
+      !_addressHost(u.host) ||
       u.port < 1 ||
       u.port > 65535) {
     throw const Problem('请使用管理员提供的企业 HTTPS 地址，不含账号、查询参数或本机回环地址。');
@@ -50,7 +64,7 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
     final status = reply.statusCode;
     if (status != 200) {
       throw switch (status) {
-        400 when uri.path.endsWith('/agentsql/login') => const Problem(
+        400 || 401 when uri.path.endsWith('/agentsql/login') => const Problem(
           '账号或密码不正确，请使用问数账号。',
         ),
         401 => const Problem('登录状态已失效，请重新登录。', expired: true),
@@ -128,7 +142,9 @@ class Workspace {
   bool get signedIn => _token != null;
 
   Future<String> inspect() async {
+    final epoch = _epoch;
     final response = await exchange(base.resolve('healthz'), null, null);
+    if (epoch != _epoch) throw const Problem('会话已变更。', expired: true);
     if (response['status'] != 'ok' || response['service'] != 'chatbi') {
       throw const Problem('此地址不是可用的问数入口，请向管理员确认。');
     }
@@ -146,10 +162,24 @@ class Workspace {
       throw const Problem('请重新登录。', expired: true);
     }
     final data = await exchange(base.resolve('api/v1/$path'), _token, body);
-    if (epoch != _epoch) throw const Problem('会话已变更。', expired: true);
+    if (epoch != _epoch) {
+      final session = data['data'];
+      if (path == 'agentsql/login' &&
+          session is Json &&
+          _validToken(session['access_token'])) {
+        unawaited(_revoke(session['access_token'] as String));
+      }
+      throw const Problem('会话已变更。', expired: true);
+    }
     if (data['code'] != 0) throw const Problem('服务未完成请求。');
     return data['data'];
   }
+
+  bool _validToken(dynamic key) =>
+      key is String &&
+      key.isNotEmpty &&
+      key.length <= 16384 &&
+      !key.contains(RegExp(r'[\x00-\x20\x7f]'));
 
   Future<List<Source>> login(String account, String password) async {
     if (!_confirmed || signedIn || _busy) throw const Problem('请核对企业地址再登录。');
@@ -159,17 +189,13 @@ class Workspace {
         'username': account.trim(),
         'password': password,
       });
-      if (login is! Json || login['need_change_pwd'] == true) {
-        throw const Problem('请先在问数工作台完成密码设置。');
-      }
-      final key = login['access_token'];
-      if (key is! String ||
-          key.isEmpty ||
-          key.length > 16384 ||
-          key.contains(RegExp(r'[\x00-\x20\x7f]'))) {
+      if (login is! Json || !_validToken(login['access_token'])) {
         throw const Problem('登录未完成，请核对账号。');
       }
-      _token = key;
+      _token = login['access_token'] as String;
+      if (login['need_change_pwd'] == true) {
+        throw const Problem('请先在问数工作台完成密码设置。');
+      }
       final list = await _api('datasource/list');
       if (list is! List) throw const Problem('读取数据源失败。');
       return list.map((s) {
@@ -177,7 +203,7 @@ class Workspace {
         return Source(validID(s['id']), s['name'] as String);
       }).toList();
     } catch (_) {
-      logout();
+      if (signedIn) logout();
       rethrow;
     } finally {
       _busy = false;
@@ -249,6 +275,7 @@ class Workspace {
 
   void logout() {
     ++_epoch;
+    _confirmed = false;
     final old = _token;
     _token = null;
     if (old != null) unawaited(_revoke(old));

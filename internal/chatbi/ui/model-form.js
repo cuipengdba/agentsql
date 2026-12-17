@@ -5,6 +5,20 @@ export function tokenLimitValid(raw) {
     (value === 0 || (value >= 128 && value <= 16384));
 }
 
+// A hint for the editor only. The server independently validates the endpoint.
+export function modelAddressValid(raw, allowHTTP = false) {
+  const address = raw.trim();
+  if (!/^https?:\/\//i.test(address) || /[\\?#\s]/.test(address)) return false;
+  try {
+    const u = new URL(address);
+    if (u.username || u.password || !u.hostname || u.port === '0') return false;
+    return u.protocol === 'https:' || allowHTTP || u.hostname === 'localhost' ||
+      u.hostname === '[::1]' || /^127\./.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function modelIssue(error, operation) {
   const status = error?.status;
   if (status === 401) return 'modelsLoginAgain';

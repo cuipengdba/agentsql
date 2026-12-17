@@ -1,4 +1,4 @@
-import { tokenLimitValid, modelIssue } from './model-form.js';
+import { tokenLimitValid, modelAddressValid, modelIssue } from './model-form.js';
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
 import { setupDashboard } from './dashboard.js';
@@ -196,7 +196,7 @@ Object.assign(copy['en'], {
   dbSetupBind:"Have operations provision the personal binding on the Q&A server with agentsql chatbi configure. Reopen this page and verify the tables and fields.",
   dbSetupHint:"Keep database passwords, connector credentials and Agent keys out of conversations and uploaded files.",
 });
-let modelDiscoveryRequest=null,modelDirty=false;
+let modelDiscoveryRequest=null,modelDirty=false,modelAllowHTTP=false;
 let workspaceModelEpoch=0;
 addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
@@ -510,6 +510,7 @@ async function discoverModels(){
   if(!modelsVisible||modelRevision===null||modelDiscoveryRequest)return;
   const endpoint=$('model-endpoint').value.trim(),key=$('model-key').value;
   if(!endpoint){modelStatus(t('modelsDiscoverAddress'),true);return;}
+  if(!modelAddressValid(endpoint)){modelStatus(t('modelsAddressInvalid'),true);return;}
   const request=new AbortController(),epoch=modelsEpoch;
   modelDiscoveryRequest=request;$('model-discover').disabled=true;modelStatus(t('modelsDiscovering'));
   $('model-discovered').replaceChildren();
@@ -613,7 +614,8 @@ async function loadModel(selected=modelSelected){
   if(!modelsVisible)return;
   clearModelDiscovery();
   workspaceModelEpoch++;
-  const epoch=++modelsEpoch;modelRevision=null;modelDirty=false;modelCatalogControls();$('model-key').value='';$('model-token-error').textContent='';$('model-max-tokens').removeAttribute('aria-invalid');$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
+  let defaultRequest=false;
+  const epoch=++modelsEpoch;modelRevision=null;modelDirty=false;modelAllowHTTP=false;modelCatalogControls();$('model-key').value='';$('model-token-error').textContent='';$('model-max-tokens').removeAttribute('aria-invalid');$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
   try{
     const [catalog,state]=await Promise.all([api('/agentsql/models'),api('/agentsql/model/catalog-status')]);
     if(!modelsVisible||epoch!==modelsEpoch)return;
@@ -627,9 +629,10 @@ async function loadModel(selected=modelSelected){
     }
     picker.value=selected;
     modelCatalogControls();
+    defaultRequest=selected==='default';
     const model=await api(selected==='default'?'/agentsql/model':'/agentsql/models/'+encodeURIComponent(selected));
     if(!modelsVisible||epoch!==modelsEpoch)return;
-    modelRevision=model.revision;modelCatalogControls();
+    modelRevision=model.revision;modelAllowHTTP=model.allow_http===true;modelCatalogControls();
 	$('model-supplier').value=String(model.supplier||15);modelTemperatureRange();
     $('model-name').value=model.name||'';$('model-base').value=model.base_model||'';
 	$('model-endpoint').value=model.api_domain||'';$('model-max-tokens').value=String(model.max_tokens||0);$('model-temperature').value=model.temperature==null?'':String(model.temperature);
@@ -637,7 +640,7 @@ async function loadModel(selected=modelSelected){
     $('model-key').value='';$('model-key-state').textContent=t(model.has_api_key?'modelsKeySet':'modelsKeyEmpty');modelStatus('');
     await loadModelMappings(epoch,model);
   }catch(error){if(modelsVisible&&epoch===modelsEpoch){
-    if(error.status===404&&modelSelected==='default'){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
+    if(error.status===404&&defaultRequest&&modelSelected==='default'){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
     else modelStatus(t(modelIssue(error,'read')),true);
   }}
 }
@@ -1481,7 +1484,7 @@ $('model-add').onclick=()=>{
   if(!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101)return;
   clearModelDiscovery();
   $('workspace-model-settings').hidden=true;workspaceModelEpoch++;
-  modelSelected='new';modelRevision=0;modelDirty=false;$('model-form').reset();checkModelTokens();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
+  modelSelected='new';modelRevision=0;modelDirty=false;modelAllowHTTP=false;$('model-form').reset();checkModelTokens();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
   $('model-mapping').hidden=true;
   const option=node('option',t('modelsNew'));option.value='new';$('model-select').append(option);$('model-select').value='new';
   modelCatalogControls();modelStatus('');
@@ -1540,7 +1543,10 @@ $('model-check').onclick=async()=>{
 };
 $('model-form').onsubmit=async event=>{
   event.preventDefault();if(modelRevision===null)return;
-  if(!checkModelTokens())return;
+  if(!checkModelTokens()){$('model-max-tokens').focus();return;}
+  if(!modelAddressValid($('model-endpoint').value,modelAllowHTTP)){
+    modelStatus(t('modelsAddressInvalid'),true);$('model-endpoint').focus();return;
+  }
   const epoch=modelsEpoch,submit=event.target.querySelector('button[type=submit]');
   if(submit.disabled)return;
   submit.disabled=true;

@@ -14,6 +14,8 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 
+[首次接入](docs/CHATBI.md#首次接入与故障排查) · [管理模型与绑定业务库](docs/CHATBI.md#配置模型和个人数据源) · [移动端路线图](ROADMAP.md)
+
 ![AgentSQL 产品示意图，展示独立 AI 问数与 MCP 安全网关](website/public/assets/promo/agentsql-overview-zh.jpg)
 
 ## 每次查询都按当前权限执行

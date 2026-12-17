@@ -53,6 +53,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Verify the pinned Flutter SDK
         shell: bash
         run: |
@@ -78,10 +79,19 @@ jobs:
           test -s build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: unsigned-android-${{ github.sha }}
+          name: unsigned-android-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/agentsql_mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: true
+      - name: Verify Dart against the HTTPS Q&A handler and session store
+        run: |
+          export AGENTSQL_TEST_DART="$RUNNER_TEMP/flutter/bin/cache/dart-sdk/bin/dart"
+          test -x "$AGENTSQL_TEST_DART"
+          go test -count=1 -run '^TestMobileFirstQuestionHTTPS$' -v ./internal/chatbi
 
   docs-and-integrations:
     runs-on: ubuntu-latest

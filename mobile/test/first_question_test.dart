@@ -70,6 +70,34 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 
 void main() {
   test(
+    'late login is revoked and the old confirmation cannot be reused',
+    () async {
+      final login = Completer<Json>();
+      final released = Completer<void>();
+      final w = Workspace(
+        home,
+        exchange: (uri, token, body) async {
+          if (uri.path.endsWith('/healthz'))
+            return {'service': 'chatbi', 'status': 'ok'};
+          if (uri.path.endsWith('/login')) return login.future;
+          if (uri.path.endsWith('/logout') && token == 'late') {
+            released.complete();
+            return ok(true);
+          }
+          throw StateError('unexpected request');
+        },
+      );
+      await w.inspect();
+      final result = w.login('member', 'test');
+      w.logout();
+      login.complete(ok({'access_token': 'late'}));
+      await expectLater(result, throwsA(isA<Problem>()));
+      await released.future.timeout(const Duration(seconds: 2));
+      expect(w.signedIn, false);
+      await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
+    },
+  );
+  test(
     'the QR address is data, never a credential or an implicit login',
     () async {
       for (final raw in [
@@ -81,6 +109,10 @@ void main() {
         'https://host/private/../qa',
         'https://host:99999',
         'https://localhost',
+        'https://127.1',
+        'https://0177.0.0.1',
+        'https://0x7f000001',
+        'https://2130706433',
         'https://host/%2f',
         'file:///data',
       ]) {

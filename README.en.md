@@ -14,6 +14,8 @@ AgentSQL can also run as a **standalone MCP Server database security gateway**. 
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
+[First connection](docs/en/CHATBI.md#first-connection-and-troubleshooting) · [Configure a model and connect a database](docs/en/CHATBI.md#configure-a-model-and-personal-datasources) · [Mobile roadmap](ROADMAP.en.md)
+
 ![AgentSQL product illustration showing independent AI Q&A and the MCP security gateway](website/public/assets/promo/agentsql-overview-zh.jpg)
 
 ## Current permissions apply to every query

@@ -118,7 +118,8 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       if (hidden) {
         answer = null;
         asked = '';
-        if (state == AppLifecycleState.paused ||
+        if ((busy && workspace != null) ||
+            state == AppLifecycleState.paused ||
             state == AppLifecycleState.detached) {
           reset(message: workspace != null ? '为保护企业数据，返回后请重新连接。' : '');
         }
