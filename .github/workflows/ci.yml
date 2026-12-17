@@ -235,6 +235,24 @@ jobs:
           export AGENTSQL_GATEWAY_SOURCE="$GITHUB_SHA"
           go build -ldflags '-X github.com/cuipengdba/agentsql/internal/version.Version=v5.8.0-dev' -o "$AGENTSQL_GATEWAY_BINARY" ./cmd/agentsql
           python3 scripts/test-gateway-query-budget-postgres.py
+      - name: Verify shared mobile dashboards as separate PostgreSQL viewers
+        if: ${{ inputs.postgres_shared_query_budget == true }}
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          id=$(docker run --rm -d -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:17-bookworm)
+          trap 'docker stop "$id" >/dev/null' EXIT
+          for _ in {1..90}; do
+            docker exec "$id" pg_isready -U postgres -h 127.0.0.1 && break
+            sleep 1
+          done
+          docker exec "$id" pg_isready -U postgres -h 127.0.0.1
+          PGPORT=$(docker port "$id" 5432/tcp | cut -d: -f2)
+          test -n "$PGPORT"
+          export PGPORT PGPASSWORD="$POSTGRES_PASSWORD" AGENTSQL_MOBILE_TEST_POSTGRES=isolated
+          go test -timeout 4m -count=1 -v -run '^TestMobileSharedViewerPostgres$' ./internal/chatbi | tee "$RUNNER_TEMP/mobile-share.log"
+          grep -q '^--- PASS: TestMobileSharedViewerPostgres ' "$RUNNER_TEMP/mobile-share.log"
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'

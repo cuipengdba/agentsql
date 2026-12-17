@@ -96,7 +96,9 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
   try {
     return await send().timeout(
       Duration(
-        seconds: uri.path.contains('/agentsql/mobile/screens/')
+        seconds:
+            (uri.path.contains('/agentsql/mobile/screens/') ||
+                uri.path.contains('/agentsql/mobile/shared-screens/'))
             ? 245
             : uri.path.endsWith('/questions')
             ? 180
@@ -167,7 +169,8 @@ class Answer {
 }
 
 class ScreenRef {
-  const ScreenRef._(this.id, this.name);
+  const ScreenRef._(this.id, this.name, {this.shared = false});
+  final bool shared;
   final String id, name;
 }
 
@@ -246,9 +249,9 @@ class Workspace {
     }
     final version = response['version'];
     if (version is! String ||
-        !RegExp(r'^v?7\.(?:[7-9]|[1-9][0-9]{1,3})\.(?:0|[1-9][0-9]{0,5})$')
+        !RegExp(r'^v?7\.(?:9|[1-9][0-9]{1,3})\.(?:0|[1-9][0-9]{0,5})$')
             .hasMatch(version)) {
-      throw const Problem('此客户端需要 v7.7.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
+      throw const Problem('此客户端需要 v7.9.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
     }
     _confirmed = true;
     return version;
@@ -682,20 +685,52 @@ class Workspace {
     return next.values.toList(growable: false);
   }
 
+  Future<PersonalScreen> openShared(String invite) async {
+    // Never visit a supplied URL. Only a board ID can reach the logged-in service.
+    final link = invite.trim();
+    final match = link.length <= 768
+        ? RegExp(
+            r'^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/(?:[A-Za-z0-9_-]+/)*\?shared_dashboard=([0-9a-f]{32})(?:&lang=[a-zA-Z-]{1,12})?$',
+          ).firstMatch(link)
+        : null;
+    final u = match == null ? null : Uri.tryParse(link);
+    if (match == null ||
+        u == null ||
+        u.host != base.host ||
+        u.port != base.port ||
+        (u.path != '/' && u.path != base.path)) {
+      throw const Problem('请粘贴来自当前企业问数站点的完整看板分享链接。');
+    }
+    return _loadBoard(ScreenRef._(match[1]!, '', shared: true));
+  }
+
   Future<PersonalScreen> openScreen(ScreenRef ref) async {
-    if (_busy || hasPending || !identical(_screens[ref.id], ref))
+    if (!ref.shared && !identical(_screens[ref.id], ref))
       throw const Problem('请重新选择当前账号的大屏。');
+    return _loadBoard(ref);
+  }
+
+  Future<PersonalScreen> _loadBoard(ScreenRef ref) async {
+    if (_busy || hasPending) throw const Problem('请先完成当前请求。');
     _busy = true;
     try {
-      final raw = await _api('agentsql/mobile/screens/${ref.id}');
-      if (raw is! Json || raw['id'] != ref.id || raw['name'] != ref.name)
+      final path = ref.shared ? 'shared-screens' : 'screens';
+      final raw = await _api('agentsql/mobile/$path/${ref.id}');
+      if (raw is! Json ||
+          raw['id'] != ref.id ||
+          raw['name'] is! String ||
+          (raw['name'] as String).trim().isEmpty ||
+          (raw['name'] as String).runes.length > 120 ||
+          (ref.name.isNotEmpty && raw['name'] != ref.name))
         throw const Problem('大屏信息已变，请重新读取列表。');
+      if (ref.shared)
+        ref = ScreenRef._(ref.id, raw['name'] as String, shared: true);
       final cards = raw['cards'], rev = raw['revision'];
       if (rev is! int ||
           rev <= 0 ||
           cards is! List ||
           cards.isEmpty ||
-          cards.length > 6)
+          cards.length > (ref.shared ? 8 : 6))
         throw const Problem('大屏不完整，已停止展示。');
       final results = <({String title, Answer answer})>[];
       for (final card in cards) {
