@@ -65,6 +65,15 @@ class Service {
         return ok([
           {'name': '合成订单', 'id': source},
         ]);
+      case '/qa/api/v1/agentsql/metrics/available/$source':
+        return ok([
+          {
+            'id': '77',
+            'name': '已支付订单',
+            'version': 2,
+            'time_scope': 'all_authorized',
+          },
+        ]);
       case '/qa/api/v1/chat/list':
         final chat = {
           'id': '321',
@@ -106,6 +115,65 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test('metric confirmation pins the current definition and receipt', () async {
+    final svc = Service();
+    final (w, s) = await signIn(svc);
+    final old = (await w.metrics(s)).single;
+    final m = (await w.metrics(s)).single;
+    await expectLater(w.ask(s, '', metric: old), throwsA(isA<Problem>()));
+    await expectLater(
+      w.ask(Source('42', 'other'), '', metric: m),
+      throwsA(isA<Problem>()),
+    );
+    expect(svc.posts, isEmpty);
+    svc.record['metric'] = {'id': '77', 'version': 2, 'name': '已支付订单'};
+    expect((await w.ask(s, '', metric: m)).audit, 65001);
+    expect(svc.posts.single['metric'], {
+      'id': '77',
+      'version': 2,
+      'time_scope': 'all_authorized',
+    });
+    expect(svc.posts.single['question'], m.label);
+    svc.record['metric']['version'] = 3;
+    await expectLater(w.ask(s, '', metric: m), throwsA(isA<Problem>()));
+  });
+
+  testWidgets('cancel a metric without starting a chat or asking', (
+    tester,
+  ) async {
+    final svc = Service();
+    await tester.pumpWidget(MaterialApp(home: Desk(exchange: svc.call)));
+    Future<void> press(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -160));
+        await tester.pumpAndSettle();
+      }
+      expect(target.hitTestable(), findsOneWidget);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(find.byKey(const Key('address')), home);
+    await press('检查连接');
+    await tester.enterText(find.byKey(const Key('account')), 'member');
+    await tester.enterText(find.byKey(const Key('password')), 'test');
+    await press('确认地址并登录');
+    await press('选择已发布指标');
+    expect(find.textContaining('全部授权时间'), findsOneWidget);
+    await press('取消，返回提问');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('question')),
+      100,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 10,
+    );
+    expect(find.byKey(const Key('question')), findsOneWidget);
+    expect(svc.paths.any((p) => p.endsWith('/start')), isFalse);
+    expect(svc.posts, isEmpty);
+  });
   test(
     'continue only the chosen personal chat without starting a second one',
     () async {

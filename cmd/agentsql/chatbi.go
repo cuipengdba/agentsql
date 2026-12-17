@@ -20,6 +20,58 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func newChatBIConnectCommand(configuration *string) *cobra.Command {
+	var b chatbi.Binding
+	command := &cobra.Command{
+		Use: "connect", Short: "Create a new personal mapping after checking visible schema (operator only)",
+		Long: "Set AGENTSQL_CHATBI_CONNECTOR_TOKEN and AGENTSQL_CHATBI_AGENT_KEY through a protected process environment. No database passwords or private JSON file are needed. Existing mappings are never overwritten.",
+		Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+			b.ConnectorToken = os.Getenv("AGENTSQL_CHATBI_CONNECTOR_TOKEN")
+			b.AgentKey = os.Getenv("AGENTSQL_CHATBI_AGENT_KEY")
+			defer func() { b.ConnectorToken = ""; b.AgentKey = "" }()
+			if b.ConnectorToken == "" || b.AgentKey == "" {
+				return errors.New("supply the connector token and Agent key via the protected environment")
+			}
+			config, err := chatbi.LoadConfig(*configuration)
+			if err != nil {
+				return err
+			}
+			service, err := chatbi.Assemble(cmd.Context(), config)
+			if err != nil {
+				return err
+			}
+			defer service.Store.Close()
+			if err := service.ConnectPersonal(cmd.Context(), b); err != nil {
+				switch {
+				case errors.Is(err, chatbi.ErrConflict):
+					return errors.New("mapping exists or identity changed; check the binding before continuing")
+				case errors.Is(err, chatbi.ErrUnauthenticated):
+					return errors.New("check the Q&A workspace and active member")
+				default:
+					return errors.New("binding not confirmed; check mapping, credentials, gateway and visible columns")
+				}
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"workspace": b.Workspace, "user": b.User, "datasource": b.Datasource, "schema_verified": true, "live_query_verified": false})
+		},
+	}
+	var ws, member, ds string
+	command.Flags().StringVar(&ws, "workspace", "", "Q&A workspace ID")
+	command.Flags().StringVar(&member, "user", "", "Q&A user ID")
+	command.Flags().StringVar(&ds, "datasource", "", "unused local Q&A datasource ID")
+	command.Flags().StringVar(&b.Name, "name", "", "exact gateway mapping datasource name")
+	command.Flags().StringVar(&b.Dialect, "dialect", "", "pg or mysql")
+	command.Flags().StringVar(&b.BindingID, "binding-id", "", "gateway mapping ID")
+	command.PreRun = func(_ *cobra.Command, _ []string) {
+		b.Workspace = chatbi.ID(ws)
+		b.User = chatbi.ID(member)
+		b.Datasource = chatbi.ID(ds)
+	}
+	for _, flag := range []string{"workspace", "user", "datasource", "name", "dialect", "binding-id"} {
+		_ = command.MarkFlagRequired(flag)
+	}
+	return command
+}
+
 func newChatBICommand(logger zerolog.Logger) *cobra.Command {
 	root := &cobra.Command{Use: "chatbi", Short: "Run native data Q&A and SQLBot compatibility services"}
 	var configuration, snapshot, historyPath string
@@ -309,7 +361,7 @@ func newChatBICommand(logger zerolog.Logger) *cobra.Command {
 	}}
 	historyImport.Flags().StringVar(&importHistoryPath, "from", "", "private metadata-only SQLBot history export")
 	_ = historyImport.MarkFlagRequired("from")
-	root.AddCommand(preflight, importCommand, initCommand, configure, rotateBinding, revokeBinding, historyPreflight, historyImport, verifyModel, serve)
+	root.AddCommand(preflight, importCommand, initCommand, configure, newChatBIConnectCommand(&configuration), rotateBinding, revokeBinding, historyPreflight, historyImport, verifyModel, serve)
 	return root
 }
 

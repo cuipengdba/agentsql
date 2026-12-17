@@ -71,6 +71,9 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
         401 => const Problem('登录状态已失效，请重新登录。', expired: true),
         403 => const Problem('查询未获准或无法完成审计，请联系管理员核对授权。'),
         404 => const Problem('找不到服务或数据源，请核对企业入口和服务版本。'),
+        409 when body?['metric'] != null => const Problem(
+          '该指标已换版或请求已提交。请先检查回执，重新选择指标后再确认。',
+        ),
         409 => const Problem('当前请求正在处理或配置已变更，请到工作台核对记录。'),
         422 => const Problem('请求内容不符合要求，请检查后重试。'),
         429 => const Problem('请求过于频繁，请稍后再试。'),
@@ -121,6 +124,13 @@ class Source {
   Source(this.id, this.name);
   final String id;
   final String name;
+}
+
+class PublishedMetric {
+  const PublishedMetric._(this.id, this.source, this.name, this.version);
+  final String id, source, name;
+  final int version;
+  String get label => '$name · v$version · 全部授权时间';
 }
 
 class Conversation {
@@ -296,13 +306,48 @@ class Workspace {
     }
   }
 
+  final _metrics = <String, PublishedMetric>{};
+  Future<List<PublishedMetric>> metrics(Source source) async {
+    if (_busy || hasPending) throw const Problem('正在查询，请稍等。');
+    _metrics.clear();
+    final raw = await _api('agentsql/metrics/available/${validID(source.id)}');
+    if (raw is! List) throw const Problem('暂时无法读取已发布指标。');
+    final next = <String, PublishedMetric>{};
+    for (final entry in raw) {
+      if (entry is! Json || entry['time_scope'] != 'all_authorized') {
+        throw const Problem('服务未提供可确认的指标时间范围，请检查版本。');
+      }
+      final id = validID(entry['id']);
+      final name = entry['name'], version = entry['version'];
+      if (next.containsKey(id) ||
+          name is! String ||
+          name.trim().isEmpty ||
+          utf8.encode(name).length > 200 ||
+          name.contains(RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]')) ||
+          version is! int ||
+          version <= 0 ||
+          version > 50) {
+        throw const Problem('指标信息无效，请重新读取。');
+      }
+      next[id] = PublishedMetric._(id, source.id, name, version);
+    }
+    _metrics.addAll(next);
+    return next.values.toList(growable: false);
+  }
+
   Future<Answer> ask(
     Source source,
     String question, {
     Conversation? resume,
+    PublishedMetric? metric,
   }) async {
     if (_busy || hasPending) throw const Problem('正在查询，请稍等。');
-    final text = question.trim();
+    if (metric != null &&
+        (metric.source != source.id ||
+            !identical(_metrics[metric.id], metric))) {
+      throw const Problem('请重新选择并确认指标。');
+    }
+    final text = metric?.label ?? question.trim();
     if (text.isEmpty || utf8.encode(text).length > 16000)
       throw const Problem('请检查问题长度。');
     _busy = true;
@@ -329,7 +374,13 @@ class Workspace {
         16,
         (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
       ).join();
-      _pending = (chat: chatId, source: source.id, question: text, key: key);
+      _pending = (
+        chat: chatId,
+        source: source.id,
+        question: text,
+        key: key,
+        metric: metric,
+      );
       return await _submit();
     } finally {
       _busy = false;
@@ -337,7 +388,15 @@ class Workspace {
   }
 
   // The ticket lives in this login only. Confirming its state never runs SQL.
-  ({String chat, String source, String question, String key})? _pending;
+  ({
+    String chat,
+    String source,
+    String question,
+    String key,
+    PublishedMetric? metric,
+  })?
+  _pending;
+  String get pendingLabel => _pending?.question ?? '';
   bool _retry = false;
   bool get hasPending => _pending != null;
   bool get canRetry => hasPending && _retry;
@@ -402,6 +461,12 @@ class Workspace {
       'chat_id': ticket.chat,
       'question': ticket.question,
       'request_id': ticket.key,
+      if (ticket.metric case final metric?)
+        'metric': {
+          'id': metric.id,
+          'version': metric.version,
+          'time_scope': 'all_authorized',
+        },
     });
     if (record is! Json ||
         record['chat_id'] != ticket.chat ||
@@ -411,6 +476,16 @@ class Workspace {
         record['error'] != '' ||
         record['data'] is! Json) {
       throw const Problem('未获得已完成的查询结果。');
+    }
+    final chosen = ticket.metric;
+    final confirmed = record['metric'];
+    if (chosen == null
+        ? confirmed != null
+        : (confirmed is! Json ||
+              confirmed['id'] != chosen.id ||
+              confirmed['version'] != chosen.version ||
+              confirmed['name'] != chosen.name)) {
+      throw const Problem('结果与所确认的指标不一致，已停止展示。');
     }
     final data = record['data'] as Json;
     final audit = data['audit_id'],
@@ -446,6 +521,7 @@ class Workspace {
   }
 
   void logout() {
+    _metrics.clear();
     ++_epoch;
     _recent.clear();
     _pending = null;

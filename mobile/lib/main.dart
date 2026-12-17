@@ -74,7 +74,15 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
   Answer? answer;
   List<Conversation> recent = [];
   Conversation? resume;
+  List<PublishedMetric> metrics = [];
+  PublishedMetric? selectedMetric;
+  void clearMetrics() {
+    metrics = [];
+    selectedMetric = null;
+  }
+
   void forgetConversation() {
+    clearMetrics();
     recent = [];
     resume = null;
   }
@@ -400,6 +408,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
             onChanged: busy
                 ? null
                 : (c) => setState(() {
+                    clearMetrics();
                     resume = c;
                     answer = null;
                     asked = '';
@@ -445,10 +454,11 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
             onPressed: busy
                 ? null
                 : () => run(() async {
+                    final label = current.pendingLabel;
                     final result = await current.retry();
                     return () {
                       access = '原请求重试成功。';
-                      asked = question.text.trim();
+                      asked = label;
                       answer = result;
                       question.clear();
                     };
@@ -466,7 +476,73 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
                 }),
           child: const Text('关闭回执，不重发'),
         ),
+      ] else if (metrics.isNotEmpty) ...[
+        DropdownButtonFormField<PublishedMetric>(
+          key: ObjectKey(metrics),
+          initialValue: selectedMetric,
+          decoration: const InputDecoration(labelText: '已发布指标'),
+          isExpanded: true,
+          items: metrics
+              .map(
+                (m) => DropdownMenuItem(
+                  value: m,
+                  child: Text(
+                    '${m.name} · v${m.version}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: busy ? null : (m) => setState(() => selectedMetric = m),
+        ),
+        gap,
+        if (selectedMetric case final m?) ...[
+          Text(m.name, style: lead),
+          Text('口径 v${m.version}  ·  编号 ${m.id}', style: note),
+          Text(
+            '时间范围为全部授权时间。按已发布口径计算，不附加日期筛选。当前数据源为${selected!.name}。',
+            style: note,
+          ),
+          gap,
+          FilledButton(
+            onPressed: busy
+                ? null
+                : () => run(() async {
+                    clearMetrics();
+                    final result = await current.ask(
+                      selected!,
+                      m.label,
+                      resume: resume,
+                      metric: m,
+                    );
+                    return () {
+                      asked = m.label;
+                      answer = result;
+                      question.clear();
+                    };
+                  }),
+            child: const Text('确认口径和范围并查询'),
+          ),
+        ],
+        TextButton(
+          onPressed: busy ? null : () => setState(clearMetrics),
+          child: const Text('取消，返回提问'),
+        ),
       ] else ...[
+        OutlinedButton.icon(
+          onPressed: busy || selected == null
+              ? null
+              : () => run(() async {
+                  final items = await current.metrics(selected!);
+                  return () {
+                    metrics = items;
+                    selectedMetric = items.isEmpty ? null : items.first;
+                    if (items.isEmpty) access = '当前数据源暂无可用的已发布指标。';
+                  };
+                }),
+          icon: const Icon(Icons.analytics_outlined),
+          label: const Text('选择已发布指标'),
+        ),
         TextField(
           key: const Key('question'),
           controller: question,

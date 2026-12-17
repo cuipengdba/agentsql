@@ -97,6 +97,12 @@ func (s *Store) writeSemantic(ctx context.Context, key objectKey, value any, exp
 }
 
 func (s *Store) writeSemanticWithDetails(ctx context.Context, key objectKey, value any, expected int64, action string, details map[string]any) error {
+	return s.writeSemanticChecked(ctx, key, value, expected, action, details, 0)
+}
+
+// A new personal mapping must still belong to the exact member whose
+// workspace membership was used to check the gateway schema.
+func (s *Store) writeSemanticChecked(ctx context.Context, key objectKey, value any, expected int64, action string, details map[string]any, userRevision int64) error {
 	sealed, err := s.seal(key, value)
 	if err != nil {
 		return err
@@ -123,7 +129,16 @@ func (s *Store) writeSemanticWithDetails(ctx context.Context, key objectKey, val
 	}
 	defer tx.Rollback()
 	var result sql.Result
-	if expected == 0 {
+	if userRevision > 0 {
+		if key.Kind != "binding" || expected != 0 || key.Owner == "" {
+			return ErrUnavailable
+		}
+		user := userKey(ID(key.Owner))
+		result, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body)
+            SELECT ?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM chatbi_objects
+            WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?) ON CONFLICT DO NOTHING`,
+			key.Kind, key.Scope, key.Owner, key.ID, sealed, user.Kind, user.Scope, user.Owner, user.ID, userRevision)
+	} else if expected == 0 {
 		result, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?) ON CONFLICT DO NOTHING`, key.Kind, key.Scope, key.Owner, key.ID, sealed)
 	} else {
 		result, err = tx.ExecContext(ctx, `UPDATE chatbi_objects SET revision=revision+1,body=? WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?`, sealed, key.Kind, key.Scope, key.Owner, key.ID, expected)

@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const mobileMetricScope = "all_authorized"
+
 var mobileRequestPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func validMobileRequestID(id string) bool {
@@ -19,6 +21,11 @@ func (h *Handler) mobileAsk(w http.ResponseWriter, r *http.Request, p Principal,
 		Chat      ID     `json:"chat_id"`
 		Question  string `json:"question"`
 		RequestID string `json:"request_id"`
+		Metric    *struct {
+			ID        ID     `json:"id"`
+			Version   int    `json:"version"`
+			TimeScope string `json:"time_scope"`
+		} `json:"metric,omitempty"`
 	}
 	if !readBody(w, r, &input) {
 		return
@@ -29,7 +36,15 @@ func (h *Handler) mobileAsk(w http.ResponseWriter, r *http.Request, p Principal,
 		return
 	}
 	check := func(ctx context.Context) error { return h.currentIdentity(ctx, p, token) }
-	record, err := h.service.askTracked(r.Context(), p, input.Chat, input.Question, nil, nil, check, nil, input.RequestID)
+	var selected *metricSelection
+	if m := input.Metric; m != nil {
+		if !m.ID.Valid() || m.Version < 1 || m.Version > maxMetricVersions || m.TimeScope != mobileMetricScope {
+			writeJSON(w, http.StatusUnprocessableEntity, "Invalid metric selection")
+			return
+		}
+		selected = &metricSelection{ID: m.ID, Version: m.Version}
+	}
+	record, err := h.service.askTracked(r.Context(), p, input.Chat, input.Question, nil, selected, check, nil, input.RequestID)
 	if err != nil {
 		failure(w, err)
 		return
@@ -39,7 +54,12 @@ func (h *Handler) mobileAsk(w http.ResponseWriter, r *http.Request, p Principal,
 		failure(w, ErrUnavailable)
 		return
 	}
+	if selected != nil && (record.Metric == nil || record.Metric.metricSelection != *selected) {
+		failure(w, ErrUnavailable)
+		return
+	}
 	okay(w, map[string]any{
+		"metric":     record.Metric,
 		"request_id": record.MobileRequestID, "chat_id": record.Chat, "datasource": record.Datasource,
 		"finish": true, "error": "", "data": record.Data,
 	})
