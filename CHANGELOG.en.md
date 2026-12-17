@@ -2,6 +2,12 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.0.0]
+
+- [First connection](docs/en/CHATBI.md#first-connection-and-troubleshooting) · The web editor validates the model token limit and API address before sending the request. Administrators can distinguish login and access errors from provider rejection, network failures and rate limits.
+- The data source page explains gateway registration, database permissions and personal bindings. Members get instructions for requesting access without seeing connection secrets.
+- Android pilot for enterprise HTTPS addresses, QR entry, Q&A sign-in, source selection, a first question and its audit ID. No physical device verification yet. Use the web client for production workflows.
+
 ## [v6.20.0]
 
 - [Personal BI screen](docs/en/v6.20.0-bi-screen.md) · Choose 1–6 results from one conversation to display as metrics, charts or tables. Opening or refreshing the screen reruns each query under current permissions and shows its audit ID on the card.

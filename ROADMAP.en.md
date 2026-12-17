@@ -38,7 +38,7 @@ This plan starts with v6.20.0. Each row is a target. The website continues to ru
 | v7.19.0 | Agent alerts | Show denials, expiring grants and abnormal request volumes to authorized operators. | External notifications default off. Keep values and credentials off lock screens. Recheck access when opening. |
 | v7.20.0 | Fleet deployment | Manage minimum versions, device inventory, staged upgrades and supported rollback. | Exercise recovery in two isolated installations and verify legacy MCP, Q&A, dashboards and approvals. |
 
-The v7.0.0 pilot requires a real Android sign-in and audited query. By v7.4.0 at least four out of five first-time users should complete that flow in three minutes on a prepared installation. Enterprise distribution requires device, signing and upgrade evidence. A simulator cannot establish device acceptance.
+The v7.0.0 Android pilot collects user feedback after release. Automation is reported separately. Sign-in and the first query on a physical Android device remain unverified. By v7.4.0 at least four out of five first-time users should complete that flow in three minutes on a prepared installation. Enterprise distribution requires device, signing and upgrade evidence. A simulator cannot establish device acceptance.
 
 ## v6.11.0–v6.20.0 development plan
 
