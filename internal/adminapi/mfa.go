@@ -28,6 +28,7 @@ const totpPeriod = int64(30)
 
 func (handler *Handler) authConfig(writer http.ResponseWriter, _ *http.Request) {
 	view := map[string]any{
+		"mobile_revoke":            !handler.deps.Config.DemoEnabled() && handler.deps.Config.Auth.MFA.Enabled,
 		"mobile_decide":            !handler.deps.Config.DemoEnabled() && handler.deps.Config.Auth.MFA.Enabled && len(handler.deps.Config.MobilePresenceTemplates) > 0,
 		"mfa_enabled":              handler.deps.Config.Auth.MFA.Enabled,
 		"mobile_gateway":           !handler.deps.Config.DemoEnabled(),

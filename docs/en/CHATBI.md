@@ -148,6 +148,12 @@ Set high risk, two reviewers, a required role, a validity limit and a usage budg
 
 The first approval waits for another reviewer. Changing phones cannot change reviewer identity. The second reviewer must load the latest step. Under a request lock the gateway checks the step and the first reviewer's current identity and role again. A changed request or revoked role blocks completion. Approved tasks still await separate issuance in a controlled environment. Approval cannot raise the agent ceiling.
 
+### v7.16 · Revoke one temporary grant
+
+Sign in to the gateway desk with policy management, query execution and audit viewing permissions and a paired authenticator. Enter the grant ID. Check the agent, source, issuer, expiry and usage against the task. Confirm with a fresh code within a minute. A change to usage or status requires a new inspection.
+
+Revocation affects future requests using this grant. Check other candidates and policies for effective access. A missing inventory does not block a revocation. Follow the audit reference in the gateway. If the latest 50 revocations contain no match, the gateway times out or the response is lost, inspect the same ID again and verify the audit before retrying.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
