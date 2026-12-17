@@ -1,0 +1,15 @@
+name: agentsql_mobile
+description: AgentSQL private workspace mobile client
+publish_to: none
+version: 7.0.0+70000
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  mobile_scanner: 7.5.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

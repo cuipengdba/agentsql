@@ -1,0 +1,118 @@
+import 'dart:async';
+import 'package:agentsql_mobile/main.dart';
+import 'package:agentsql_mobile/workspace.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const home='https://example.invalid/qa';
+const source='9007199254740993';
+Json ok(dynamic data)=>{'code':0,'data':data};
+Json answer()=>{'chat_id':'321','datasource':source,'finish':true,'error':'',
+ 'sql':'DO NOT DISPLAY','data':{'fields':['订单量'],'data':[{'订单量':42}],
+ 'audit_id':65001,'truncated':false}};
+class Service {
+  final paths=<String>[];
+  final record=answer();
+  Completer<Json>? pending;
+  Future<Json> call(Uri uri,String? token,Json? body) async{
+    paths.add(uri.path);
+    expect(uri.host,'example.invalid');
+    if (uri.path=='/qa/healthz'){
+      expect(token,isNull);
+      expect(body,isNull);
+      return {'service':'chatbi','status':'ok','version':'v7.0.0'};
+    }
+    if(uri.path=='/qa/api/v1/agentsql/login'){
+      expect(token,isNull);
+      return ok({'access_token':'synthetic'});
+    }
+    expect(token,'synthetic');
+    switch(uri.path){
+      case '/qa/api/v1/datasource/list':
+        return ok([{'name':'合成订单','id':source}]);
+      case '/qa/api/v1/chat/start':
+        expect(body!['datasource'],source);
+        return ok({'id':'321','datasource':source});
+      case '/qa/api/v1/agentsql/chat/ask':
+        expect(body!['chat_id'],'321');
+        if(pending!=null)return pending!.future;
+        return ok(record);
+      case '/qa/api/v1/login/logout':
+        return ok(true);
+      default: throw StateError('unexpected request');
+    }
+  }
+}
+Future<(Workspace,Source)> signIn(Service svc) async{
+  final w=Workspace(home,exchange:svc.call);
+  await w.inspect();
+  final sources=await w.login('test','test');
+  return (w,sources.single);
+}
+
+void main(){
+  test('the QR address is data, never a credential or an implicit login',()async{
+    for(final raw in ['http://example.org','https://127.0.0.1:8000','https://a:b@host',
+      'https://host?token=x','https://host/#bad','https://host/private/../qa',
+      'https://host:99999','https://localhost','https://host/%2f','file:///data']){
+      expect(()=>enterpriseAddress(raw),throwsA(isA<Problem>()),reason:raw);
+    }
+    final svc=Service();
+    final w=Workspace(home,exchange:svc.call);
+    await expectLater(w.login('a','b'),throwsA(isA<Problem>()));
+    expect(svc.paths,isEmpty);
+  });
+  test('a valid audited answer is displayed using only projected fields',()async{
+    final svc=Service();
+    final(w,s)=await signIn(svc);
+    final result=await w.ask(s,'订单多少');
+    expect(result.rows.single.single,'42');
+    expect(result.audit,65001);
+    expect(svc.paths.length,5);
+  });
+  test('revoked session drops a late response and a concurrent tap sends no duplicate',()async{
+    final svc=Service()..pending=Completer<Json>();
+    final(w,s)=await signIn(svc);
+    final result=w.ask(s,'问题');
+    await Future<void>.delayed(Duration.zero);
+    await expectLater(w.ask(s,'问题'),throwsA(isA<Problem>()));
+    w.logout();
+    svc.pending!.complete(ok(svc.record));
+    await expectLater(result,throwsA(isA<Problem>()));
+    expect(w.signedIn,false);
+    expect(svc.paths.where((p)=>p.endsWith('/ask')).length,1);
+  });
+  test('cannot show incomplete, unrelated or unaudited responses',()async{
+    for(final change in <Json>[{'chat_id':'322'},{'datasource':'2'},{'finish':false},
+      {'error':'internal details'},{'data':{...answer()['data'] as Json,'audit_id':0}}]){
+      final svc=Service();
+      svc.record.addAll(change);
+      final(w,s)=await signIn(svc);
+      await expectLater(w.ask(s,'问题'),throwsA(isA<Problem>()));
+    }
+  });
+  testWidgets('manual entry, login, ask, audit, logout', (tester)async{
+    final svc=Service();
+    await tester.pumpWidget(MaterialApp(home:Desk(exchange:svc.call)));
+    Future<void> press(String label)async{
+      final target=find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byKey(const Key('address')),home);
+    await press('检查连接');
+    expect(find.textContaining('example.invalid'),findsOneWidget);
+    await tester.enterText(find.byKey(const Key('account')),'member');
+    await tester.enterText(find.byKey(const Key('password')),'test');
+    await press('确认地址并登录');
+    await tester.enterText(find.byKey(const Key('question')),'订单多少');
+    await press('发送问题');
+    await tester.scrollUntilVisible(find.textContaining('65001'),160,scrollable:find.byType(Scrollable).first);
+    expect(find.text('42'),findsOneWidget);
+    expect(find.textContaining('DO NOT DISPLAY'),findsNothing);
+    await press('退出登录');
+    expect(find.text('42'),findsNothing);
+    expect(find.byKey(const Key('address')),findsOneWidget);
+  });
+}

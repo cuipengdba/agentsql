@@ -149,11 +149,12 @@ func (h *Handler) nativeCheckWorkspaceModel(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
+	ctx = context.WithValue(ctx, modelProbeKey{}, true)
 	result, err := h.service.Model.Generate(ctx, model, "pg", "Return one bounded test query over the probe table", []Column{
 		{Schema: "public", Table: "agentsql_probe", Name: "value", DataType: "integer"},
 	})
 	if err != nil || result.SQL == "" {
-		failure(w, ErrModel)
+		failModelProbe(w, err)
 		return
 	}
 	if err := h.currentIdentity(r.Context(), p, token); err != nil {
