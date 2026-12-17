@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'workspace.dart';
+import 'monitor.dart';
 import 'result_view.dart';
 import 'review_desk.dart';
 
@@ -744,6 +745,25 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
         gap,
         if (selectedMetric case final m?) ...[
           Text(m.name, style: lead),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: busy
+                ? null
+                : () async {
+                    final monitorSource = selected!;
+                    setState(() {
+                      answer = null;
+                      asked = '';
+                    });
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => Monitor(current, monitorSource, m),
+                      ),
+                    );
+                    if (mounted) setState(clearMetrics);
+                  },
+            label: const Text('前台订阅与阈值'),
+          ),
           Text('口径 v${m.version}  ·  编号 ${m.id}', style: note),
           Text(
             '时间范围为全部授权时间。按已发布口径计算，不附加日期筛选。当前数据源为${selected!.name}。',

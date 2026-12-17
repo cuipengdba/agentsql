@@ -154,6 +154,12 @@ Sign in to the gateway desk with policy management, query execution and audit vi
 
 Revocation affects future requests using this grant. Check other candidates and policies for effective access. A missing inventory does not block a revocation. Follow the audit reference in the gateway. If the latest 50 revocations contain no match, the gateway times out or the response is lost, inspect the same ID again and verify the audit before retrying.
 
+### v7.17 · Watch a published scalar
+
+Choose a published scalar under Q&A. Set a strict upper threshold, 5, 15 or 30 minutes between checks, a window of one to three consecutive readings and local quiet hours. The first check runs immediately as the current viewer. Each subsequent interval starts after the previous answer. Each round has at most six separate audited questions. The metric covers all authorized time. The window counts consecutive observations.
+
+An incident alerts once until recovery. Quiet checks continue and alert after quiet hours only if still above threshold. A change of version or access, missing value or unverified result stops monitoring. Stop, leave the screen or switch out of the app to end scheduling. A submitted query may still appear in history. Settings stay on this screen without background services or push delivery.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
