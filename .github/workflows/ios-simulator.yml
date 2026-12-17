@@ -10,19 +10,19 @@ permissions:
 
 jobs:
   ios-simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Verify pinned arm64 Flutter archive
+      - name: Verify pinned x86_64 Flutter archive
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          test "$(uname -m)" = arm64
-          curl --fail --silent --show-error --retry 3 -o sdk.zip https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_3.50.3-stable.zip
-          echo '2a6c9fef5472d4edf8ca56ac32ba9b09220146c10e07ca219cd4b7d65cb981ae  sdk.zip' | shasum -a 256 -c -
+          test "$(uname -m)" = x86_64
+          curl --fail --silent --show-error --retry 3 -o sdk.zip https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_3.50.3-stable.zip
+          echo 'f28ce50c8d1b6263bc9eba2f6e666e7d646a1d2d7e9260a8853e4c9618e38bde  sdk.zip' | shasum -a 256 -c -
           unzip -q sdk.zip
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           echo "FLUTTER_SUPPRESS_ANALYTICS=true" >> "$GITHUB_ENV"
