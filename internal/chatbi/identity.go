@@ -340,7 +340,11 @@ func (identity *Identity) issue(user User, workspace ID) (string, error) {
 
 func revokedKey(token string) objectKey {
 	sum := sha256.Sum256([]byte(token))
-	return objectKey{"revoked-token", "system", "system", hex.EncodeToString(sum[:])}
+	return revokedDigestKey(hex.EncodeToString(sum[:]))
+}
+
+func revokedDigestKey(digest string) objectKey {
+	return objectKey{"revoked-token", "system", "system", digest}
 }
 
 func workspaceSelectionKey(token string) objectKey {
@@ -371,7 +375,8 @@ func (identity *Identity) Verify(ctx context.Context, token string) (Principal, 
 		return deny()
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
+	// Revocations key off the exact serialized token. Accept only its canonical signature.
+	if err != nil || base64.RawURLEncoding.EncodeToString(sig) != parts[2] {
 		return deny()
 	}
 	mac := hmac.New(sha256.New, identity.signingKey)
@@ -425,7 +430,11 @@ func (identity *Identity) Logout(ctx context.Context, token string) error {
 	if _, err := identity.Verify(ctx, token); err != nil {
 		return err
 	}
-	err := identity.store.put(ctx, revokedKey(token), identity.now().Unix(), 0)
+	return identity.revokeDigest(ctx, revokedKey(token).ID)
+}
+
+func (identity *Identity) revokeDigest(ctx context.Context, digest string) error {
+	err := identity.store.put(ctx, revokedDigestKey(digest), identity.now().Unix(), 0)
 	if errors.Is(err, ErrConflict) {
 		return nil
 	}

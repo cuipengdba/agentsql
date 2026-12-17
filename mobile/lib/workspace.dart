@@ -140,6 +140,9 @@ class Workspace {
   bool _busy = false;
   bool _confirmed = false;
   bool get signedIn => _token != null;
+  String _deviceSession = '';
+  String get sessionLabel =>
+      _deviceSession.isEmpty ? '' : _deviceSession.substring(0, 8);
 
   Future<String> inspect() async {
     final epoch = _epoch;
@@ -188,6 +191,7 @@ class Workspace {
       final login = await _api('agentsql/login', {
         'username': account.trim(),
         'password': password,
+        'device': 'android',
       });
       if (login is! Json || !_validToken(login['access_token'])) {
         throw const Problem('登录未完成，请核对账号。');
@@ -196,6 +200,11 @@ class Workspace {
       if (login['need_change_pwd'] == true) {
         throw const Problem('请先在问数工作台完成密码设置。');
       }
+      final id = login['device_session'];
+      if (id is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
+        throw const Problem('当前服务未开启设备挂失，请升级至 v7.1 或使用网页版。');
+      }
+      _deviceSession = id;
       final list = await _api('datasource/list');
       if (list is! List) throw const Problem('读取数据源失败。');
       return list.map((s) {
@@ -205,6 +214,23 @@ class Workspace {
     } catch (_) {
       if (signedIn) logout();
       rethrow;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<String> checkAccess(Source source) async {
+    if (_busy) throw const Problem('请稍后再试。');
+    _busy = true;
+    try {
+      final status = await _api('agentsql/access-status/${validID(source.id)}');
+      if (status is! Json) throw const Problem('无法确认访问状态。');
+      return switch (status['state']) {
+        'ready' => '已读取可见字段，提问时会再次核对权限。',
+        'unbound' => '缺少个人绑定，请联系管理员绑定当前账号。',
+        'denied' => '暂无可见表或字段，请管理员检查网关授权。',
+        _ => '暂时无法核对权限，请稍后重试或联系管理员检查网关。',
+      };
     } finally {
       _busy = false;
     }
@@ -278,6 +304,7 @@ class Workspace {
     _confirmed = false;
     final old = _token;
     _token = null;
+    _deviceSession = '';
     if (old != null) unawaited(_revoke(old));
   }
 

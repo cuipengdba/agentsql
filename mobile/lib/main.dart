@@ -74,7 +74,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
   Answer? answer;
   Source? selected;
   List<Source> sources = [];
-  String version = '', error = '', asked = '';
+  String version = '', error = '', asked = '', access = '';
   bool busy = false, hidden = false;
   int epoch = 0;
   @override
@@ -101,6 +101,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     answer = null;
     selected = null;
     sources = [];
+    access = '';
     account.clear();
     password.clear();
     question.clear();
@@ -134,6 +135,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     setState(() {
       busy = true;
       error = '';
+      access = '';
       answer = null;
       asked = '';
     });
@@ -298,6 +300,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     Text('向数据提问', style: lead),
     const SizedBox(height: 4),
     Text(current.base.host, style: note),
+    Text('Android 会话 ${current.sessionLabel} · 可在网页版挂失', style: note),
     gap,
     if (sources.isEmpty)
       banner('暂无可用数据源', '请让管理员检查个人绑定和数据源授权。配置完成后重新登录。', Icons.storage_rounded)
@@ -321,12 +324,30 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
             ? null
             : (s) => setState(() {
                 selected = s;
+                access = '';
                 answer = null;
                 asked = '';
                 error = '';
                 question.clear();
               }),
       ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: busy || selected == null
+              ? null
+              : () => run(() async {
+                  final status = await current.checkAccess(selected!);
+                  return () {
+                    access = status;
+                  };
+                }),
+          icon: const Icon(Icons.verified_user_outlined),
+          label: const Text('检查访问权限'),
+        ),
+      ),
+      if (access.isNotEmpty)
+        Semantics(liveRegion: true, child: Text(access, style: note)),
       gap,
       TextField(
         key: const Key('question'),
@@ -446,12 +467,18 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    if (current?.signedIn == true)
+                    if (current?.signedIn == true) ...[
+                      IconButton(
+                        tooltip: '锁定并清除本地会话',
+                        icon: const Icon(Icons.lock_outline),
+                        onPressed: () =>
+                            setState(() => reset(message: '已锁定，请重新登录。')),
+                      ),
                       TextButton(
                         onPressed: () => setState(() => reset()),
                         child: const Text('退出登录'),
-                      )
-                    else
+                      ),
+                    ] else
                       const Text('移动问数', style: note),
                   ],
                 ),

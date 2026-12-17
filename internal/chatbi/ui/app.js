@@ -198,6 +198,16 @@ Object.assign(copy['en'], {
 });
 let modelDiscoveryRequest=null,modelDirty=false,modelAllowHTTP=false;
 let workspaceModelEpoch=0;
+Object.assign(copy['zh-CN'],{
+  deviceTitle:'Android 登录会话', deviceNote:'仅显示 v7.1 起登记的会话。请对照手机显示的编号。挂失会撤销该会话，无法远程擦除手机。',
+  deviceSignOut:'挂失此会话', deviceNone:'暂无已登记的 Android 会话。', deviceConfirm:'确认撤销这个登录会话？', deviceOther:'请切回账号默认工作空间查看。', deviceRetry:'状态未确认。请重新读取后核实。', deviceLoad:'读取设备', deviceCurrent:'当前设备',
+  readyCheck:'检查个人绑定', readyAction:'检查访问', readyBound:'已读取可见字段，实际查询时仍会检查权限。', readyMissing:'未找到个人绑定，请联系管理员为当前账号和工作空间配置绑定。',readyDenied:'目前无权读取，请管理员检查数据源映射及表列授权。',readyRetry:'暂时无法确认访问权限，请稍后重试或联系管理员检查网关服务。'
+});
+Object.assign(copy.en,{
+  deviceTitle:'Android sessions',deviceNote:'Only sessions registered since v7.1 appear here. Match the ID shown on the phone. Revocation ends a session but cannot erase a phone.',
+  deviceSignOut:'Revoke session',deviceNone:'No registered Android sessions.',deviceConfirm:'Revoke this session?',deviceOther:'Switch to your default workspace to view devices.',deviceRetry:'Status unconfirmed. Reload to check.',deviceLoad:'Load devices',deviceCurrent:'Current device',
+  readyCheck:'Personal access',readyAction:'Check access',readyBound:'Visible fields are available. Permissions will be checked again for each query.',readyMissing:'No personal binding found. Ask an administrator to bind this workspace and account.',readyDenied:'Access denied. Ask an administrator to check the mapping and table or column grants.',readyRetry:'Unable to confirm access. Retry or contact the gateway administrator.'
+});
 addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
@@ -211,6 +221,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   const requestToken=token,multipart=body instanceof FormData;
   const response=await fetch(apiRoot+path,{method,headers:{...(multipart?{}:{'Content-Type':'application/json'}),...(requestToken?{'X-SQLBOT-TOKEN':'Bearer '+requestToken}:{})},body:body===undefined?undefined:multipart?body:JSON.stringify(body),signal});
   if(response.status===401&&token===requestToken){
+    if($('account-dialog').open)$('account-dialog').close();
     clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
     sessionStorage.removeItem('agentsql-chatbi-token');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
@@ -990,6 +1001,70 @@ function renderSourceList(){
   }
   if(!matches.length)list.append(node('p',t('sourceEmpty'),'semantic-empty'));
 }
+let deviceEpoch=0;
+function clearDevices(){
+  deviceEpoch++;$('device-sessions').replaceChildren();$('device-state').textContent='';
+  $('device-load').disabled=false;
+}
+$('account-dialog').addEventListener('close',clearDevices);
+async function loadDevices(){
+  clearDevices();
+  const epoch=deviceEpoch,owner=token,box=$('device-sessions'),status=$('device-state');
+  const active=()=>epoch===deviceEpoch&&owner===token&&owner&&$('account-dialog').open;
+  const failed=e=>{if(active()){clearDevices();status.textContent=t(e?.status===404?'deviceOther':'deviceRetry');}};
+  $('device-load').disabled=true;
+  try{
+    const items=await api('/agentsql/me/devices');
+    if(!active())return;
+    if(!Array.isArray(items)||items.length>16)throw new Error();
+    if(!items.length)status.textContent=t('deviceNone');
+    for(const item of items){
+      if(!/^[a-f0-9]{32}$/.test(item.id)||!Number.isSafeInteger(item.created))throw new Error();
+      const line=node('div',undefined,'account-actions');
+      const label='Android · '+item.id.slice(0,8)+' · '+new Date(item.created*1000).toLocaleString(lang);
+      const action=node('button',t('deviceSignOut'),'quiet');
+      action.type='button';
+      action.onclick=async()=>{
+        if(!active()||!confirm(t('deviceConfirm')+'\n'+label))return;
+        action.disabled=true;
+        try{
+          const done=await api('/agentsql/me/devices/'+item.id,undefined,'DELETE');
+          if(!active())return;
+          if(done!==true)throw new Error();
+          await loadDevices();
+        }catch{failed();}
+      };
+      line.append(node('span',label),item.current?node('small',t('deviceCurrent')):action);box.append(line);
+    }
+  }catch(e){failed(e);}finally{if(active())$('device-load').disabled=false;}
+}
+$('device-load').onclick=loadDevices;
+function renderAccessCheck(){
+  const select=$('check-source'),action=$('check-access'),result=$('check-state');
+  const epoch=sourceEpoch;
+  select.replaceChildren();result.textContent='';
+  for(const source of sourceList){
+    const option=node('option',source.name);
+    option.value=String(source.id);select.append(option);
+  }
+  select.hidden=action.hidden=sourceList.length===0;
+  select.disabled=action.disabled=false;
+  if(!sourceList.length)result.textContent=t('readyMissing');
+  select.onchange=()=>{result.textContent='';};
+  action.onclick=async()=>{
+    if(!sourceVisible||epoch!==sourceEpoch||!select.value)return;
+    const id=select.value,owner=token;
+    const active=()=>sourceVisible&&epoch===sourceEpoch&&owner===token&&owner&&select.value===id;
+    select.disabled=action.disabled=true;
+    result.textContent=t('sourceLoading');
+    try{
+      const {state}=await api('/agentsql/access-status/'+encodeURIComponent(id));
+      if(!active())return;
+      result.textContent=t(state==='ready'?'readyBound':state==='denied'?'readyDenied':state==='unbound'?'readyMissing':'readyRetry');
+    }catch{if(active())result.textContent=t('readyRetry');}
+    finally{if(active())select.disabled=action.disabled=false;}
+  };
+}
 async function showSources(){
   if(controller)return;
   dashboard.hide();
@@ -1004,12 +1079,13 @@ async function showSources(){
   // Drop previously rendered datasource content before refreshing authority.
   // A failed list request must not leave old rows or metadata in this page.
   selectedSource=null;sourceList=[];$('source-detail').hidden=true;
+  $('check-source').replaceChildren();$('check-source').hidden=$('check-access').hidden=true;$('check-state').textContent='';
   $('source-list').replaceChildren();$('source-tables').replaceChildren();
   $('source-fields').replaceChildren();$('source-preview').replaceChildren();
   $('source-remarks')?.remove();$('source-relations')?.remove();
   const epoch=++sourceEpoch;sourceStatus(t('sourceLoading'));
   try{sourceList=await api('/datasource/list');if(!sourceVisible||epoch!==sourceEpoch)return;
-    renderSourceList();sourceStatus('');
+    renderSourceList();renderAccessCheck();sourceStatus('');
   }catch{if(epoch===sourceEpoch)sourceStatus(t('failed'),true);}
 }
 async function showDashboards(){

@@ -38,10 +38,16 @@ class Service {
     }
     if (uri.path == '/qa/api/v1/agentsql/login') {
       expect(token, isNull);
-      return ok({'access_token': 'synthetic'});
+      expect(body?['device'], 'android');
+      return ok({
+        'access_token': 'synthetic',
+        'device_session': '0123456789abcdef0123456789abcdef',
+      });
     }
     expect(token, 'synthetic');
     switch (uri.path) {
+      case '/qa/api/v1/agentsql/access-status/$source':
+        return ok({'state': 'denied'});
       case '/qa/api/v1/datasource/list':
         return ok([
           {'name': '合成订单', 'id': source},
@@ -69,6 +75,43 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test(
+    'device label and access check stay local to the active sign-in',
+    () async {
+      final svc = Service();
+      final (w, s) = await signIn(svc);
+      expect(w.sessionLabel, '01234567');
+      expect(await w.checkAccess(s), contains('网关授权'));
+      expect(svc.paths.any((p) => p.endsWith('/ask')), isFalse);
+      w.logout();
+      expect(w.sessionLabel, isEmpty);
+      await expectLater(w.checkAccess(s), throwsA(isA<Problem>()));
+    },
+  );
+
+  test(
+    'a legacy server cannot silently grant an unlisted mobile session',
+    () async {
+      final closed = Completer<void>();
+      final w = Workspace(
+        home,
+        exchange: (uri, token, body) async {
+          if (uri.path.endsWith('/healthz'))
+            return {'service': 'chatbi', 'status': 'ok'};
+          if (uri.path.endsWith('/login')) return ok({'access_token': 'older'});
+          if (uri.path.endsWith('/logout') && token == 'older') {
+            closed.complete();
+            return ok(true);
+          }
+          throw StateError('unexpected request');
+        },
+      );
+      await w.inspect();
+      await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
+      await closed.future.timeout(const Duration(seconds: 2));
+      expect(w.signedIn, isFalse);
+    },
+  );
   test(
     'late login is revoked and the old confirmation cannot be reused',
     () async {

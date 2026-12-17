@@ -75,7 +75,17 @@ jobs:
       - name: Build the unsigned pilot APK
         run: |
           cd "$RUNNER_TEMP/agentsql_mobile"
-          flutter build apk --release --no-pub
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if flutter build apk --release --no-pub 2>&1 | tee "$RUNNER_TEMP/android-build.log"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eiq 'Received status code 429|HTTP (status )?429' "$RUNNER_TEMP/android-build.log"; then
+              exit 1
+            fi
+            echo "::warning::Android dependency repository rate-limited this runner. Retrying after backoff."
+            sleep "$((60 * attempt))"
+          done
           test -s build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
