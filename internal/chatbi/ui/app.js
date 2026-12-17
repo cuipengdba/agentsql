@@ -1,3 +1,4 @@
+import { tokenLimitValid, modelAddressValid, modelIssue } from './model-form.js';
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
 import { setupDashboard } from './dashboard.js';
@@ -139,7 +140,63 @@ let usersVisible=false,usersEpoch=0,userPage=1,userTotalPages=1,userImportReport
 let userVariableDefinitions=null,userCreateVariableEditor=null,userCreateVariableWorkspace='';
 let variablesVisible=false,variablesEpoch=0,variablePage=1,variableTotalPages=1,variableEditingID=null;
 let modelsVisible=false,modelsEpoch=0,modelRevision=null,modelSelected='default',modelCatalog=[],modelCatalogActive=false;
-let modelDiscoveryRequest=null;
+Object.assign(copy['zh-CN'], {
+  modelsTokenHint:"填 0 使用默认值 2048，或输入 128 到 16384 的整数。首次保存后可测试连接。",
+  modelsTokenInvalid:"最大输出 Token 请填 0 或 128 到 16384 的整数，例如 2048。",
+  modelsLoginAgain:"请使用有当前工作空间访问权的问数系统管理员账号重新登录。",
+  modelsForbidden:"没有模型管理权限，请联系问数系统管理员。",
+  modelsConflict:"配置已变更或正在使用，请重新读取，核对后再保存。",
+  modelsInvalid:"模型配置未通过校验。请核对供应商、模型标识、API 地址、Token 和温度。远程服务请使用 HTTPS。",
+  modelsBusy:"请求过于频繁，请稍后重试。",
+  modelsCheckKey:"模型服务拒绝了访问。请核对已保存的 API Key 和该模型的调用权限。",
+  modelsCheckAddress:"模型服务找不到接口或模型。请核对模型标识和 API 基础地址，无需填写 /chat/completions。",
+  modelsCheckNetwork:"问数服务器无法连接模型服务。请检查地址、网络和证书。",
+  modelsCheckTimeout:"模型服务响应超时，请检查模型负载和网络。",
+  modelsCheckQuota:"模型服务限流或配额不足，请检查供应商额度并稍后重试。",
+  modelsCheckFormat:"模型回复无法用于问数。请确认接口兼容性和输出长度。",
+  modelsProbeFailed:"模型测试未通过，请核对已保存的模型配置及服务状态。",
+  modelsSaveUnknown:"未确认保存结果，请先重新读取，避免重复创建模型。",
+  modelsNetwork:"暂时无法访问问数服务，请检查网络并重试。",
+  modelsServiceFailed:"问数服务暂时无法处理配置，请联系运维人员检查服务和存储。",
+  modelsKeyRetry:"本次输入的密钥已清空。若需新增或替换，请重新填写。",
+  modelsAddressInvalid:"请填写 HTTPS API 基础地址。仅本机回环地址或已由运维批准的连接支持 HTTP。",
+  modelsDirty:"请先保存当前修改，再测试连接。",
+  dbSetupTitle:"接入数据库",
+  dbSetupRole:"数据库连接由安全网关管理。要使用已有数据源，请让管理员为你的问数账号配置个人绑定。",
+  dbSetupConnect:"在网关控制台（默认端口 7780）打开「数据源 → 新建数据源」，填写数据库连接信息，保存并测试。已有连接可跳过此步。",
+  dbSetupGrant:"在「权限」里为专用只读 Agent 授予所需表和列权限。在「设置与集成 → 问数与安全网关 → 新增映射」关联当前工作空间、问数用户、网关人员、Agent 和数据源。",
+  dbSetupBind:"请运维人员在问数服务器上使用 agentsql chatbi configure 写入个人绑定。完成后重新打开本页，选择数据源验证表和字段。",
+  dbSetupHint:"请勿把数据库密码、连接凭据或 Agent Key 填入问数对话或上传文件。",
+});
+Object.assign(copy['en'], {
+  modelsTokenHint:"Use 0 for the default (2048) or an integer from 128 to 16384. Save before testing.",
+  modelsTokenInvalid:"Enter 0 or an integer from 128 to 16384 for the output token limit, for example 2048.",
+  modelsLoginAgain:"Sign in again as a Q&A system administrator with access to this workspace.",
+  modelsForbidden:"Ask a Q&A system administrator for access to model settings.",
+  modelsConflict:"Configuration changed or is busy. Reload and review before saving.",
+  modelsInvalid:"Check the provider, model ID, API URL, token limit and temperature. Use HTTPS for remote endpoints.",
+  modelsBusy:"Too many requests. Try again later.",
+  modelsCheckKey:"The provider denied access. Check the saved API key and model access.",
+  modelsCheckAddress:"Check the model ID and API base URL. Omit /chat/completions.",
+  modelsCheckNetwork:"The Q&A server cannot reach the provider. Check the URL, network and certificate.",
+  modelsCheckTimeout:"The provider timed out. Check the load and network.",
+  modelsCheckQuota:"The provider limited this request. Check quota and try later.",
+  modelsCheckFormat:"The response cannot be used for Q&A. Check API compatibility and the output limit.",
+  modelsProbeFailed:"The probe failed. Check the saved model and provider status.",
+  modelsSaveUnknown:"Save status unknown. Reload before creating another model.",
+  modelsNetwork:"Cannot reach the Q&A service. Check the connection and retry.",
+  modelsServiceFailed:"The Q&A service cannot complete this operation. Contact operations to check the service and storage.",
+  modelsKeyRetry:"The key field was cleared. Re-enter the key to add or replace it.",
+  modelsAddressInvalid:"Use an HTTPS API base URL. HTTP requires loopback or an existing operator-approved connection.",
+  modelsDirty:"Save your changes before testing.",
+  dbSetupTitle:"Connect a database",
+  dbSetupRole:"The security gateway manages database connections. Ask an administrator to bind an existing source to your Q&A account.",
+  dbSetupConnect:"In the gateway console (default port 7780), open Data sources → New data source. Enter the connection, save and test. Skip this step for existing connections.",
+  dbSetupGrant:"Grant only required tables and columns to a dedicated read-only Agent. Under Settings & integrations → Q&A and Gateway → Add mapping, associate the workspace, Q&A user, gateway user, Agent and source.",
+  dbSetupBind:"Have operations provision the personal binding on the Q&A server with agentsql chatbi configure. Reopen this page and verify the tables and fields.",
+  dbSetupHint:"Keep database passwords, connector credentials and Agent keys out of conversations and uploaded files.",
+});
+let modelDiscoveryRequest=null,modelDirty=false,modelAllowHTTP=false;
 let workspaceModelEpoch=0;
 addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
@@ -158,8 +215,9 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
     sessionStorage.removeItem('agentsql-chatbi-token');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
+    if(path.startsWith('/agentsql/model'))$('login-error').textContent=t('modelsLoginAgain');
   }
-  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;throw error;}
+  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
 const dashboard=setupDashboard({api,t,node,get:$});
@@ -312,6 +370,7 @@ async function enter(){
   chatSettings.setAdmin(isAdmin);
   assistants.setSources(sourceList);
   $('source-import').hidden=!isAdmin;
+  $('db-setup-steps').hidden=!isAdmin;
   $('login').hidden=true;$('login-tools').hidden=true;$('workspace').hidden=false;
   if(!sourceList.length)status(t('empty'),true);
   await history();
@@ -451,6 +510,7 @@ async function discoverModels(){
   if(!modelsVisible||modelRevision===null||modelDiscoveryRequest)return;
   const endpoint=$('model-endpoint').value.trim(),key=$('model-key').value;
   if(!endpoint){modelStatus(t('modelsDiscoverAddress'),true);return;}
+  if(!modelAddressValid(endpoint)){modelStatus(t('modelsAddressInvalid'),true);return;}
   const request=new AbortController(),epoch=modelsEpoch;
   modelDiscoveryRequest=request;$('model-discover').disabled=true;modelStatus(t('modelsDiscovering'));
   $('model-discovered').replaceChildren();
@@ -469,6 +529,16 @@ async function discoverModels(){
   }catch{if(active())modelStatus(t('failed'),true);}
   finally{if(active()){modelDiscoveryRequest=null;$('model-discover').disabled=false;}}
 }
+function checkModelTokens(){
+  const input=$('model-max-tokens'),valid=tokenLimitValid(input.value);
+  input.setAttribute('aria-invalid',String(!valid));
+  $('model-token-error').textContent=valid?'':t('modelsTokenInvalid');
+  return valid;
+}
+$('model-form').addEventListener('input',event=>{
+  modelDirty=true;
+  if(event.target===$('model-max-tokens'))checkModelTokens();
+});
 function modelTemperatureRange(){
   const supplier=$('model-supplier').value,extended=['4','7'].includes(supplier);
   $('model-temperature').max=extended?'2':'1';
@@ -544,7 +614,8 @@ async function loadModel(selected=modelSelected){
   if(!modelsVisible)return;
   clearModelDiscovery();
   workspaceModelEpoch++;
-  const epoch=++modelsEpoch;modelRevision=null;$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
+  let defaultRequest=false;
+  const epoch=++modelsEpoch;modelRevision=null;modelDirty=false;modelAllowHTTP=false;modelCatalogControls();$('model-key').value='';$('model-token-error').textContent='';$('model-max-tokens').removeAttribute('aria-invalid');$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
   try{
     const [catalog,state]=await Promise.all([api('/agentsql/models'),api('/agentsql/model/catalog-status')]);
     if(!modelsVisible||epoch!==modelsEpoch)return;
@@ -558,9 +629,10 @@ async function loadModel(selected=modelSelected){
     }
     picker.value=selected;
     modelCatalogControls();
+    defaultRequest=selected==='default';
     const model=await api(selected==='default'?'/agentsql/model':'/agentsql/models/'+encodeURIComponent(selected));
     if(!modelsVisible||epoch!==modelsEpoch)return;
-    modelRevision=model.revision;modelCatalogControls();
+    modelRevision=model.revision;modelAllowHTTP=model.allow_http===true;modelCatalogControls();
 	$('model-supplier').value=String(model.supplier||15);modelTemperatureRange();
     $('model-name').value=model.name||'';$('model-base').value=model.base_model||'';
 	$('model-endpoint').value=model.api_domain||'';$('model-max-tokens').value=String(model.max_tokens||0);$('model-temperature').value=model.temperature==null?'':String(model.temperature);
@@ -568,8 +640,8 @@ async function loadModel(selected=modelSelected){
     $('model-key').value='';$('model-key-state').textContent=t(model.has_api_key?'modelsKeySet':'modelsKeyEmpty');modelStatus('');
     await loadModelMappings(epoch,model);
   }catch(error){if(modelsVisible&&epoch===modelsEpoch){
-    if(error.status===404&&modelSelected==='default'){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
-    else modelStatus(t('failed'),true);
+    if(error.status===404&&defaultRequest&&modelSelected==='default'){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
+    else modelStatus(t(modelIssue(error,'read')),true);
   }}
 }
 async function showModels(){
@@ -1412,7 +1484,7 @@ $('model-add').onclick=()=>{
   if(!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101)return;
   clearModelDiscovery();
   $('workspace-model-settings').hidden=true;workspaceModelEpoch++;
-  modelSelected='new';modelRevision=0;$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
+  modelSelected='new';modelRevision=0;modelDirty=false;modelAllowHTTP=false;$('model-form').reset();checkModelTokens();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
   $('model-mapping').hidden=true;
   const option=node('option',t('modelsNew'));option.value='new';$('model-select').append(option);$('model-select').value='new';
   modelCatalogControls();modelStatus('');
@@ -1458,14 +1530,26 @@ $('model-delete').onclick=async()=>{
 };
 $('model-check').onclick=async()=>{
   if(!modelsVisible||modelRevision===null||modelRevision===0)return;
-  const button=$('model-check');button.disabled=true;modelStatus(t('modelsChecking'));
+  if(!checkModelTokens())return;
+  if(modelDirty){modelStatus(t('modelsDirty'),true);return;}
+  const epoch=modelsEpoch,button=$('model-check');button.disabled=true;modelStatus(t('modelsChecking'));
   const path=modelSelected==='default'?'/agentsql/model/check':'/agentsql/models/'+encodeURIComponent(modelSelected)+'/check';
-  try{await api(path,undefined,'POST');modelStatus(t('modelsCheckSuccess'));}
-  catch{modelStatus(t('failed'),true);}finally{button.disabled=false;}
+  try{
+    await api(path,undefined,'POST');
+    if(epoch===modelsEpoch)modelStatus(t(modelDirty?'modelsDirty':'modelsCheckSuccess'),modelDirty);
+  }catch(error){
+    if(epoch===modelsEpoch)modelStatus(t(modelIssue(error,'check')),true);
+  }finally{if(epoch===modelsEpoch)modelCatalogControls();}
 };
 $('model-form').onsubmit=async event=>{
   event.preventDefault();if(modelRevision===null)return;
-  const submit=event.target.querySelector('button[type=submit]');submit.disabled=true;
+  if(!checkModelTokens()){$('model-max-tokens').focus();return;}
+  if(!modelAddressValid($('model-endpoint').value,modelAllowHTTP)){
+    modelStatus(t('modelsAddressInvalid'),true);$('model-endpoint').focus();return;
+  }
+  const epoch=modelsEpoch,submit=event.target.querySelector('button[type=submit]');
+  if(submit.disabled)return;
+  submit.disabled=true;
   const temperature=$('model-temperature').value,thinking=$('model-thinking').value;
   const update={revision:modelRevision,supplier:Number($('model-supplier').value),name:$('model-name').value.trim(),base_model:$('model-base').value.trim(),
     api_domain:$('model-endpoint').value.trim(),max_tokens:Number($('model-max-tokens').value),temperature:temperature===''?null:Number(temperature),
@@ -1476,14 +1560,21 @@ $('model-form').onsubmit=async event=>{
   const method=modelRevision===0?'POST':'PUT';
   try{
     await api(path,update,method);
+    if(epoch!==modelsEpoch)return;
+    $('model-key').value='';
     if(modelSelected==='new'){
       const catalog=await api('/agentsql/models');
+      if(epoch!==modelsEpoch)return;
       const created=catalog.find(item=>!before.has(String(item.id)));
       await loadModel(created?String(created.id):'default');
     }else await loadModel(modelSelected);
-    modelStatus(t('modelsSaved'));
-  }
-  catch{modelStatus(t('failed'),true);}finally{submit.disabled=false;$('model-key').value='';}
+    if(modelsVisible&&modelsEpoch===epoch+1&&modelRevision>0)modelStatus(t('modelsSaved'));
+  }catch(error){
+    if(epoch===modelsEpoch){
+      $('model-key').value='';
+      modelStatus([t(modelIssue(error,'save')),update.api_key?t('modelsKeyRetry'):''].filter(Boolean).join(' '),true);
+    }
+  }finally{submit.disabled=false;}
 };
 $('variable-search-form').onsubmit=event=>{event.preventDefault();variablePage=1;void loadVariables();};
 $('variable-prev').onclick=()=>{if(variablePage>1){variablePage--;void loadVariables();}};

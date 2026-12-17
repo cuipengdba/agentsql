@@ -29,6 +29,17 @@ The initial account is `admin`; both workspace and user IDs are the string `"1"`
 
 A dedicated demonstration instance can initialize a standard account with `agentsql chatbi init --config chatbi.yaml --admin-user demo --standard-user`. This removes the administrator flag and workspace management weight and only applies to a fresh store. Database access still requires a separate personal binding.
 
+## First connection and troubleshooting
+
+| Symptom | Next step |
+| --- | --- |
+| Cannot save a model | Ask a workspace administrator to configure the model. In the web form, use `0` for the default output limit or an integer from `128–16384`. A value of `100` triggers a local validation message. Check the temperature range for the selected provider. |
+| Connection test fails after saving | Saving stores the settings. A connection test calls the provider and may incur charges. Follow the message to check the API URL, model name, key permissions, quota or network. Keep keys out of screenshots and support tickets. |
+| Only file import is visible | CSV/XLSX import accepts files. Ask the gateway administrator to register the database and finish the mapping and personal binding below. Members only need to provide their workspace, Q&A account and requested data source name. |
+| Phone cannot find the service | Use the enterprise HTTPS Q&A address from your administrator. On a phone, `127.0.0.1` refers to the phone itself. Check the domain, certificate and VPN. |
+
+In the Android pilot, enter or scan the HTTPS Q&A address from your administrator. The QR code contains only the address. Check the full address before signing in with your Q&A account. Choose a granted data source, ask a question, check the result and audit ID, then sign out. If the request times out, check history on the web before retrying. Keep gateway administration URLs, database passwords and Agent Keys out of the mobile sign-in flow.
+
 ## Configure a model and personal datasources
 
 In the gateway console, configure a business data source, a read-only Agent in the same tenant, a person with `query.execute`, and the required table and column grants. Open **Q&A and Gateway → Add mapping**. Set the AgentSQL Q&A workspace, user, data-source name, and corresponding gateway person, Agent, and data source. Configure the personal binding below with the returned mapping ID, connector credential, and separate Agent Key. Workspace ID, user ID, and data-source name must match the Q&A configuration. The example uses `10` as the Q&A data-source ID. [Gateway grants](USER_GUIDE.md)

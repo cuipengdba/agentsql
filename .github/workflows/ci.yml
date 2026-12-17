@@ -46,6 +46,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  android-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify the pinned Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --retry 3 --fail --silent --show-error -o sdk.tar.xz \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz
+          echo '2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce  sdk.tar.xz' | sha256sum -c -
+          tar -xf sdk.tar.xz
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_SUPPRESS_ANALYTICS=true" >> "$GITHUB_ENV"
+      - name: Analyze and test enterprise sign-in, first question and logout
+        run: |
+          python3 mobile/prepare_android.py "$RUNNER_TEMP/agentsql_mobile"
+          cd "$RUNNER_TEMP/agentsql_mobile"
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test --reporter expanded
+      - name: Build the unsigned pilot APK
+        run: |
+          cd "$RUNNER_TEMP/agentsql_mobile"
+          flutter build apk --release --no-pub
+          test -s build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/agentsql_mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: true
+      - name: Verify Dart against the HTTPS Q&A handler and session store
+        run: |
+          export AGENTSQL_TEST_DART="$RUNNER_TEMP/flutter/bin/cache/dart-sdk/bin/dart"
+          test -x "$AGENTSQL_TEST_DART"
+          go test -count=1 -run '^TestMobileFirstQuestionHTTPS$' -v ./internal/chatbi
+
   docs-and-integrations:
     runs-on: ubuntu-latest
     steps:
@@ -64,6 +111,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Test native model settings and connection hints
+        run: node --test scripts/tests/chatbi-model-form.test.cjs
       - name: Test native authorized-result chart mappings
         run: node --test scripts/tests/chatbi-chart.test.cjs
       - name: Test fixed metric intent in the native question form

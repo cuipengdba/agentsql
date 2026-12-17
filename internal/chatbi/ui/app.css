@@ -68,3 +68,8 @@
 #metric-review-notes p{margin-top:8px}
 #metric-review-dialog .account-actions{margin-top:18px;flex-wrap:wrap}
 @media(max-width:540px){#metric-review-dialog{padding:14px}#metric-review-dialog th,#metric-review-dialog td{padding:7px 4px;font-size:13px}}
+#db-setup{line-height:1.65}
+#db-setup li+li{margin-top:8px}
+#model-discover,#source-search-form button{flex-shrink:0;white-space:nowrap}
+#model-max-tokens[aria-invalid=true]{border-color:var(--danger,#b92929)}
+#model-token-error:empty{display:none}

@@ -322,11 +322,11 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	client := &http.Client{Transport: model.Transport, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
-		return SQLGeneration{}, ErrModel
+		return SQLGeneration{}, modelTransportFailure(ctx, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return SQLGeneration{}, ErrModel
+		return SQLGeneration{}, modelStatusFailure(ctx, response.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
@@ -346,7 +346,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 		} `json:"usage"`
 	}
 	if json.Unmarshal(raw, &completion) != nil || len(completion.Choices) != 1 || completion.Choices[0].Finish != "stop" {
-		return SQLGeneration{}, ErrModel
+		return SQLGeneration{}, modelFailure(ctx, "format")
 	}
 	content := strings.TrimSpace(completion.Choices[0].Message.Content)
 	content = firstModelJSON(content)
@@ -354,7 +354,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 		SQL string `json:"sql"`
 	}
 	if json.Unmarshal([]byte(content), &generated) != nil || strings.TrimSpace(generated.SQL) == "" || len(generated.SQL) > 65536 {
-		return SQLGeneration{}, ErrModel
+		return SQLGeneration{}, modelFailure(ctx, "format")
 	}
 	if completion.Usage.Prompt < 0 || completion.Usage.Completion < 0 || completion.Usage.Total < 0 {
 		return SQLGeneration{}, ErrModel

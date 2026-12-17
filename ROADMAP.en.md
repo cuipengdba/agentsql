@@ -10,6 +10,36 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v7.0.0–v7.20.0 mobile and web onboarding plan
+
+This plan starts with v6.20.0. Each row is a target. The website continues to run only static sample screens. A customer HTTPS endpoint handles identities and audited queries. The phone holds no database password, Agent key or provider key.
+
+| Version | Focus | Planned delivery | Acceptance |
+| --- | --- | --- | --- |
+| v7.0.0 | First question and setup | Android sign-in by QR or URL, instance confirmation, source selection, an audited answer and installation checks. Add a database guide and precise model errors to the web app. | Reject 100 locally, distinguish account, provider and network errors, and show only authorized results. |
+| v7.1.0 | Device sessions and diagnostics | Lock, sign out and revoke a lost device. Identify missing bindings, grants and service failures in the setup wizard. | Ignore stale responses across workspaces. Members cannot inspect connection secrets. |
+| v7.2.0 | Network recovery and connections | Check request status before retrying. Let administrators select, create and test PostgreSQL or MySQL connections through the gateway. | No duplicate query on retry. Failed connections grant no access. Database credentials stay in the gateway. |
+| v7.3.0 | History and binding | Continue desktop conversations. Preview effective access for a user, read-only Agent, source and columns before binding. | Reject cross-tenant, expired, repeated or excessive grants. Hide old results after revocation. |
+| v7.4.0 | Metric review and onboarding pilot | Confirm metric definitions and time windows. Complete the supported web flow from connection to first question and revocation without hand-editing server files. | Cancel without executing. Test two distinct access scopes and correlate audit records. |
+| v7.5.0 | Charts and details | Show indicators, trends, bars and precise values in a scrollable table. | Distinguish nulls, truncated rows, units and high-precision values. |
+| v7.6.0 | Personal BI | Display one to six cards, rechecking access on each open and refresh. | Clear the entire view on revoked access and suppress stale responses. |
+| v7.7.0 | Create a dashboard | Select audited results in one conversation, rename and reorder cards, then reopen on desktop. | Store configuration and references only. Prevent duplicate creation and lost edits. |
+| v7.8.0 | Android enterprise delivery | Ship a signed APK, checksums and upgrade guide. Begin an invited iOS pilot. | Test installation, upgrade, recovery and server compatibility on physical devices. |
+| v7.9.0 | Controlled sharing | Invite workspace members to a dashboard. Requery with the viewer’s identity. | A link grants no access. Verify region isolation and rejection across tenants. |
+| v7.10.0 | Single sign-on | Pilot OIDC and link stable subjects independently to Q&A and gateway identities. | Never merge accounts by name or email. Revoke both sessions on offboarding. |
+| v7.11.0 | Read-only approval inbox | Use an independent gateway session to show eligible tasks, risks, expiry and tickets. | Reject Q&A tokens, self-approval and stale eligibility. |
+| v7.12.0 | iOS enterprise delivery | Target distribution on supported devices, compatibility guidance and update instructions. | Verify signing, installation, login, lock and network switching on physical iPhones. |
+| v7.13.0 | Temporary task requests | Preview the requested Agent, source, ticket, purpose and lifetime. | Enforce the current policy ceiling and distinguish submission from authorization. |
+| v7.14.0 | Standard approval | Reauthenticate to approve or reject a request, then display its receipt. | Two devices produce one decision. Check the receipt after losing a response. |
+| v7.15.0 | High-risk review | Require two independent reviewers and show budgets, issuance and expiry. | One user cannot count twice. Changes stop stale requests. No credential issuance on mobile. |
+| v7.16.0 | Emergency revocation | Revoke a specific grant and review remaining paths and related audit records. | The revoked task stops. Explain independent remaining permissions. |
+| v7.17.0 | Metric subscriptions | Execute approved metrics under individual budgets, with thresholds and quiet periods. | Stop on revoked access or definition changes. Deduplicate and distinguish missing data from zero. |
+| v7.18.0 | Daily briefing | Generate reproducible figures and optional narrative with definitions and audit references. | Handle a zero denominator and model failure without inventing figures. |
+| v7.19.0 | Agent alerts | Show denials, expiring grants and abnormal request volumes to authorized operators. | External notifications default off. Keep values and credentials off lock screens. Recheck access when opening. |
+| v7.20.0 | Fleet deployment | Manage minimum versions, device inventory, staged upgrades and supported rollback. | Exercise recovery in two isolated installations and verify legacy MCP, Q&A, dashboards and approvals. |
+
+The v7.0.0 Android pilot collects user feedback after release. Automation is reported separately. Sign-in and the first query on a physical Android device remain unverified. By v7.4.0 at least four out of five first-time users should complete that flow in three minutes on a prepared installation. Enterprise distribution requires device, signing and upgrade evidence. A simulator cannot establish device acceptance.
+
 ## v6.11.0–v6.20.0 development plan
 
 This plan starts with an administrator who needs to know which permissions actually changed after a partial submission. The next milestones connect policy inspection, controlled Q&A and upgrade recovery. Each row describes a target. Only published releases count as delivered.
