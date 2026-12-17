@@ -29,7 +29,7 @@ void main() {
         'issuer': 'i',
         'expires': 122,
         'used': 0,
-        'max': 1,
+        'max': null,
         'revoked': calls > 0,
         if (calls == 0) ...{'issued': 12, 'receipt': 'r'} else 'audit_id': 17,
         'other_candidates': 1,

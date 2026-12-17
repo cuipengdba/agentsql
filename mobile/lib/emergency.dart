@@ -37,7 +37,8 @@ extension EmergencyAccess on ReviewSession {
           'source',
           'issuer',
         ].any((k) => g[k] is! String || g[k].isEmpty) ||
-        ['expires', 'used', 'max'].any((k) => g[k] is! int))
+        (g['max'] != null && g['max'] is! int) ||
+        ['expires', 'used'].any((k) => g[k] is! int))
       throw const Problem('授权状态未确认，请重新查询。');
     return g;
   }
@@ -130,7 +131,7 @@ class _EmergencyState extends State<_Emergency> {
                 'Agent ${g["agent"]}\n数据源 ${g["source"]}\n签发人 ${g["issuer"]}',
               ),
               Text(
-                '已用 ${g["used"]} / ${g["max"]} 次 · 到期 ${DateTime.fromMillisecondsSinceEpoch(g["expires"] * 1000)}',
+                '已用 ${g["used"]} / ${g["max"] ?? "未设次数上限"} 次 · 到期 ${DateTime.fromMillisecondsSinceEpoch(g["expires"] * 1000)}',
               ),
               Text(
                 g['other_candidates'] is int && g['policy_count'] is int
