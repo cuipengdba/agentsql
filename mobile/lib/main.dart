@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'workspace.dart';
 import 'result_view.dart';
+import 'review_desk.dart';
 
 const ink = Color(0xff102d44);
 const teal = Color(0xff007b72);
@@ -272,6 +273,17 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     ),
     gap,
     const Text('首次接入请向管理员核对完整域名。请勿输入数据库连接串、密码或模型密钥。', style: note),
+    gap,
+    const Divider(),
+    TextButton.icon(
+      icon: const Icon(Icons.shield_outlined),
+      label: const Text('独立登录安全网关'),
+      onPressed: busy
+          ? null
+          : () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const ReviewDesk())),
+    ),
   ];
 
   List<Widget> login(Workspace current) => [

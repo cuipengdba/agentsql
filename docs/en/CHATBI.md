@@ -102,6 +102,12 @@ Android enterprise distribution is available. Installation, in-place updates, ca
 3. Give members the gateway URL `https://gateway.example.com/api/v1/auth/oidc/start?return_to=/mobile/qa`. Sign in in the browser, confirm the enterprise Q&A address in the app, turn on enterprise sign-in, enter the Q&A account and paste the single-use code within two minutes. Never forward the code. The Q&A session lasts up to 30 minutes and cannot sign in to the gateway console.
 4. If sign-in fails, check the account, default workspace, personal binding and gateway user status before requesting a new code. Offboard the gateway person, revoke bindings and disable the Q&A account when employees leave. Directory changes must reach the gateway to take effect. Disable affected accounts and revoke old sessions before reverting login settings.
 
+**Read the gateway review inbox on Android**
+
+1. From the first screen choose the separate gateway login. Enter the HTTPS management base URL supplied by the administrator and check it. Do not enter a Q&A or MCP endpoint, database address or API key. The public static example does not accept logins.
+2. Check the domain and tenant. Use a local gateway account and the authenticator code when required. This session is independent of Q&A and does not use its sign-in code. Grant least privilege. The gateway account retains its existing permissions while this screen only lists requests.
+3. Reviewers need both query execution and strategy management. The server filters by tenant, current reviewer role, prior votes, expiry and policy, excluding the user's own requests. The inbox shows up to 100 rows and time left at retrieval. Reload an expired list. In v7.11 use the web console to review decisions. The mobile inbox does not display SQL or issue keys. Leaving the app clears local access and attempts logout. Confirm revocation in the gateway after a network outage.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
