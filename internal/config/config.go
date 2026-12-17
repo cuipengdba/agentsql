@@ -41,18 +41,30 @@ var (
 	ErrB5MySQLUnsupported = errors.New("mcp.transactions.mysql 不受支持；请关闭该开关并使用 PostgreSQL")
 )
 
+// MobilePresenceTemplate binds one fixed row existence check to one workspace member.
+type MobilePresenceTemplate struct {
+	ID           string `yaml:"id"`
+	TenantID     string `yaml:"tenant_id"`
+	UserID       string `yaml:"user_id"`
+	AgentID      string `yaml:"agent_id"`
+	DatasourceID string `yaml:"datasource_id"`
+	Schema       string `yaml:"schema"`
+	Table        string `yaml:"table"`
+}
+
 // Config is the root AgentSQL configuration.
 type Config struct {
-	Server              ServerConfig              `yaml:"server"`
-	Store               StoreConfig               `yaml:"store"`
-	Defaults            DefaultsConfig            `yaml:"defaults"`
-	Theme               ThemeConfig               `yaml:"theme"`
-	Demo                DemoConfig                `yaml:"demo"`
-	Redaction           RedactionConfig           `yaml:"redaction"`
-	ColumnAuthorization ColumnAuthorizationConfig `yaml:"column_authorization"`
-	MCP                 MCPConfig                 `yaml:"mcp"`
-	Auth                AuthConfig                `yaml:"auth"`
-	ManagedFiles        ManagedFileConfig         `yaml:"managed_files"`
+	MobilePresenceTemplates []MobilePresenceTemplate  `yaml:"mobile_presence_templates" json:"-"`
+	Server                  ServerConfig              `yaml:"server"`
+	Store                   StoreConfig               `yaml:"store"`
+	Defaults                DefaultsConfig            `yaml:"defaults"`
+	Theme                   ThemeConfig               `yaml:"theme"`
+	Demo                    DemoConfig                `yaml:"demo"`
+	Redaction               RedactionConfig           `yaml:"redaction"`
+	ColumnAuthorization     ColumnAuthorizationConfig `yaml:"column_authorization"`
+	MCP                     MCPConfig                 `yaml:"mcp"`
+	Auth                    AuthConfig                `yaml:"auth"`
+	ManagedFiles            ManagedFileConfig         `yaml:"managed_files"`
 }
 
 // MCPConfig is the production configuration root for the MCP HTTP transport,
@@ -493,6 +505,16 @@ func configuredMCPFields(contents []byte) (map[string]bool, map[string]bool, map
 
 // Validate checks every T01 startup invariant and fails closed on invalid input.
 func (config Config) Validate() error {
+	if len(config.MobilePresenceTemplates) > 32 {
+		return errors.New("too many mobile task templates")
+	}
+	seen := map[string]bool{}
+	for _, t := range config.MobilePresenceTemplates {
+		if seen[t.ID] || len(t.ID) > 48 || t.ID == "" || t.TenantID == "" || t.UserID == "" || t.AgentID == "" || t.DatasourceID == "" || t.Schema == "" || t.Table == "" {
+			return errors.New("invalid or duplicate mobile task template")
+		}
+		seen[t.ID] = true
+	}
 	if err := config.validateNonStore(); err != nil {
 		return err
 	}

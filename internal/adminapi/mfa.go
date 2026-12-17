@@ -30,6 +30,7 @@ func (handler *Handler) authConfig(writer http.ResponseWriter, _ *http.Request) 
 	view := map[string]any{
 		"mfa_enabled":              handler.deps.Config.Auth.MFA.Enabled,
 		"mobile_gateway":           !handler.deps.Config.DemoEnabled(),
+		"mobile_tasks":             !handler.deps.Config.DemoEnabled() && len(handler.deps.Config.MobilePresenceTemplates) > 0,
 		"oidc_enabled":             handler.deps.Config.Auth.OIDC.Enabled,
 		"ldap_enabled":             handler.deps.Config.Auth.LDAP.Enabled,
 		"human_delegation_enabled": handler.deps.Config.EffectiveMCP().Delegation.RequireHumanToken,

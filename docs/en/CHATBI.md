@@ -119,6 +119,23 @@ On macOS install Xcode with an iOS simulator, CocoaPods and Flutter 3.50.3. From
 
 For enterprise deployment open the generated `ios/Runner.xcworkspace` in Xcode. Set your managed app ID, signing team and distribution profile. Archive and verify under your organization's entitlements. Pilot installation, upgrades, identity login, lock screen and network changes on real devices before rollout. Do not distribute simulator builds.
 
+### v7.13 · Request a one-time presence check on a phone
+
+Set the top-level `mobile_presence_templates` key in gateway configuration. Restart the gateway and check the settings. Replace each example ID with an actual record in the tenant. The feature is off by default. Up to 32 templates each specify a requester with `query.execute`, one agent and a PostgreSQL table. Use simple lowercase schema and table identifiers.
+
+```yaml
+mobile_presence_templates:
+  - id: daily_orders
+    tenant_id: tenant-1
+    user_id: user-1
+    agent_id: agent-1
+    datasource_id: ds-1
+    schema: public
+    table: orders
+```
+
+Sign in to the gateway desk and load allowed templates. Choose a purpose and a 5, 15 or 30 minute duration. Enter a ticket such as OPS-101. Preview the check scope, expiry and review requirements. Confirmation rechecks the template, agent ceiling and table policies. Preview expires after 60 seconds. Grant duration includes the time spent reviewing. A pending receipt grants no access. If the response is lost, check by ticket before trying again. The template checks for a visible row. It returns at most one constant 1, no column values or total. The phone cannot supply SQL. Execution remains subject to gateway policy, column controls, row filters and result budgets.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
