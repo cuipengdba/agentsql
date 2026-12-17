@@ -28,7 +28,21 @@ export interface SQLBotDiagnostics {
   checks: { code: string; ok: boolean }[];
   supported_sqlbot_version: string;
 }
+export interface BindingReview {
+  ticket: string;
+  expires_at: string;
+  workspace_id: string;
+  sqlbot_user_id: string;
+  agentsql_user_id: string;
+  datasource_id: string;
+  schema_name: string;
+  agent_id: string;
+  mask_count: number;
+  policies: Array<{ id:string; object_type:string; object_name:string; action:string; row_filter:boolean; column_scope?:string; output_columns?:string[] }>;
+}
 const base = "/integrations/sqlbot";
+export const reviewQABinding = (data: SQLBotBindingInput) => request<BindingReview>({method:"POST",url:`${base}/bindings/preview`,data});
+export const confirmQABinding = (ticket: string) => request<SQLBotCredential>({method:"POST",url:`${base}/bindings/confirm`,data:{ticket}});
 export const listSQLBotBindings = () => request<SQLBotBinding[]>({ method: "GET", url: `${base}/bindings` });
 export const createSQLBotBinding = (data: SQLBotBindingInput) => request<SQLBotCredential>({ method: "POST", url: `${base}/bindings`, data });
 export const updateSQLBotBinding = (id: string, data: SQLBotBindingInput) => request<SQLBotBinding>({ method: "PUT", url: `${base}/bindings/${encodeURIComponent(id)}`, data });

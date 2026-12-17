@@ -72,6 +72,13 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       question = TextEditingController();
   Workspace? workspace;
   Answer? answer;
+  List<Conversation> recent = [];
+  Conversation? resume;
+  void forgetConversation() {
+    recent = [];
+    resume = null;
+  }
+
   Source? selected;
   List<Source> sources = [];
   String version = '', error = '', asked = '', access = '';
@@ -100,6 +107,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     workspace = null;
     answer = null;
     selected = null;
+    forgetConversation();
     sources = [];
     access = '';
     account.clear();
@@ -117,6 +125,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     setState(() {
       hidden = state != AppLifecycleState.resumed;
       if (hidden) {
+        forgetConversation();
         answer = null;
         asked = '';
         if ((busy && workspace != null) ||
@@ -324,6 +333,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
             ? null
             : (s) => setState(() {
                 selected = s;
+                forgetConversation();
                 access = '';
                 answer = null;
                 asked = '';
@@ -349,6 +359,69 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       if (access.isNotEmpty)
         Semantics(liveRegion: true, child: Text(access, style: note)),
       gap,
+      if (!current.hasPending) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: busy || selected == null
+                ? null
+                : () => run(() async {
+                    forgetConversation();
+                    final items = await current.recent(selected!);
+                    return () {
+                      recent = items;
+                      access = items.isEmpty
+                          ? '当前数据源暂无可继续的对话。'
+                          : '只显示当前账号最近 20 条普通对话，选择后发送问题才会查询。';
+                    };
+                  }),
+            icon: const Icon(Icons.history_rounded),
+            label: const Text('继续已有对话'),
+          ),
+        ),
+        if (recent.isNotEmpty) ...[
+          DropdownButtonFormField<Conversation>(
+            key: ObjectKey(recent),
+            initialValue: resume,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '当前对话'),
+            hint: const Text('新对话'),
+            items: recent
+                .map(
+                  (c) => DropdownMenuItem(
+                    value: c,
+                    child: Text(
+                      '${c.updated.toLocal().toString().substring(0, 16)} · ${c.title}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: busy
+                ? null
+                : (c) => setState(() {
+                    resume = c;
+                    answer = null;
+                    asked = '';
+                    question.clear();
+                    error = '';
+                  }),
+          ),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                    forgetConversation();
+                    answer = null;
+                    asked = '';
+                    question.clear();
+                    access = '';
+                  }),
+            child: const Text('切换到新对话'),
+          ),
+          gap,
+        ],
+      ],
       if (current.hasPending) ...[
         banner(
           '确认查询状态',
@@ -414,7 +487,11 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
               : () => run(() async {
                   access = '';
                   final value = question.text.trim();
-                  final result = await current.ask(selected!, value);
+                  final result = await current.ask(
+                    selected!,
+                    value,
+                    resume: resume,
+                  );
                   return () {
                     asked = value;
                     answer = result;

@@ -120,6 +120,11 @@ func (r *SQLBotBindingRepository) List(ctx context.Context) ([]SQLBotBinding, er
 	return result, rows.Err()
 }
 
+// ValidNewQABinding applies the same field validation at preview and insert.
+func ValidNewQABinding(b SQLBotBinding) bool {
+	return b.Enabled && b.ID == "" && b.Revision == 0 && b.ParentBindingID == "" && normalizeSQLBotBinding(&b) == nil
+}
+
 func normalizeSQLBotBinding(b *SQLBotBinding) error {
 	if b.AgentKeyEnv == "" {
 		b.AgentKeyEnv = "AGENTSQL_SQLBOT_AGENT_KEY"
@@ -195,7 +200,7 @@ func (r *SQLBotBindingRepository) audit(ctx context.Context, tx *sql.Tx, b SQLBo
 }
 
 func (r *SQLBotBindingRepository) Create(ctx context.Context, b SQLBotBinding, actorID string) (SQLBotBinding, string, error) {
-	return r.create(ctx, b, actorID, "")
+	return r.create(ctx, b, actorID, "", nil)
 }
 
 // CreateDerived accepts only a gateway-derived 256-bit child credential. It
@@ -206,11 +211,29 @@ func (r *SQLBotBindingRepository) CreateDerived(ctx context.Context, b SQLBotBin
 	if b.ParentBindingID == "" || len(plainToken) != 43 || err != nil || len(decoded) != 32 || base64.RawURLEncoding.EncodeToString(decoded) != plainToken {
 		return SQLBotBinding{}, ErrSQLBotBindingInvalid
 	}
-	created, _, err := r.create(ctx, b, actorID, plainToken)
+	created, _, err := r.create(ctx, b, actorID, plainToken, nil)
 	return created, err
 }
 
-func (r *SQLBotBindingRepository) create(ctx context.Context, b SQLBotBinding, actorID, derivedToken string) (SQLBotBinding, string, error) {
+// CreateReviewedBinding checks the exact read-only scope again inside the
+// binding write transaction. Preview tickets never authorize a query.
+func (store *Store) CreateReviewedBinding(ctx context.Context, b SQLBotBinding, actor string, check func(AgentAccessSnapshot) bool) (SQLBotBinding, string, error) {
+	if check == nil || !b.Enabled {
+		return SQLBotBinding{}, "", ErrSQLBotBindingInvalid
+	}
+	return store.SQLBotBindings().create(ctx, b, actor, "", func(tx *sql.Tx) error {
+		current, err := store.readAgentAccessTx(ctx, tx, b.AgentID, b.DatasourceID, false)
+		if err != nil {
+			return err
+		}
+		if !check(current) {
+			return ErrSQLBotBindingStale
+		}
+		return nil
+	})
+}
+
+func (r *SQLBotBindingRepository) create(ctx context.Context, b SQLBotBinding, actorID, derivedToken string, verify func(*sql.Tx) error) (SQLBotBinding, string, error) {
 	tenant, err := r.requireTenant(ctx, "create SQLBot binding")
 	if err != nil {
 		return SQLBotBinding{}, "", err
@@ -242,6 +265,11 @@ func (r *SQLBotBindingRepository) create(ctx context.Context, b SQLBotBinding, a
 	defer tx.Rollback()
 	if err = r.validateReferences(ctx, tx, b); err != nil {
 		return SQLBotBinding{}, "", err
+	}
+	if verify != nil {
+		if err = verify(tx); err != nil {
+			return SQLBotBinding{}, "", err
+		}
 	}
 	if err = r.audit(ctx, tx, b, actorID, "sqlbot_binding.create"); err != nil {
 		return SQLBotBinding{}, "", err

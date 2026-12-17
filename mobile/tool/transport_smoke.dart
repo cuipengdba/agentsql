@@ -31,7 +31,7 @@ Future<void> main(List<String> args) async {
   final parent = HttpOverrides.current;
   await HttpOverrides.runZoned(() async {
     final workspace = Workspace('https://pilot.example', exchange: local);
-    check(await workspace.inspect() == 'v7.2.0', 'version');
+    check(await workspace.inspect() == 'v7.3.0', 'version');
     final sources = await workspace.login('analyst', 'Synthetic-password-1');
     check(sources.single.id == '10', 'personal mapping');
     check(workspace.sessionLabel.length == 8, 'device session');
@@ -43,6 +43,17 @@ Future<void> main(List<String> args) async {
     check(
       answer.audit == 1 && answer.rows.single.single == '123',
       'audited data',
+    );
+    final conversation = (await workspace.recent(sources.single)).single;
+    final next = await workspace.ask(
+      sources.single,
+      '按月对比',
+      resume: conversation,
+    );
+    check(
+      next.audit > 0 &&
+          (await workspace.recent(sources.single)).single.id == conversation.id,
+      'continued chat',
     );
     workspace.logout();
     await logout.future.timeout(const Duration(seconds: 5));

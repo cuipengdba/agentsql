@@ -37,6 +37,18 @@ func (store *Store) ReadAgentAccessSnapshot(
 	}
 	defer tx.Rollback()
 
+	snapshot, err := store.readAgentAccessTx(ctx, tx, agentID, datasourceID, includeGrants)
+	if err != nil {
+		return AgentAccessSnapshot{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AgentAccessSnapshot{}, err
+	}
+	return snapshot, nil
+}
+
+func (store *Store) readAgentAccessTx(ctx context.Context, tx *sql.Tx, agentID, datasourceID string, includeGrants bool) (AgentAccessSnapshot, error) {
+	var err error
 	snapshot := AgentAccessSnapshot{ReadAt: time.Now().UTC()}
 	snapshot.Agent, err = store.Agents().getWith(ctx, tx, agentID)
 	if err != nil {
@@ -65,9 +77,6 @@ func (store *Store) ReadAgentAccessSnapshot(
 	if len(snapshot.Policies) > AgentAccessSnapshotLimit || len(snapshot.MaskRules) > AgentAccessSnapshotLimit ||
 		len(snapshot.Grants) > AgentAccessSnapshotLimit {
 		return AgentAccessSnapshot{}, ErrAgentAccessSnapshotLimit
-	}
-	if err := tx.Commit(); err != nil {
-		return AgentAccessSnapshot{}, err
 	}
 	return snapshot, nil
 }

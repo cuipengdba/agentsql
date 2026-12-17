@@ -141,32 +141,8 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 	result := agentAccessInventory{
 		ReadAt: snapshot.ReadAt, DatasourceID: snapshot.Datasource.ID, Dialect: snapshot.Datasource.DBType,
 		AgentID: agent.ID, ConfiguredLevel: agent.Level,
-		Policies:  make([]agentAccessInventoryPolicy, 0, len(snapshot.Policies)),
+		Policies:  bindingPolicyView(snapshot),
 		MaskRules: make([]agentAccessInventoryMask, 0, len(snapshot.MaskRules)),
-	}
-	for _, row := range snapshot.Policies {
-		item := agentAccessInventoryPolicy{ID: row.ID, ObjectType: row.ObjectType, ObjectName: row.ObjectName, Action: row.Action, RowFilter: row.RowFilter != nil}
-		if row.Columns != nil || row.ObjectType == "column" {
-			item.ColumnScope = "configured"
-			switch {
-			case row.Columns != nil:
-				for _, column := range strings.Split(*row.Columns, ",") {
-					if column = strings.TrimSpace(column); column != "" {
-						item.OutputColumns = append(item.OutputColumns, column)
-					}
-				}
-			case row.RelationBinding != nil:
-				for _, column := range row.ColumnPermissions {
-					if column.Usage == "output" && column.RelationEnrollmentID == row.RelationBinding.ID {
-						item.OutputColumns = append(item.OutputColumns, column.ColumnName)
-					}
-				}
-			}
-		}
-		if row.RelationBinding != nil {
-			item.BindingStatus = row.RelationBinding.Status
-		}
-		result.Policies = append(result.Policies, item)
 	}
 	for _, row := range snapshot.MaskRules {
 		result.MaskRules = append(result.MaskRules, agentAccessInventoryMask{
