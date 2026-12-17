@@ -164,7 +164,7 @@ An incident alerts once until recovery. Quiet checks continue and alert after qu
 
 Select a source and a published metric and open a single-metric brief. A new conversation queries as the viewer and shows the name, version, aggregation, raw values and audit number. Select another metric for a separate brief. The gateway computes the values independently of the model. Ask follow-ups in the new conversation.
 
-Scalars cover all authorized time. For published groups by year, calendar_year, 年度 or 年份 the app compares the two previous full calendar years using the device year. The publisher is responsible for period completeness. Divide the difference by the base and round half up to two percentage decimals. Nonpositive bases display values only. Duplicate years, missing periods, null values, truncation and authorization failures block display.
+Scalars cover all authorized time. For published groups by `year`, `calendar_year` or the two supported Chinese year column names the app compares the two previous full calendar years using the device year. The publisher is responsible for period completeness. Divide the difference by the base and round half up to two percentage decimals. Nonpositive bases display values only. Duplicate years, missing periods, null values, truncation and authorization failures block display.
 
 ### Check access and revoke an Android session
 
