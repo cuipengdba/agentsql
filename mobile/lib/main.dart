@@ -82,7 +82,9 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     selectedMetric = null;
   }
 
+  ScreenDraft? draft;
   void forgetConversation() {
+    draft = null;
     clearMetrics();
     recent = [];
     resume = null;
@@ -367,7 +369,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     ] else ...[
       Text('我的 BI 大屏', style: lead),
       if (items.isEmpty)
-        const Text('请先在网页保存 1 至 6 张数据卡片的个人大屏。', style: note)
+        const Text('选择已有对话中的结果生成大屏，或在网页保存 1 至 6 张数据卡片的个人大屏。', style: note)
       else
         const Text('每次打开或刷新都会重新核验权限、查询全部卡片并记录审计。', style: note),
       if (busy) const Text('正在核验，请稍候…'),
@@ -377,6 +379,93 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
           child: Text(ref.name),
         ),
     ],
+  ];
+
+  List<Widget> editor(Workspace current, ScreenDraft d) => [
+    Text('生成个人大屏', style: lead),
+    const Text('从同一对话选择 1 至 6 个已审计的完整结果。仅保存标题、顺序和引用，每次查看重新查询。', style: note),
+    gap,
+    TextFormField(
+      key: ObjectKey(d),
+      initialValue: d.name,
+      enabled: !busy,
+      maxLength: 120,
+      decoration: const InputDecoration(labelText: '大屏名称'),
+      onChanged: (v) => setState(() => d.name = v),
+    ),
+    for (final (i, card) in d.selected.indexed)
+      Column(
+        key: ObjectKey(card),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('${i + 1} · 审计 #${card.audit}', style: note),
+              ),
+              IconButton(
+                tooltip: '上移',
+                onPressed: busy || i == 0
+                    ? null
+                    : () => setState(() => d.move(i, -1)),
+                icon: const Icon(Icons.arrow_upward),
+              ),
+              IconButton(
+                tooltip: '下移',
+                onPressed: busy || i + 1 == d.selected.length
+                    ? null
+                    : () => setState(() => d.move(i, 1)),
+                icon: const Icon(Icons.arrow_downward),
+              ),
+              IconButton(
+                tooltip: '移出大屏',
+                onPressed: busy ? null : () => setState(() => d.toggle(card)),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+            ],
+          ),
+          TextFormField(
+            initialValue: card.title,
+            enabled: !busy,
+            maxLength: 120,
+            decoration: const InputDecoration(labelText: '卡片标题'),
+            onChanged: (s) => setState(() => card.title = s),
+          ),
+        ],
+      ),
+    FilledButton(
+      onPressed: busy || !d.valid
+          ? null
+          : () => run(() async {
+              final name = await current.saveScreen(d);
+              return () {
+                forgetConversation();
+                access = '已保存「$name」。可在我的 BI 大屏或电脑端仪表板查看。';
+              };
+            }),
+      child: Text('保存个人大屏（${d.selected.length}/6）'),
+    ),
+    TextButton(
+      onPressed: busy
+          ? null
+          : () => setState(() {
+              draft = null;
+              error = '';
+            }),
+      child: const Text('返回对话'),
+    ),
+    const Text('保存遇到冲突请先返回核对大屏列表，再刷新对话。', style: note),
+    gap,
+    for (final item in d.options)
+      CheckboxListTile(
+        value: d.selected.contains(item),
+        title: Text(item.question),
+        subtitle: Text('审计 #${item.audit}'),
+        onChanged:
+            busy || (d.selected.length >= 6 && !d.selected.contains(item))
+            ? null
+            : (_) => setState(() => d.toggle(item)),
+      ),
   ];
 
   List<Widget> query(Workspace current) => [
@@ -496,6 +585,19 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
                     error = '';
                   }),
           ),
+          if (resume case final chat?)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.dashboard_outlined),
+              label: const Text('从此对话生成大屏'),
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      final loaded = await current.compose(chat);
+                      return () {
+                        draft = loaded;
+                      };
+                    }),
+            ),
           TextButton(
             onPressed: busy
                 ? null
@@ -711,6 +813,8 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
                   ...connect()
                 else if (!current.signedIn)
                   ...login(current)
+                else if (draft case final d?)
+                  ...editor(current, d)
                 else if (boards case final items?)
                   ...personal(current, items)
                 else

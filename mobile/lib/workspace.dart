@@ -178,6 +178,49 @@ class PersonalScreen {
   final List<({String title, Answer answer})> cards;
 }
 
+class CardSource {
+  CardSource._(this.id, this.question, this.audit) : title = question;
+  final String id, question;
+  final int audit;
+  String title;
+}
+
+class ScreenDraft {
+  ScreenDraft._(this._chat, this._rev, this.options, this._nonce);
+  final Conversation _chat;
+  final int _rev;
+  final String _nonce;
+  final List<CardSource> options;
+  String name = '';
+  final selected = <CardSource>[];
+  void toggle(CardSource item) {
+    if (selected.remove(item)) return;
+    if (options.contains(item) && selected.length < 6) selected.add(item);
+  }
+
+  void move(int index, int offset) {
+    final to = index + offset;
+    if (index >= 0 &&
+        index < selected.length &&
+        to >= 0 &&
+        to < selected.length) {
+      selected.insert(to, selected.removeAt(index));
+    }
+  }
+
+  bool get valid {
+    bool title(String s) =>
+        s.trim().isNotEmpty &&
+        s.runes.length <= 120 &&
+        !s.contains(RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'));
+    return title(name) &&
+        selected.isNotEmpty &&
+        selected.length <= 6 &&
+        selected.toSet().length == selected.length &&
+        selected.every((item) => options.contains(item) && title(item.title));
+  }
+}
+
 class Workspace {
   Workspace(String url, {this.exchange = sendJson})
     : base = enterpriseAddress(url);
@@ -523,6 +566,94 @@ class Workspace {
     return answer;
   }
 
+  ScreenDraft? _draft;
+  Future<ScreenDraft> compose(Conversation chat) async {
+    if (_busy || hasPending || !identical(_recent[chat.id], chat))
+      throw const Problem('请刷新后再选择对话。');
+    _busy = true;
+    _draft = null;
+    try {
+      final raw = await _api(
+        'agentsql/mobile/screen-sources/${validID(chat.id)}',
+      );
+      const invalid = Problem('无法确认对话中的审计信息，请刷新。');
+      if (raw is! Json || raw['chat_id'] != chat.id) throw invalid;
+      final rev = raw['revision'], items = raw['items'];
+      if (rev is! int || rev < 1 || items is! List || items.length > 200)
+        throw invalid;
+      final ids = <String>{};
+      final options = <CardSource>[];
+      for (final item in items) {
+        if (item is! Json) throw invalid;
+        final id = validID(item['record_id']),
+            q = item['question'],
+            audit = item['audit_id'];
+        if (!ids.add(id) ||
+            q is! String ||
+            q.trim().isEmpty ||
+            q.runes.length > 120 ||
+            audit is! int ||
+            audit < 1)
+          throw invalid;
+        options.add(
+          CardSource._(
+            id,
+            q
+                .replaceAll(
+                  RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'),
+                  ' ',
+                )
+                .trim(),
+            audit,
+          ),
+        );
+      }
+      if (options.isEmpty) throw const Problem('此对话暂无可用结果，请先完成一次有数据、未截断的问数。');
+      final rng = Random.secure();
+      final key = List.generate(
+        16,
+        (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      return _draft = ScreenDraft._(chat, rev, List.unmodifiable(options), key);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<String> saveScreen(ScreenDraft draft) async {
+    if (_busy ||
+        hasPending ||
+        !identical(_draft, draft) ||
+        !identical(_recent[draft._chat.id], draft._chat) ||
+        !draft.valid)
+      throw const Problem('请刷新对话，检查大屏名称、卡片和标题。');
+    _busy = true;
+    // The same draft keeps the same nonce on retry after a lost response.
+    try {
+      final name = draft.name.trim();
+      final raw = await _api('agentsql/mobile/screens', {
+        'chat_id': draft._chat.id,
+        'revision': draft._rev,
+        'request_id': draft._nonce,
+        'name': name,
+        'cards': [
+          for (final item in draft.selected)
+            {'record_id': item.id, 'title': item.title.trim()},
+        ],
+      });
+      if (raw is! Json ||
+          raw['name'] != name ||
+          raw['id'] is! String ||
+          !RegExp(r'^[a-f0-9]{32}$').hasMatch(raw['id'] as String)) {
+        throw const Problem('未能确认保存结果，请先检查我的 BI 大屏。');
+      }
+      _draft = null;
+      return name;
+    } finally {
+      _busy = false;
+    }
+  }
+
   final _screens = <String, ScreenRef>{};
   Future<List<ScreenRef>> screens() async {
     if (_busy || hasPending) throw const Problem('请先确认当前请求状态。');
@@ -648,6 +779,7 @@ class Workspace {
     _pending = null;
     _retry = false;
     _confirmed = false;
+    _draft = null;
     final old = _token;
     _token = null;
     _deviceSession = '';

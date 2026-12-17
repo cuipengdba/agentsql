@@ -82,6 +82,8 @@ On Android, tap a plotted column or date for its original value and field label.
 
 Choose My BI screens on Android. The list shows only private boards for the current account and workspace with one to six simple data cards. Use the desktop for tabs, text or custom chart fields. Opening reruns all cards with current access and shows their titles, original values and audit IDs. Landscape mode gives wide tables more room. A refresh clears the previous view first. Reopen the list after any audit, authorization or revision failure. Switching to the background closes the board.
 
+**Create a private screen on Android.** Choose a source, resume a recent conversation and choose the screen builder. Select one to six complete, nonempty results with valid access and audit records. Rename the cards, use the arrows to reorder them, name the screen and save. Open it in your personal screens or on desktop with the same account. The layout retains only configuration and record references. Viewing it checks permissions and runs the queries again. Retry a lost response in the same editor. If there is a conflict, check your list and refresh the conversation first.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
