@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'workspace.dart';
 import 'monitor.dart';
+import 'brief.dart';
 import 'result_view.dart';
 import 'review_desk.dart';
 
@@ -745,6 +746,30 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
         gap,
         if (selectedMetric case final m?) ...[
           Text(m.name, style: lead),
+          Text(
+            '口径 · ${m.aggregation} · ${m.annual ? '按年度分组' : '全部授权时间'}',
+            style: note,
+          ),
+          OutlinedButton(
+            onPressed: busy
+                ? null
+                : () => run(() async {
+                    final (result, chat) = await current.morning(selected!, m);
+                    final now = DateTime.now();
+                    final summary = summarizeMetric(result, m.annual, now.year);
+                    return () {
+                      forgetConversation();
+                      recent = [chat];
+                      resume = chat;
+                      asked =
+                          '经营晨报 · ${now.year}年${now.month}月${now.day}日\n${m.label} · ${m.aggregation}\n$summary';
+                      answer = result;
+                      question.clear();
+                      access = '已在独立对话中生成，输入问题可继续追问。';
+                    };
+                  }),
+            child: const Text('生成单项经营晨报并开启追问'),
+          ),
           OutlinedButton.icon(
             icon: const Icon(Icons.notifications_outlined),
             onPressed: busy
