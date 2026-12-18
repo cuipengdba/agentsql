@@ -115,6 +115,26 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test('only verified numeric columns are eligible for drawing', () async {
+    final svc = Service();
+    final (w, s) = await signIn(svc);
+    final data = svc.record['data'] as Json;
+    data['fields'] = ['地区', '数量'];
+    data['fields_info'] = [
+      {'name': '地区', 'is_numeric': false},
+      {'name': '数量', 'is_numeric': true},
+    ];
+    data['data'] = [
+      {'地区': '东', '数量': '100.00'},
+      {'地区': '南', '数量': null},
+    ];
+    final first = await w.ask(s, '订单');
+    expect(first.numeric, {1});
+    expect(first.cell(0, 1), '100.00');
+    expect(first.cell(1, 1), '空值');
+    data['fields_info'][1]['name'] = '其他';
+    expect((await w.ask(s, '订单')).numeric, isEmpty);
+  });
   test('metric confirmation pins the current definition and receipt', () async {
     final svc = Service();
     final (w, s) = await signIn(svc);

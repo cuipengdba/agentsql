@@ -2,7 +2,7 @@
 
 **语言 / Language:** [简体中文](README.md) | [English](README.en.md)
 
-![Version v7.4.0](https://img.shields.io/badge/Version-v7.4.0-blue)
+![Version v7.5.0](https://img.shields.io/badge/Version-v7.5.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,11 +10,11 @@
 
 AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
-[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v7.4.0](https://github.com/cuipengdba/agentsql/releases/tag/v7.4.0) · [文档索引](docs/README.md)
+[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v7.5.0](https://github.com/cuipengdba/agentsql/releases/tag/v7.5.0) · [文档索引](docs/README.md)
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 
-**v7.4.0** · 在问数网页检查个人绑定，验证可见字段后可直接选中该库提问。运维人员可用 `agentsql chatbi connect` 完成首次接入，无需手写连接文件。Android 内测支持确认指标版本和全部授权时间，尚未验证真机。
+**v7.5.0** · Android 内测端根据已核验的结果选择单值、趋势图、柱状图或明细表。点选图表可看原值，宽表固定首列。真机体验待反馈。
 
 [首次接入](docs/CHATBI.md#首次接入与故障排查) · [管理模型与绑定业务库](docs/CHATBI.md#配置模型和个人数据源) · [移动端路线图](ROADMAP.md)
 
@@ -86,18 +86,18 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 
 ## 快速开始
 
-Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v7.4.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
+Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v7.5.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v7.4.0/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v7.5.0/install.sh
 # 先按已验签的清单核验 install.sh 的 SHA-256，再执行安装。
-sudo sh ./install.sh install --version v7.4.0
+sudo sh ./install.sh install --version v7.5.0
 ```
 
 Docker 使用多架构正式镜像；一键脚本仅绑定本机回环地址并创建持久卷：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v7.4.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v7.4.0
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v7.5.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v7.5.0
 ```
 
 网关控制台默认 `http://127.0.0.1:7780`，安装了问数组件后自有页面默认 `http://127.0.0.1:8000`。安装器生成持久管理员密码；非交互日志不输出，可由 root 在 `/etc/agentsql/agentsql.env` 查看。远程访问应使用 SSH 本地转发或受控 HTTPS 反向代理，不直接暴露管理端口。离线安装、密钥、备份和升级步骤见[部署指南](docs/DEPLOY.md)。
