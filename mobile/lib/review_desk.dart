@@ -200,7 +200,8 @@ class ReviewList {
 }
 
 class ReviewDesk extends StatefulWidget {
-  const ReviewDesk({super.key, this.exchange = sendGateway});
+  const ReviewDesk({super.key, this.exchange = sendGateway, this.fixed});
+  final String? fixed;
   final Exchange exchange;
   @override
   State<ReviewDesk> createState() => _ReviewDeskState();
@@ -221,6 +222,7 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    address.text = widget.fixed ?? "";
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -320,7 +322,7 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
               const SizedBox(height: 18),
               TextField(
                 controller: address,
-                enabled: !busy,
+                enabled: !busy && widget.fixed == null,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(labelText: '网关管理端地址'),
               ),

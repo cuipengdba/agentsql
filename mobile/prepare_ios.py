@@ -43,6 +43,30 @@ if values.get("NSAppTransportSecurity",{}).get("NSAllowsArbitraryLoads"):
     raise SystemExit("Unexpected iOS transport exception")
 with info.open("wb") as f:
     plistlib.dump(values,f)
+delegate = out / "ios/Runner/AppDelegate.swift"
+before = "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)"
+text = delegate.read_text(encoding="utf-8")
+if text.count(before)!=1:
+    raise SystemExit("Check the pinned Flutter lifecycle template")
+delegate.write_text(text.replace(before,before+"""
+    let channel = FlutterMethodChannel(name: "cn.agentsql.mobile/managed", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "read" else { result(FlutterMethodNotImplemented); return }
+      guard let policy = UserDefaults.standard.object(forKey: "com.apple.configuration.managed") else {
+        result([String:String]()); return
+      }
+      guard let values = policy as? [String:Any] else {
+        result(FlutterError(code:"policy", message:nil, details:nil)); return
+      }
+      var items = [String:Any]()
+      for (key, value) in values where key.hasPrefix("agentsql_") {
+        guard value is String || value is NSNumber else {
+          result(FlutterError(code:"policy", message:nil, details:nil)); return
+        }
+        items[key] = value
+      }
+      result(items)
+    }"""),encoding="utf-8")
 icons = out / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
 subprocess.run(["swift",str(root/"ios_icon.swift"),str(icons)],check=True)
 subprocess.run([sdk,"pub","get","--enforce-lockfile"],cwd=out,check=True)
