@@ -35,7 +35,7 @@ func (h *Handler) confirmPhoneFactor(r *http.Request, p rbac.Principal, code str
 }
 
 func allowedPhoneReview(item model.TaskReadGrantRequest) bool {
-	return item.RiskLevel == "standard" && item.RequiredApprovals == 1
+	return (item.RiskLevel == "standard" && item.RequiredApprovals == 1) || (item.RiskLevel == model.TaskReadGrantRiskHigh && item.RequiredApprovals == 2 && item.ReviewerRoleID != "")
 }
 
 // A mobile reviewer can decide only on a one-use presence check whose

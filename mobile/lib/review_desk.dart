@@ -378,7 +378,7 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
                 Text('待我审批', style: title),
                 Text(
                   current.canDecide
-                      ? '手机可处理单人普通风险核查，其他任务请到网关网页核对。'
+                      ? '手机支持普通风险单审和高风险双审的一次性核查。其他任务请到网关网页核对。'
                       : '当前仅供查看。剩余时间以读取时为准，处理前请到网关网页重新核对。',
                 ),
                 const SizedBox(height: 12),
@@ -423,7 +423,8 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
                             Text(
                               '读取时剩余 ${r.seconds ~/ 60} 分 ${r.seconds % 60} 秒',
                             ),
-                            if (current.canDecide && !r.high && r.total == 1)
+                            if (current.canDecide &&
+                                r.total == (r.high ? 2 : 1))
                               _ReviewAction(
                                 key: ValueKey(r.id),
                                 session: current,
