@@ -308,6 +308,18 @@ SELECT 1 FROM user_roles ur WHERE ur.tenant_id=task_read_grant_requests.tenant_i
 }
 
 func (repository *TaskReadGrantRequestRepository) Review(ctx context.Context, id, reviewerID string, approve bool) (model.TaskReadGrantRequest, error) {
+	return repository.review(ctx, id, reviewerID, approve, "", -1)
+}
+
+// ReviewAtStep rejects a stale confirmation after locking the request row.
+func (repository *TaskReadGrantRequestRepository) ReviewAtStep(ctx context.Context, id, reviewerID string, approve bool, digest string, completed int) (model.TaskReadGrantRequest, error) {
+	if digest == "" || completed < 0 {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
+	}
+	return repository.review(ctx, id, reviewerID, approve, digest, completed)
+}
+
+func (repository *TaskReadGrantRequestRepository) review(ctx context.Context, id, reviewerID string, approve bool, digest string, completed int) (model.TaskReadGrantRequest, error) {
 	tenantID, err := repository.requireTenant(ctx, "review task read grant request")
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
@@ -320,6 +332,9 @@ func (repository *TaskReadGrantRequestRepository) Review(ctx context.Context, id
 	request, err := repository.lockRequestForReview(ctx, tx, tenantID, id)
 	if err != nil {
 		return model.TaskReadGrantRequest{}, err
+	}
+	if completed >= 0 && (request.RequestDigest != digest || request.CompletedApprovals != completed) {
+		return model.TaskReadGrantRequest{}, ErrTaskReadGrantRequestConflict
 	}
 	if request.Status != "pending" || request.RequesterUserID == reviewerID ||
 		request.CompletedApprovals >= request.RequiredApprovals {

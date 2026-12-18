@@ -4,7 +4,7 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "dd1e950533b51df81a5a3b77d3814ba186b4446c8251f64463a6470849c5802d"
+      "source_sha256": "232bf551292d84d3a2733850ac66c024e205fac0db125fb06df6fa6cbb489f78"
     },
     {
       "source": "CHANGELOG.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "f7c87f07a05dbd317892e4fadf7bb152e60f2d226d0b9c21bd84d569d9cccaa0"
+      "source_sha256": "d212c59d10fd581d8316875ccc978d03dfe585b3bfd2b6349ea9bf0ee5fb78ba"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",

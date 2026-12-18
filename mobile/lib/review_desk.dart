@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
 part 'presence_tasks.dart';
+part 'review_action.dart';
 
 // No shared workspace, Q&A credentials or persisted admin refresh tokens.
 class ReviewSession {
@@ -15,6 +16,7 @@ class ReviewSession {
   bool _ready = false, _closed = false;
   bool get needsMfa => _challenge != null;
   bool get active => _token != null && !_closed;
+  bool canDecide = false;
   bool canReview = false, _offersTasks = false, canRequest = false;
 
   Future<Json> _request(String path, {Json? body, bool public = false}) async {
@@ -41,6 +43,7 @@ class ReviewSession {
     if (info['mobile_gateway'] != true)
       throw const Problem('请确认企业网关地址和版本。演示环境不支持登录。');
     _offersTasks = info['mobile_tasks'] == true;
+    canDecide = info['mobile_decide'] == true;
     _ready = true;
   }
 
@@ -150,6 +153,7 @@ class ReviewSession {
     _challenge = null;
     _token = null;
     canReview = false;
+    canDecide = false;
     canRequest = false;
     if (old != null) unawaited(_logout(old));
   }
@@ -372,7 +376,11 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
                 ),
               ] else if (current.canReview) ...[
                 Text('待我审批', style: title),
-                const Text('当前仅供查看。剩余时间以读取时为准，处理前请到网关网页重新核对。'),
+                Text(
+                  current.canDecide
+                      ? '手机可处理单人普通风险核查，其他任务请到网关网页核对。'
+                      : '当前仅供查看。剩余时间以读取时为准，处理前请到网关网页重新核对。',
+                ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.refresh),
@@ -415,6 +423,12 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
                             Text(
                               '读取时剩余 ${r.seconds ~/ 60} 分 ${r.seconds % 60} 秒',
                             ),
+                            if (current.canDecide && !r.high && r.total == 1)
+                              _ReviewAction(
+                                key: ValueKey(r.id),
+                                session: current,
+                                row: r,
+                              ),
                           ],
                         ),
                       ),

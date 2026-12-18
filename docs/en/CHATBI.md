@@ -136,6 +136,12 @@ mobile_presence_templates:
 
 Sign in to the gateway desk and load allowed templates. Choose a purpose and a 5, 15 or 30 minute duration. Enter a ticket such as OPS-101. Preview the check scope, expiry and review requirements. Confirmation rechecks the template, agent ceiling and table policies. Preview expires after 60 seconds. Grant duration includes the time spent reviewing. A pending receipt grants no access. If the response is lost, check by ticket before trying again. The template checks for a visible row. It returns at most one constant 1, no column values or total. The phone cannot supply SQL. Execution remains subject to gateway policy, column controls, row filters and result budgets.
 
+### v7.14 · Review a standard-risk presence check
+
+Enable MFA and enroll an authenticator on the gateway. Reviewers need both `query.execute` and `strategy.manage` in the current tenant. In the mobile gateway desk check the requester, ticket, purpose, agent, source, table and expiry. Verify the stated purpose against the original ticket. On mobile only a standard-risk, single-approval, one-use presence check matching a current template can be decided in this version. Handle other requests on the web.
+
+Choose approval or rejection and confirm with a new six-digit authenticator code. Wait for a fresh code if the current one was used for login. The list stays visible for up to one minute. On a lost response check the review receipt or look up the ticket on the web after the card closes. Self-review and stale permissions block the operation. An approved request still needs separate issuance in a controlled environment. No grant secret reaches the phone.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
