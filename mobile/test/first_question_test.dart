@@ -64,7 +64,25 @@ class Service {
     switch (uri.path) {
       case '/qa/api/v1/agentsql/access-status/$source':
         return ok({'state': 'denied'});
+      case '/qa/api/v1/agentsql/mobile/screen-sources/321':
+        return ok({
+          'chat_id': '321',
+          'revision': 3,
+          'items': [
+            {
+              'record_id': '411',
+              'question': '本周订单',
+              'audit_id': missingAudit ? 0 : 101,
+            },
+            {'record_id': '412', 'question': '销售额', 'audit_id': 102},
+          ],
+        });
       case '/qa/api/v1/agentsql/mobile/screens':
+        if (body != null) {
+          posts.add(body);
+          if (drop) throw const Problem('中断');
+          return ok({'name': body['name'], 'id': screen});
+        }
         return ok([
           {'id': screen, 'name': '本周销售'},
         ]);
@@ -139,6 +157,84 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  testWidgets('build a private screen from an existing conversation', (
+    tester,
+  ) async {
+    final svc = Service();
+    await tester.pumpWidget(MaterialApp(home: Desk(exchange: svc.call)));
+    Future<void> tap(String text) async {
+      final target = find.text(text);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(find.byKey(const Key('address')), home);
+    await tap('检查连接');
+    await tester.enterText(find.byKey(const Key('account')), 'member');
+    await tester.enterText(find.byKey(const Key('password')), 'test');
+    await tap('确认地址并登录');
+    await tap('继续已有对话');
+    final picker = find.byType(DropdownButtonFormField<Conversation>);
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('先前订单').last);
+    await tester.pumpAndSettle();
+    await tap('从此对话生成大屏');
+    await tester.enterText(find.byType(TextFormField).first, '销售日报');
+    final check = find.widgetWithText(CheckboxListTile, '本周订单');
+    await tester.ensureVisible(check);
+    await tester.pumpAndSettle();
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    await tap('保存个人大屏（1/6）');
+    expect(svc.posts.single['name'], '销售日报');
+    expect(svc.posts.single['cards'], [
+      {'record_id': '411', 'title': '本周订单'},
+    ]);
+    expect(find.textContaining('已保存「销售日报」'), findsOneWidget);
+  });
+  test('compose only audited owned results; send ordered titles and references once', () async {
+    final svc = Service();
+    final (w, s) = await signIn(svc);
+    final chat = (await w.recent(s)).single;
+    svc.missingAudit = true;
+    await expectLater(w.compose(chat), throwsA(isA<Problem>()));
+    svc.missingAudit = false;
+    final d = await w.compose(chat);
+    d.name = '销售日报';
+    d.toggle(d.options.first);
+    d.toggle(d.options.last);
+    d.move(1, -1);
+    d.selected.first.title = '营收';
+    svc.drop = true;
+    await expectLater(w.saveScreen(d), throwsA(isA<Problem>()));
+    svc.drop = false;
+    expect(await w.saveScreen(d), '销售日报');
+    expect(svc.posts.last, svc.posts.first);
+    final p = svc.posts.last;
+    expect(p['revision'], 3);
+    expect(p['cards'], [
+      {'record_id': '412', 'title': '营收'},
+      {'record_id': '411', 'title': '本周订单'},
+    ]);
+    expect(
+      p.keys,
+      unorderedEquals(['chat_id', 'revision', 'request_id', 'name', 'cards']),
+    );
+    await expectLater(w.saveScreen(d), throwsA(isA<Problem>()));
+    expect(svc.posts, hasLength(2));
+    final next = await w.compose(chat);
+    next.name = '日报';
+    next.toggle(next.options.first);
+    await w.recent(s);
+    await expectLater(w.saveScreen(next), throwsA(isA<Problem>()));
+    expect(svc.posts, hasLength(2));
+  });
   test(
     'a complete board is required on every refresh, including the last audit',
     () async {

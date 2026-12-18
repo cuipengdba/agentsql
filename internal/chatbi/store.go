@@ -336,6 +336,34 @@ func (s *Store) put(ctx context.Context, key objectKey, value any, revision int6
 	return nil
 }
 
+// insertMobileScreen stores references only. One statement checks the source
+// revision and creates the private dashboard, never replacing a desktop edit.
+func (s *Store) insertMobileScreen(ctx context.Context, p Principal, d Dashboard, chat ID, rev int64) error {
+	k, c := dashboardKey(p, d.ID), chatKey(p, chat)
+	if !chat.Valid() || rev < 1 || !mobileScreenLayout(d) || !k.valid() || !c.valid() {
+		return ErrInvalidDashboard
+	}
+	body, err := s.seal(k, d)
+	if err != nil {
+		return ErrUnavailable
+	}
+	result, err := s.db.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body)
+ SELECT ?,?,?,?,1,? WHERE EXISTS (
+ SELECT 1 FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?)
+ ON CONFLICT DO NOTHING`, k.Kind, k.Scope, k.Owner, k.ID, body, c.Kind, c.Scope, c.Owner, c.ID, rev)
+	if err != nil {
+		return ErrUnavailable
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return ErrUnavailable
+	}
+	if n != 1 {
+		return ErrConflict
+	}
+	return nil
+}
+
 type vectorIndexWrite struct {
 	Key         objectKey
 	Revision    int64
