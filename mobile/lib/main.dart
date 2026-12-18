@@ -102,7 +102,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
   Source? selected;
   List<Source> sources = [];
   String version = '', error = '', asked = '', access = '';
-  bool busy = false, hidden = false;
+  bool busy = false, hidden = false, useOIDC = false;
   int epoch = 0;
   @override
   void initState() {
@@ -138,6 +138,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     busy = false;
     error = message;
     version = '';
+    useOIDC = false;
   }
 
   @override
@@ -280,7 +281,25 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       Icons.verified_user_outlined,
     ),
     gap,
-    const Text('请与管理员核对上方地址后再输入问数账号。服务端回退到 v7.7 之前请改用匹配客户端。', style: note),
+    const Text('请与管理员核对上方地址后再输入问数账号。请使用匹配的服务端和客户端。', style: note),
+    if (current.oidcAvailable) ...[
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('企业单点登录'),
+        value: useOIDC,
+        onChanged: busy
+            ? null
+            : (value) => setState(() {
+                password.clear();
+                useOIDC = value;
+              }),
+      ),
+      if (useOIDC)
+        const Text(
+          '在浏览器打开管理员提供的企业问数登录页。完成认证后，将两分钟内有效的登录码粘贴在下方。不要转发登录码。',
+          style: note,
+        ),
+    ],
     gap,
     TextField(
       key: const Key('account'),
@@ -299,9 +318,9 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       obscureText: true,
       autocorrect: false,
       enableSuggestions: false,
-      decoration: const InputDecoration(
-        labelText: '密码',
-        prefixIcon: Icon(Icons.lock_outline),
+      decoration: InputDecoration(
+        labelText: useOIDC ? '一次性登录码' : '密码',
+        prefixIcon: const Icon(Icons.lock_outline),
       ),
     ),
     gap,
@@ -310,8 +329,12 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
           ? null
           : () => run(() async {
               if (account.text.trim().isEmpty || password.text.isEmpty)
-                throw const Problem('请输入问数账号和密码。');
-              final pending = current.login(account.text, password.text);
+                throw Problem(useOIDC ? '请输入问数账号和一次性登录码。' : '请输入问数账号和密码。');
+              final pending = current.login(
+                account.text,
+                password.text,
+                oidc: useOIDC,
+              );
               password.clear();
               final items = await pending;
               return () {

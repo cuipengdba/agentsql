@@ -18,17 +18,18 @@ import (
 )
 
 type Config struct {
-	Listen                string `yaml:"listen"`
-	LegacyMCPListen       string `yaml:"legacy_mcp_listen"`
-	StorePath             string `yaml:"store_path"`
-	SecretEnv             string `yaml:"secret_env"`
-	Gateway               string `yaml:"gateway"`
-	AllowGatewayHTTP      bool   `yaml:"allow_gateway_http"`
-	GatewayCA             string `yaml:"gateway_ca_file"`
-	MaxDataRequests       int    `yaml:"max_concurrent_data_requests"`
-	ManagedFileDatasource ID     `yaml:"managed_file_datasource_id"`
-	EmbeddingModelPath    string `yaml:"embedding_model_path"`
-	ModelRequestTimeoutMS int    `yaml:"model_request_timeout_ms"`
+	MobileOIDCAnchors     map[ID]ID `yaml:"mobile_oidc_anchors,omitempty"`
+	Listen                string    `yaml:"listen"`
+	LegacyMCPListen       string    `yaml:"legacy_mcp_listen"`
+	StorePath             string    `yaml:"store_path"`
+	SecretEnv             string    `yaml:"secret_env"`
+	Gateway               string    `yaml:"gateway"`
+	AllowGatewayHTTP      bool      `yaml:"allow_gateway_http"`
+	GatewayCA             string    `yaml:"gateway_ca_file"`
+	MaxDataRequests       int       `yaml:"max_concurrent_data_requests"`
+	ManagedFileDatasource ID        `yaml:"managed_file_datasource_id"`
+	EmbeddingModelPath    string    `yaml:"embedding_model_path"`
+	ModelRequestTimeoutMS int       `yaml:"model_request_timeout_ms"`
 }
 
 func LoadConfig(path string) (Config, error) {
@@ -82,6 +83,11 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if config.EmbeddingModelPath != "" && !filepath.IsAbs(config.EmbeddingModelPath) {
 		return config, errors.New("ChatBI embedding_model_path must be absolute")
+	}
+	for member, source := range config.MobileOIDCAnchors {
+		if !member.Valid() || !source.Valid() || !strings.HasPrefix(config.Gateway, "https://") {
+			return config, errors.New("mobile_oidc_anchors requires positive member and source IDs and an HTTPS gateway")
+		}
 	}
 	return config, nil
 }
@@ -228,5 +234,8 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 		}
 		transport.TLSClientConfig.RootCAs = roots
 	}
-	return &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}, nil
+	service := &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}
+	identity.mobileAnchors = config.MobileOIDCAnchors
+	identity.mobileGateway = service.Gateway.(*ControlledGateway)
+	return service, nil
 }

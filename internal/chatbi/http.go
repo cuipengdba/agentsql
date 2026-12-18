@@ -57,7 +57,11 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 		keySalt: hex.EncodeToString(salt[:]), keySince: time.Now().UnixMilli(),
 		initialUserPassword: os.Getenv("AGENTSQL_CHATBI_INITIAL_USER_PASSWORD")}
 	h.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"status": "ok", "version": h.version, "service": "chatbi"})
+		out := map[string]any{"status": "ok", "version": h.version, "service": "chatbi"}
+		if len(h.service.Identity.mobileAnchors) != 0 {
+			out["mobile_oidc"] = true
+		}
+		writeJSON(w, 200, out)
 	})
 	h.mux.HandleFunc("POST /api/v1/login/access-token", h.login)
 	h.mux.HandleFunc("POST /api/v1/login/change-pwd", h.changePasswordAtLogin)
@@ -655,15 +659,29 @@ func (h *Handler) nativeLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Device   string `json:"device,omitempty"`
+		Username   string  `json:"username"`
+		Password   string  `json:"password"`
+		Device     string  `json:"device,omitempty"`
+		MobileCode *string `json:"mobile_oidc_code,omitempty"`
 	}
 	if !readBody(w, r, &input) {
 		return
 	}
 	if input.Device != "" && input.Device != "android" {
 		writeJSON(w, http.StatusUnprocessableEntity, "Unsupported device")
+		return
+	}
+	if input.MobileCode != nil {
+		if input.Device != "android" || input.Password != "" {
+			writeJSON(w, 400, "Invalid login")
+			return
+		}
+		user, token, err := h.service.Identity.loginMobile(r.Context(), input.Username, *input.MobileCode)
+		if err != nil {
+			writeJSON(w, 400, "Invalid login")
+			return
+		}
+		h.loginReply(w, r, user, token, true)
 		return
 	}
 	h.issueLogin(w, r, input.Username, input.Password, input.Device == "android")
@@ -699,6 +717,9 @@ func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, pa
 		okay(w, map[string]any{"access_token": "", "token_type": "bearer", "platform_info": nil, "need_change_pwd": true})
 		return
 	}
+	h.loginReply(w, r, user, token, mobile)
+}
+func (h *Handler) loginReply(w http.ResponseWriter, r *http.Request, user User, token string, mobile bool) {
 	reply := map[string]any{"access_token": token, "token_type": "bearer", "platform_info": nil, "need_change_pwd": false}
 	if mobile {
 		id, err := h.service.Identity.registerAndroid(r.Context(), user, token)

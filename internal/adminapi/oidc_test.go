@@ -109,6 +109,7 @@ func TestOIDCMockProviderDiscoveryExchangeAndVerification(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "alice", verified.Username)
 	require.Equal(t, []string{"agentsql-admins"}, verified.Groups)
+	exerciseMobileCallback(t, provider, nonce)
 
 	location := appendURLQuery(server.URL+"/authorize?prompt=login", url.Values{"state": {"state-token"}})
 	parsed, err := url.Parse(location)

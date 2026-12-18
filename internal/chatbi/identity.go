@@ -91,6 +91,7 @@ func (user User) canUse(workspace ID) bool {
 }
 
 type Principal struct {
+	mobileProof      string
 	User             User
 	Workspace        ID
 	EmbeddedApp      ID
@@ -219,10 +220,12 @@ func HashPassword(password string) (string, error) {
 }
 
 type Identity struct {
-	store      *Store
-	signingKey []byte
-	privateKey *rsa.PrivateKey
-	now        func() time.Time
+	mobileAnchors map[ID]ID
+	mobileGateway *ControlledGateway
+	store         *Store
+	signingKey    []byte
+	privateKey    *rsa.PrivateKey
+	now           func() time.Time
 }
 
 func NewIdentity(store *Store, signingKey, loginPEM []byte) (*Identity, error) {
@@ -281,7 +284,7 @@ func (identity *Identity) Login(ctx context.Context, account, password string) (
 		return User{}, "", ErrUnauthenticated
 	}
 	user, revision, err := identity.store.User(ctx, id)
-	if err != nil || user.Account != account || user.Origin != 0 || !user.canUse(user.Workspace) {
+	if err != nil || identity.mobileAnchors[id] != "" || user.Account != account || user.Origin != 0 || !user.canUse(user.Workspace) {
 		return User{}, "", ErrUnauthenticated
 	}
 	valid := false
@@ -312,22 +315,31 @@ func (identity *Identity) Login(ctx context.Context, account, password string) (
 }
 
 type tokenClaims struct {
-	ID        ID     `json:"id"`
-	Account   string `json:"account"`
-	Workspace ID     `json:"oid"`
-	Expires   int64  `json:"exp"`
-	Issued    int64  `json:"iat,omitempty"`
-	Revision  int64  `json:"asl_rev,omitempty"`
-	Nonce     string `json:"jti,omitempty"`
+	MobileProof string `json:"asl_mobile,omitempty"`
+	Anchor      ID     `json:"asl_anchor,omitempty"`
+	Binding     string `json:"asl_binding,omitempty"`
+	ID          ID     `json:"id"`
+	Account     string `json:"account"`
+	Workspace   ID     `json:"oid"`
+	Expires     int64  `json:"exp"`
+	Issued      int64  `json:"iat,omitempty"`
+	Revision    int64  `json:"asl_rev,omitempty"`
+	Nonce       string `json:"jti,omitempty"`
 }
 
 func (identity *Identity) issue(user User, workspace ID) (string, error) {
+	return identity.issueWithProof(user, workspace, "", "", "")
+}
+func (identity *Identity) issueWithProof(user User, workspace ID, anchor ID, binding, proof string) (string, error) {
 	nonce := make([]byte, 24)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", ErrUnavailable
 	}
 	now := identity.now()
-	claims := tokenClaims{user.ID, user.Account, workspace, now.Add(8 * 24 * time.Hour).Unix(), now.Unix(), user.AuthRevision, base64.RawURLEncoding.EncodeToString(nonce)}
+	claims := tokenClaims{ID: user.ID, Account: user.Account, Workspace: workspace, Expires: now.Add(8 * 24 * time.Hour).Unix(), Issued: now.Unix(), Revision: user.AuthRevision, Nonce: base64.RawURLEncoding.EncodeToString(nonce), MobileProof: proof, Anchor: anchor, Binding: binding}
+	if proof != "" {
+		claims.Expires = now.Add(30 * time.Minute).Unix()
+	}
 	body, err := json.Marshal(claims)
 	if err != nil {
 		return "", ErrUnavailable
@@ -423,7 +435,20 @@ func (identity *Identity) Verify(ctx context.Context, token string) (Principal, 
 	} else if !errors.Is(err, ErrNotFound) {
 		return deny()
 	}
-	return Principal{User: user, Workspace: workspace}, nil
+	person := Principal{User: user, Workspace: workspace}
+	if identity.mobileAnchors[user.ID] != "" || claims.MobileProof != "" {
+		if claims.MobileProof == "" || claims.Anchor != identity.mobileAnchors[user.ID] || claims.Workspace != workspace || workspace != user.Workspace {
+			return deny()
+		}
+		person.mobileProof = claims.MobileProof
+		if _, e := identity.checkMobile(ctx, person, "", claims.Binding); e != nil {
+			return deny()
+		}
+		if _, e := identity.store.get(ctx, revokedKey(token), &revoked); !errors.Is(e, ErrNotFound) || identity.now().Unix() >= claims.Expires {
+			return deny()
+		}
+	}
+	return person, nil
 }
 
 func (identity *Identity) Logout(ctx context.Context, token string) error {

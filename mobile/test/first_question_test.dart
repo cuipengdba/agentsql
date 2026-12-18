@@ -158,6 +158,50 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test('mobile OIDC is explicit, sends no password, and never retries password login', () async {
+    final calls = <Json>[];
+    final svc = Service();
+    const code = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final w = Workspace(
+      home,
+      exchange: (uri, token, body) async {
+        if (uri.path == '/qa/healthz')
+          return {
+            'service': 'chatbi',
+            'status': 'ok',
+            'version': 'v7.10.0',
+            'mobile_oidc': true,
+          };
+        if (uri.path.endsWith('/agentsql/login')) {
+          calls.add(body!);
+          if (calls.length == 1) throw const Problem('登录失败');
+        }
+        return svc.call(uri, token, body);
+      },
+    );
+    expect(w.oidcAvailable, isFalse);
+    await w.inspect();
+    expect(w.oidcAvailable, isTrue);
+    await expectLater(
+      w.login('east', 'bad', oidc: true),
+      throwsA(isA<Problem>()),
+    );
+    expect(calls, isEmpty);
+    await expectLater(
+      w.login('east', code, oidc: true),
+      throwsA(isA<Problem>()),
+    );
+    expect(calls, hasLength(1));
+    expect(w.signedIn, isFalse);
+    expect(await w.login('east', code, oidc: true), hasLength(1));
+    for (final body in calls) {
+      expect(body, {
+        'username': 'east',
+        'mobile_oidc_code': code,
+        'device': 'android',
+      });
+    }
+  });
   test(
     'shared links never redirect the session, grant access or cache answers',
     () async {

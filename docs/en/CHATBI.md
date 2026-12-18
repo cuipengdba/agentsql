@@ -95,6 +95,13 @@ Android enterprise distribution is available. Installation, in-place updates, ca
 
 **Open a shared board on Android.** Use matching client and service versions from v7.9. The owner saves an eligible dashboard in the web UI, invites named workspace members and copies its link. Sign in to the same enterprise, paste the link in My BI screens and open the shared board. Each open and refresh uses the viewer's permissions. Only eligible single-table PostgreSQL charts are supported. Personal result cards do not become shared charts automatically. If a card fails, the entire board stays hidden. Check the invitation with the owner and your source binding and table and column permissions with an administrator. Do not send session tokens.
 
+**Enterprise sign-in for Android pilots**
+
+1. Configure one HTTPS OIDC provider in the gateway and set `mobile_qa: true` under `auth.oidc`. Check the tenant, issuer and stable subject. Provision the gateway person and a personal binding to the Q&A user, workspace and source in advance. This flow never provisions accounts or merges users by name or email.
+2. Use HTTPS from Q&A to the gateway. Add the top-level Q&A setting `mobile_oidc_anchors: {"42": "10"}`. Here 42 is an ordinary Q&A user ID and 10 is the bound Q&A source ID in the default workspace. Keep a separate administrator account. Restart both services as appropriate. Enrolled accounts cannot use password login or previous password sessions, including in the web console. Do not enroll administrators.
+3. Give members the gateway URL `https://gateway.example.com/api/v1/auth/oidc/start?return_to=/mobile/qa`. Sign in in the browser, confirm the enterprise Q&A address in the app, turn on enterprise sign-in, enter the Q&A account and paste the single-use code within two minutes. Never forward the code. The Q&A session lasts up to 30 minutes and cannot sign in to the gateway console.
+4. If sign-in fails, check the account, default workspace, personal binding and gateway user status before requesting a new code. Offboard the gateway person, revoke bindings and disable the Q&A account when employees leave. Directory changes must reach the gateway to take effect. Disable affected accounts and revoke old sessions before reverting login settings.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
