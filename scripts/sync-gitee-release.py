@@ -226,6 +226,13 @@ def upload(url, token, name, data):
             content_type=f"multipart/form-data; boundary={boundary}")
 
 
+def apk_quota_blocked(name, apk, files, limited):
+    # A large POST may disconnect before the client receives the quota response.
+    # Infer a quota block only from explicit size rejections in this same run.
+    return (name == apk and bool(limited) and limited == files.keys() - {apk}
+            and all(len(files[n]) < len(files[apk]) for n in limited))
+
+
 def sync(tag, check_only, wait_seconds):
     report, assets = github_release(tag)
     gh_ref = refs(GITHUB, tag)
@@ -268,12 +275,19 @@ def sync(tag, check_only, wait_seconds):
     if len(existing) != len(attachments):
         raise MirrorError("Duplicate Gitee attachment names require review")
     limited = set()
+    quota_skipped = set()
     for name, data in sorted(files.items(), key=lambda pair: len(pair[1])):
         print(f"Checking {name} ({len(data)} bytes)", flush=True)
         public = f"{GITEE}/releases/download/{tag}/{name}"
         if name in existing and existing[name] != public:
             raise MirrorError(f"Unexpected Gitee attachment URL for {name}")
         if name not in existing:
+            if apk_quota_blocked(name, android_artifact(tag), files, limited):
+                if any(a["name"] == name for a in api(gitee_assets, token=token)):
+                    raise MirrorError("Check the conflicting Gitee attachment")
+                quota_skipped.add(name)
+                print(f"All smaller attachments rejected by size, retaining verified GitHub link for {name}", flush=True)
+                continue
             for attempt in range(3):
                 try:
                     upload(gitee_assets, token, name, data)
@@ -299,7 +313,8 @@ def sync(tag, check_only, wait_seconds):
             size_limit = MAX_ANDROID_BYTES if name == android_artifact(tag) else MAX_VERIFICATION_BYTES
             validate_bytes(name, request(public, limit=size_limit), assets[name])
 
-    body = release_notes(report, tag, assets, release["body"] or None, limited)
+    fallback = limited | quota_skipped
+    body = release_notes(report, tag, assets, release["body"] or None, fallback)
     if (release["body"] or "").strip() != body.strip():
         api(gitee_release, method="PATCH", token=token, fields={
             "tag_name": tag, "name": release["name"], "body": body, "prerelease": "false",
@@ -308,15 +323,15 @@ def sync(tag, check_only, wait_seconds):
     published = api(release_url)
     if (published["id"] != release["id"] or published["target_commitish"] != source or published["prerelease"] or
             published["name"] != report["name"] or
-            any(f"]({assets[n]['browser_download_url']})（因 Gitee 附件大小限制未上传" not in published["body"] for n in limited) or
+            any(f"]({assets[n]['browser_download_url']})（因 Gitee 附件大小限制未上传" not in published["body"] for n in fallback) or
             any(f"]({item['browser_download_url']})" not in published["body"] for item in assets.values())):
         raise MirrorError("Anonymous Gitee release verification failed")
     latest = api(f"{GITHUB_API}/releases/latest", token=os.environ.get("GH_TOKEN", ""))["tag_name"]
     if latest == tag and api(f"{GITEE_API}/latest")["tag_name"] != tag:
         raise MirrorError("The latest published GitHub release is missing from Gitee latest")
-    return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files.keys() - limited),
-            "githubOnly": sorted(assets.keys() - (files.keys() - limited) - existing.keys()),
-            "sizeRejected": sorted(limited),
+    return {"tag": tag, "source": source, "githubAssets": len(assets), "giteeAssetsVerified": sorted(files.keys() - fallback),
+            "githubOnly": sorted(assets.keys() - (files.keys() - fallback) - existing.keys()),
+            "sizeRejected": sorted(limited), "quotaSkipped": sorted(quota_skipped),
             "ed25519Verified": ["SHA256SUMS", "provenance.json", f"agentsql-{tag}.spdx.json"] +
                                ([android_artifact(tag)] if android_artifact(tag) else []),
             "url": f"{GITEE}/releases/tag/{tag}"}

@@ -16,6 +16,54 @@ spec.loader.exec_module(mirror)
 
 
 class AndroidDelivery(unittest.TestCase):
+    def test_full_mirror_quota_on_smaller_files_keeps_signed_apk_link(self):
+        tag = "v7.8.0"
+        source = "a" * 40
+        apk = mirror.android_artifact(tag)
+        release = {"id": 123, "name": tag, "tag_name": tag, "target_commitish": source,
+                   "prerelease": False, "body": "release"}
+        report = {"body": "release", "name": tag}
+        provenance = {"version": tag, "source": {"commit": source, "dirtyAtBuild": False,
+                                                 "repository": mirror.GITHUB}}
+        files = {"provenance.json": json.dumps(provenance).encode(), apk + ".sig.json": b"sig",
+                 apk: bytes(1024)}
+        assets = {n: {"browser_download_url": f"{mirror.GITHUB}/releases/download/{tag}/{n}",
+                      "size": len(data)} for n, data in files.items()}
+        seen = []
+
+        def api(url, **options):
+            if url.endswith("/attach_files"):
+                return []
+            if options.get("method") == "PATCH":
+                release["body"] = options["fields"]["body"]
+            return release
+
+        def upload(url, token, name, data):
+            seen.append(name)
+            raise mirror.AttachmentTooLarge("limit")
+
+        with patch.dict(mirror.os.environ, {"GITEE_TOKEN": "mock"}), \
+             patch.object(mirror, "github_release", return_value=(report, assets)), \
+             patch.object(mirror, "refs", return_value={"refs/tags/" + tag: source}), \
+             patch.object(mirror, "load_verification_assets", return_value=files), \
+             patch.object(mirror, "api", side_effect=api), patch.object(mirror, "upload", side_effect=upload):
+            result = mirror.sync(tag, False, 0)
+        self.assertEqual(seen, [apk + ".sig.json", "provenance.json"])
+        self.assertEqual(result["quotaSkipped"], [apk])
+        self.assertNotIn(apk, result["sizeRejected"])
+        self.assertIn(apk, result["githubOnly"])
+        self.assertIn(f"]({assets[apk]['browser_download_url']})（因 Gitee 附件大小限制未上传", release["body"])
+
+    def test_quota_requires_confirmed_limits_for_every_other_smaller_asset(self):
+        apk = mirror.android_artifact("v7.8.0")
+        files = {apk: b"large", "x": b"1", "y": b"2"}
+        self.assertTrue(mirror.apk_quota_blocked(apk, apk, files, {"x", "y"}))
+        self.assertFalse(mirror.apk_quota_blocked(apk, apk, files, {"x"}))
+        self.assertFalse(mirror.apk_quota_blocked(apk, apk, files, set()))
+        self.assertFalse(mirror.apk_quota_blocked("x", apk, files, {apk, "y"}))
+        self.assertFalse(mirror.apk_quota_blocked(apk, apk, {apk: b"x"}, set()))
+        self.assertFalse(mirror.apk_quota_blocked(apk, apk, {apk: b"x", "y": b"bigger"}, {"y"}))
+
     def test_boundaries(self):
         for tag in ("v7.7.0", "v6.20.0", "v7.80.0", "v7.8.0-rc1"):
             self.assertIsNone(mirror.android_artifact(tag))
