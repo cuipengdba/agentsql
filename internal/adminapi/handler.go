@@ -246,6 +246,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/task-read-grants", handler.taskReadGrantsCreate)
 	mux.HandleFunc("GET /api/v1/task-read-grants/{id}", handler.taskReadGrantsGet)
 	mux.HandleFunc("POST /api/v1/task-read-grants/{id}/revoke", handler.taskReadGrantsRevoke)
+	mux.HandleFunc("GET /api/v1/mobile/review-inbox", handler.mobileReviews)
 	mux.HandleFunc("GET /api/v1/task-read-grant-requests", handler.taskReadGrantRequestsList)
 	mux.HandleFunc("POST /api/v1/task-read-grant-requests", handler.taskReadGrantRequestsCreate)
 	mux.HandleFunc("GET /api/v1/task-read-grant-requests/{id}", handler.taskReadGrantRequestsGet)
@@ -453,6 +454,8 @@ func requestTokenPayload(request *http.Request) (tokenPayload, bool) {
 
 func requiredPermission(method, path string) (string, bool) {
 	switch {
+	case method == http.MethodGet && path == "/api/v1/mobile/review-inbox":
+		return rbac.PermissionStrategyManage, true
 	case method == http.MethodPost && (path == "/api/v1/auth/delegation-token" || path == "/api/v1/auth/delegation-token/revoke"):
 		return rbac.PermissionQueryExecute, true
 	case strings.HasPrefix(path, "/api/v1/users"):

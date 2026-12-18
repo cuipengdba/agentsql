@@ -50,13 +50,26 @@ Uri enterpriseAddress(String input) {
   return u.replace(path: u.path.endsWith('/') ? u.path : '${u.path}/');
 }
 
-Future<Json> sendJson(Uri uri, String? token, Json? body) async {
+Future<Json> sendJson(Uri uri, String? token, Json? body) =>
+    _send(uri, token, body, gateway: false);
+Future<Json> sendGateway(Uri uri, String? token, Json? body) =>
+    _send(uri, token, body, gateway: true);
+Future<Json> _send(
+  Uri uri,
+  String? token,
+  Json? body, {
+  required bool gateway,
+}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   Future<Json> send() async {
     final request = await client.openUrl(body == null ? 'GET' : 'POST', uri);
     request.followRedirects = false;
     request.headers.set('Accept', 'application/json');
-    if (token != null) request.headers.set('X-SQLBOT-TOKEN', 'Bearer $token');
+    if (token != null)
+      request.headers.set(
+        gateway ? 'Authorization' : 'X-SQLBOT-TOKEN',
+        'Bearer $token',
+      );
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.add(utf8.encode(jsonEncode(body)));
@@ -64,6 +77,14 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
     final reply = await request.close();
     final status = reply.statusCode;
     if (status != 200) {
+      if (gateway) {
+        throw switch (status) {
+          400 || 401 => const Problem('网关认证未通过或已过期，请重新登录。', expired: true),
+          403 => const Problem('目前没有处理权限，请联系网关管理员。', expired: true),
+          429 => const Problem('请求过于频繁，请稍后再试。'),
+          _ => const Problem('网关未完成请求，请先刷新状态。'),
+        };
+      }
       throw switch (status) {
         400 || 401
             when uri.path.endsWith('/agentsql/login') &&
@@ -114,8 +135,10 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
   } on HandshakeException {
     throw const Problem('证书校验失败，请让管理员检查企业域名和证书。');
   } on TimeoutException {
+    if (gateway) throw const Problem('网关超时，请先刷新并核实状态。');
     throw const Problem('等待超时。已提交的问题可能仍在处理，请先在工作台查看记录。');
   } on IOException {
+    if (gateway) throw const Problem('网关连接中断，请检查企业网络并核实状态。');
     throw const Problem('连接中断，请检查企业网络或 VPN。重新提问前请先核对记录。');
   } on FormatException {
     throw const Problem('收到无法识别的响应，请核对问数服务地址。');
