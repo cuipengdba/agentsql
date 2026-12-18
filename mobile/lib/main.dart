@@ -278,7 +278,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
       Icons.verified_user_outlined,
     ),
     gap,
-    const Text('请与管理员核对上方地址后再输入问数账号。', style: note),
+    const Text('请与管理员核对上方地址后再输入问数账号。服务端回退到 v7.7 之前请改用匹配客户端。', style: note),
     gap,
     TextField(
       key: const Key('account'),

@@ -41,7 +41,7 @@ class Service {
     if (uri.path == '/qa/healthz') {
       expect(token, isNull);
       expect(body, isNull);
-      return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.0.0'};
+      return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.8.0'};
     }
     if (uri.path == '/qa/api/v1/agentsql/login') {
       expect(token, isNull);
@@ -157,6 +157,42 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test('an offline check or unsupported rollback clears a previously approved login', () async {
+    var version = '7.7.0';
+    var online = true;
+    var attempts = 0;
+    final w = Workspace(
+      home,
+      exchange: (uri, token, body) async {
+        attempts++;
+        expect(uri.path, '/qa/healthz');
+        expect(token, isNull);
+        expect(body, isNull);
+        if (!online) throw const Problem('断网');
+        return {'service': 'chatbi', 'status': 'ok', 'version': version};
+      },
+    );
+    expect(await w.inspect(), '7.7.0');
+    online = false;
+    await expectLater(w.inspect(), throwsA(isA<Problem>()));
+    await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
+    online = true;
+    for (final old in [
+      'v6.20.0',
+      'v7.6.0',
+      'v8.0.0',
+      '7.7.0-test',
+      '7.07.0',
+      '',
+    ]) {
+      version = old;
+      await expectLater(w.inspect(), throwsA(isA<Problem>()));
+      await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
+    }
+    version = 'v7.8.0';
+    expect(await w.inspect(), version);
+    expect(attempts, 9);
+  });
   testWidgets('build a private screen from an existing conversation', (
     tester,
   ) async {
@@ -458,7 +494,7 @@ void main() {
         home,
         exchange: (uri, token, body) async {
           if (uri.path.endsWith('/healthz'))
-            return {'service': 'chatbi', 'status': 'ok'};
+            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.7.0'};
           if (uri.path.endsWith('/login')) return ok({'access_token': 'older'});
           if (uri.path.endsWith('/logout') && token == 'older') {
             closed.complete();
@@ -482,7 +518,7 @@ void main() {
         home,
         exchange: (uri, token, body) async {
           if (uri.path.endsWith('/healthz'))
-            return {'service': 'chatbi', 'status': 'ok'};
+            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.7.0'};
           if (uri.path.endsWith('/login')) return login.future;
           if (uri.path.endsWith('/logout') && token == 'late') {
             released.complete();

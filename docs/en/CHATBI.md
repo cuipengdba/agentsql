@@ -84,6 +84,15 @@ Choose My BI screens on Android. The list shows only private boards for the curr
 
 **Create a private screen on Android.** Choose a source, resume a recent conversation and choose the screen builder. Select one to six complete, nonempty results with valid access and audit records. Rename the cards, use the arrows to reorder them, name the screen and save. Open it in your personal screens or on desktop with the same account. The layout retains only configuration and record references. Viewing it checks permissions and runs the queries again. Retry a lost response in the same editor. If there is a conflict, check your list and refresh the conversation first.
 
+### Android enterprise installation and upgrades
+
+1. Select a release on [GitHub](https://github.com/cuipengdba/agentsql/releases) or [Gitee](https://gitee.com/dbaer/agentsql/releases). Download the matching `agentsql-v7.8.0-android.apk` and `.apk.sig.json`, substituting the selected version. Follow the GitHub originals when mirror quotas apply. The public Q&A demo uses static examples and cannot accept enterprise logins.
+2. Verify the detached Ed25519 signature using the independently trusted release key and verification tool. Run `apksigner verify --verbose --print-certs agentsql-v7.8.0-android.apk`. Require v2 and v3 signatures and the single certificate SHA-256 `82e2f120c9c5417b84d257e710784e7bba5eaa5bad487dd5d2d2db9e609c9f6d`. This continues the Android pilot signing identity. The APK ships separately from the Linux archive. Its SHA-256 appears in the signature file as `artifactSHA256`. Stop if verification fails.
+3. Start with a pilot group. Use the system update flow for an earlier package with the same signer. Keep the previous app and contact your administrator if a signing conflict appears. Sign in at the corporate HTTPS endpoint and verify a source, a question, its audit ID and a private screen before expanding deployment.
+4. Prefer matching client and server versions. The v7.8 client checks for a 7.x server at least v7.7.0 before login and rejects unrecognized versions. This check does not guarantee every combination works. Check history and pending operations after reconnecting. Pause distribution before server rollback, restore the matching backup and select a compatible client.
+
+Android enterprise distribution is available. Installation, in-place updates, camera scanning and network changes remain untested on physical devices. No iOS package is available yet. Send OS, client and server versions with redacted errors only. Omit credentials, tokens and business data.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

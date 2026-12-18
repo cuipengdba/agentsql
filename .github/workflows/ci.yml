@@ -54,6 +54,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify Android release mirror integrity checks
+        run: python3 -I -B scripts/test_android_mirror.py
       - name: Verify the pinned Flutter SDK
         shell: bash
         run: |

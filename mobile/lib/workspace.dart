@@ -236,18 +236,22 @@ class Workspace {
       _deviceSession.isEmpty ? '' : _deviceSession.substring(0, 8);
 
   Future<String> inspect() async {
-    final epoch = _epoch;
+    if (signedIn || _busy) throw const Problem('请先退出当前会话。');
+    _confirmed = false;
+    final epoch = ++_epoch;
     final response = await exchange(base.resolve('healthz'), null, null);
     if (epoch != _epoch) throw const Problem('会话已变更。', expired: true);
     if (response['status'] != 'ok' || response['service'] != 'chatbi') {
       throw const Problem('此地址不是可用的问数入口，请向管理员确认。');
     }
-    _confirmed = true;
     final version = response['version'];
-    return version is String &&
-            RegExp(r'^v?[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(version)
-        ? version
-        : '';
+    if (version is! String ||
+        !RegExp(r'^v?7\.(?:[7-9]|[1-9][0-9]{1,3})\.(?:0|[1-9][0-9]{0,5})$')
+            .hasMatch(version)) {
+      throw const Problem('此客户端需要 v7.7.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
+    }
+    _confirmed = true;
+    return version;
   }
 
   Future<dynamic> _api(String path, [Json? body]) async {
