@@ -648,7 +648,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, "Invalid login")
 		return
 	}
-	h.issueLogin(w, r, account, password, false)
+	h.issueLogin(w, r, account, password, "")
 }
 
 // The native UI uses TLS-protected credentials. The legacy encrypted endpoint
@@ -667,12 +667,12 @@ func (h *Handler) nativeLogin(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &input) {
 		return
 	}
-	if input.Device != "" && input.Device != "android" {
+	if input.Device != "" && input.Device != "android" && input.Device != "ios" {
 		writeJSON(w, http.StatusUnprocessableEntity, "Unsupported device")
 		return
 	}
 	if input.MobileCode != nil {
-		if input.Device != "android" || input.Password != "" {
+		if input.Device == "" || input.Password != "" {
 			writeJSON(w, 400, "Invalid login")
 			return
 		}
@@ -681,10 +681,10 @@ func (h *Handler) nativeLogin(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, "Invalid login")
 			return
 		}
-		h.loginReply(w, r, user, token, true)
+		h.loginReply(w, r, user, token, input.Device)
 		return
 	}
-	h.issueLogin(w, r, input.Username, input.Password, input.Device == "android")
+	h.issueLogin(w, r, input.Username, input.Password, input.Device)
 }
 
 func (h *Handler) loginIdentity(ctx context.Context, account, password string) (User, string, bool, error) {
@@ -703,7 +703,7 @@ func (h *Handler) loginIdentity(ctx context.Context, account, password string) (
 	return user, token, false, nil
 }
 
-func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, password string, mobile bool) {
+func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, password, mobile string) {
 	user, token, needChange, err := h.loginIdentity(r.Context(), account, password)
 	if err != nil {
 		if errors.Is(err, ErrUnauthenticated) {
@@ -719,10 +719,10 @@ func (h *Handler) issueLogin(w http.ResponseWriter, r *http.Request, account, pa
 	}
 	h.loginReply(w, r, user, token, mobile)
 }
-func (h *Handler) loginReply(w http.ResponseWriter, r *http.Request, user User, token string, mobile bool) {
+func (h *Handler) loginReply(w http.ResponseWriter, r *http.Request, user User, token, mobile string) {
 	reply := map[string]any{"access_token": token, "token_type": "bearer", "platform_info": nil, "need_change_pwd": false}
-	if mobile {
-		id, err := h.service.Identity.registerAndroid(r.Context(), user, token)
+	if mobile != "" {
+		id, err := h.service.Identity.registerMobile(r.Context(), user, token, mobile)
 		if err != nil {
 			failure(w, err)
 			return

@@ -40,8 +40,8 @@ func TestAndroidOnlyOwnSessionCanBeReportedLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login := func() (string, string) {
-		raw := deviceRequest(t, h, "", "POST", "agentsql/login", `{"username":"analyst","password":"Synthetic-password-1","device":"android"}`, 200)
+	login := func(platform string) (string, string) {
+		raw := deviceRequest(t, h, "", "POST", "agentsql/login", `{"username":"analyst","password":"Synthetic-password-1","device":"`+platform+`"}`, 200)
 		var e struct {
 			Data struct {
 				Token string `json:"access_token"`
@@ -53,11 +53,12 @@ func TestAndroidOnlyOwnSessionCanBeReportedLost(t *testing.T) {
 		}
 		return e.Data.Token, e.Data.ID
 	}
-	a, id := login()
-	b, id2 := login()
+	deviceRequest(t, h, "", "POST", "agentsql/login", `{"username":"analyst","password":"Synthetic-password-1","device":"ios-test"}`, 422)
+	a, id := login("ios")
+	b, id2 := login("android")
 	const path = "agentsql/me/devices"
 	list := deviceRequest(t, h, web, "GET", path, "", 200)
-	if !strings.Contains(list, id) || !strings.Contains(list, id2) || strings.Contains(list, a) || strings.Contains(list, revokedKey(a).ID) || strings.Contains(list, "analyst") {
+	if !strings.Contains(list, `"platform":"ios"`) || !strings.Contains(list, `"platform":"android"`) || !strings.Contains(list, id) || !strings.Contains(list, id2) || strings.Contains(list, a) || strings.Contains(list, revokedKey(a).ID) || strings.Contains(list, "analyst") {
 		t.Fatal("incomplete or over-broad device listing")
 	}
 	if strings.Contains(deviceRequest(t, h, other, "GET", path, "", 200), id) {

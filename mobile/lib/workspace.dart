@@ -282,6 +282,9 @@ class Workspace {
             .hasMatch(version)) {
       throw const Problem('此客户端需要 v7.9.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
     }
+    if (Platform.isIOS && int.parse(version.split('.')[1]) < 12) {
+      throw const Problem('iOS 客户端需要 v7.12.0 或更高的 7.x 问数服务。请联系管理员升级。');
+    }
     _oidcAvailable = response['mobile_oidc'] == true;
     _confirmed = true;
     return version;
@@ -328,7 +331,7 @@ class Workspace {
       final login = await _api('agentsql/login', {
         'username': account.trim(),
         if (oidc) 'mobile_oidc_code': password.trim() else 'password': password,
-        'device': 'android',
+        'device': Platform.isIOS ? 'ios' : 'android',
       });
       if (login is! Json || !_validToken(login['access_token'])) {
         throw const Problem('登录未完成，请核对账号。');

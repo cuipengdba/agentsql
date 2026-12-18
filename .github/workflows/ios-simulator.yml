@@ -1,0 +1,62 @@
+name: iOS simulator
+on:
+  push:
+    branches:
+      - 'feature/v7.1[2-9].0'
+      - 'feature/v7.20.0'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify pinned x86_64 Flutter archive
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          test "$(uname -m)" = x86_64
+          curl --fail --silent --show-error --retry 3 -o sdk.zip https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_3.50.3-stable.zip
+          echo 'f28ce50c8d1b6263bc9eba2f6e666e7d646a1d2d7e9260a8853e4c9618e38bde  sdk.zip' | shasum -a 256 -c -
+          unzip -q sdk.zip
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_SUPPRESS_ANALYTICS=true" >> "$GITHUB_ENV"
+      - name: Build iOS from the same mobile sources
+        run: |
+          set -euo pipefail
+          python3 mobile/prepare_ios.py "$RUNNER_TEMP/ios_qa"
+          cd "$RUNNER_TEMP/ios_qa"
+          flutter analyze
+          flutter test --reporter expanded
+          flutter build ios --simulator --no-codesign --debug --no-pub
+      - name: Install and open the simulator app twice
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ios_qa"
+          app="$PWD/build/ios/iphonesimulator/Runner.app"
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          [[ "$id" = cn.agentsql.* ]]
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          [[ "$GITHUB_REF_NAME" = "feature/v$version" ]]
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Info.plist"
+          phone=$(xcrun simctl list devices available --json | python3 -c 'import json,sys;print(next(d["udid"] for k,l in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in l if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$app"
+          for run in 1 2; do
+            xcrun simctl launch --terminate-running-process "$phone" "$id" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+            sleep 14
+            xcrun simctl spawn "$phone" launchctl list | grep -F "$id" | awk '$1 ~ /^[0-9]+$/ {live=1} END {exit !live}'
+            xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/ios-screen-$run.png"
+          done
+          xcrun simctl shutdown "$phone"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-screens-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-screen-*.png
+          if-no-files-found: error
+          retention-days: 14
