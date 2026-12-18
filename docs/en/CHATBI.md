@@ -166,6 +166,12 @@ Select a source and a published metric and open a single-metric brief. A new con
 
 Scalars cover all authorized time. For published groups by `year`, `calendar_year` or the two supported Chinese year column names the app compares the two previous full calendar years using the device year. The publisher is responsible for period completeness. Divide the difference by the base and round half up to two percentage decimals. Nonpositive bases display values only. Duplicate years, missing periods, null values, truncation and authorization failures block display.
 
+### v7.19 · Inspect agent security events
+
+After configuring gateway MFA, responders with audit viewing, policy management and query execution permissions enter an agent and source in the current tenant. The 15-minute window counts allow, deny and error audit events. Three denials or 100 events trigger a warning. One SQL request may have multiple audit events. Use the latest audit IDs for investigation.
+
+Inspect up to 30 unrevoked grants expiring within an hour either side of the check. Opening an item fetches the current grant under the active gateway identity. Revocation still requires a new authenticator code. Results clear after 60 seconds. Events are foreground only and on demand, without lock-screen or external delivery.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
