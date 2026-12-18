@@ -88,6 +88,13 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     resume = null;
   }
 
+  List<ScreenRef>? boards;
+  PersonalScreen? screen;
+  void closeScreens() {
+    screen = null;
+    boards = null;
+  }
+
   Source? selected;
   List<Source> sources = [];
   String version = '', error = '', asked = '', access = '';
@@ -111,6 +118,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
   }
 
   void reset({String message = ''}) {
+    closeScreens();
     epoch++;
     workspace?.logout();
     workspace = null;
@@ -134,6 +142,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     setState(() {
       hidden = state != AppLifecycleState.resumed;
       if (hidden) {
+        closeScreens();
         forgetConversation();
         answer = null;
         asked = '';
@@ -314,12 +323,82 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     ),
   ];
 
+  Future<void> openBoard(Workspace current, ScreenRef item) => run(() async {
+    screen = null;
+    final result = await current.openScreen(item);
+    return () {
+      screen = result;
+    };
+  });
+
+  List<Widget> personal(Workspace current, List<ScreenRef> items) => [
+    Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: busy
+            ? null
+            : () => setState(() {
+                closeScreens();
+                error = '';
+              }),
+        icon: const Icon(Icons.arrow_back),
+        label: const Text('返回问数'),
+      ),
+    ),
+    if (screen case final value?) ...[
+      Text(value.ref.name, style: lead),
+      Text(
+        '个人大屏 · 修订 ${value.revision} · ${value.cards.length} 张卡片',
+        style: note,
+      ),
+      OutlinedButton.icon(
+        onPressed: busy ? null : () => openBoard(current, value.ref),
+        icon: const Icon(Icons.refresh),
+        label: const Text('按当前权限刷新全部卡片'),
+      ),
+      for (final (index, card) in value.cards.indexed) ...[
+        gap,
+        ResultView(
+          card.answer,
+          key: ObjectKey(card.answer),
+          title: card.title.isEmpty ? '卡片 ${index + 1}' : card.title,
+        ),
+      ],
+    ] else ...[
+      Text('我的 BI 大屏', style: lead),
+      if (items.isEmpty)
+        const Text('请先在网页保存 1 至 6 张数据卡片的个人大屏。', style: note)
+      else
+        const Text('每次打开或刷新都会重新核验权限、查询全部卡片并记录审计。', style: note),
+      if (busy) const Text('正在核验，请稍候…'),
+      for (final ref in items)
+        OutlinedButton(
+          onPressed: busy ? null : () => openBoard(current, ref),
+          child: Text(ref.name),
+        ),
+    ],
+  ];
+
   List<Widget> query(Workspace current) => [
     Text('向数据提问', style: lead),
     const SizedBox(height: 4),
     Text(current.base.host, style: note),
     Text('Android 会话 ${current.sessionLabel} · 可在网页版挂失', style: note),
     gap,
+    if (!current.hasPending)
+      OutlinedButton.icon(
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                forgetConversation();
+                final refs = await current.screens();
+                return () {
+                  boards = refs;
+                };
+              }),
+        icon: const Icon(Icons.dashboard_outlined),
+        label: const Text('我的 BI 大屏'),
+      ),
     if (sources.isEmpty)
       banner('暂无可用数据源', '请让管理员检查个人绑定和数据源授权。配置完成后重新登录。', Icons.storage_rounded)
     else ...[
@@ -632,6 +711,8 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
                   ...connect()
                 else if (!current.signedIn)
                   ...login(current)
+                else if (boards case final items?)
+                  ...personal(current, items)
                 else
                   ...query(current),
                 if (busy) ...[gap, const LinearProgressIndicator()],

@@ -95,7 +95,13 @@ Future<Json> sendJson(Uri uri, String? token, Json? body) async {
 
   try {
     return await send().timeout(
-      Duration(seconds: uri.path.endsWith('/questions') ? 180 : 30),
+      Duration(
+        seconds: uri.path.contains('/agentsql/mobile/screens/')
+            ? 245
+            : uri.path.endsWith('/questions')
+            ? 180
+            : 30,
+      ),
     );
   } on Problem {
     rethrow;
@@ -158,6 +164,18 @@ class Answer {
   final List<String> fields;
   final List<List<String>> rows;
   final bool truncated;
+}
+
+class ScreenRef {
+  const ScreenRef._(this.id, this.name);
+  final String id, name;
+}
+
+class PersonalScreen {
+  const PersonalScreen(this.ref, this.revision, this.cards);
+  final ScreenRef ref;
+  final int revision;
+  final List<({String title, Answer answer})> cards;
 }
 
 class Workspace {
@@ -500,7 +518,76 @@ class Workspace {
               confirmed['name'] != chosen.name)) {
       throw const Problem('结果与所确认的指标不一致，已停止展示。');
     }
-    final data = record['data'] as Json;
+    final answer = _readAnswer(record['data'] as Json, chosen?.label);
+    _pending = null;
+    return answer;
+  }
+
+  final _screens = <String, ScreenRef>{};
+  Future<List<ScreenRef>> screens() async {
+    if (_busy || hasPending) throw const Problem('请先确认当前请求状态。');
+    _screens.clear();
+    final raw = await _api('agentsql/mobile/screens');
+    if (raw is! List) throw const Problem('暂时无法获取个人大屏。');
+    final next = <String, ScreenRef>{};
+    for (final entry in raw) {
+      if (entry is! Json) throw const Problem('大屏列表无效。');
+      final id = entry['id'], name = entry['name'];
+      if (id is! String ||
+          !RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+          next.containsKey(id) ||
+          name is! String ||
+          name.trim().isEmpty ||
+          name.runes.length > 120) {
+        throw const Problem('大屏信息无效。');
+      }
+      next[id] = ScreenRef._(id, name);
+    }
+    _screens.addAll(next);
+    return next.values.toList(growable: false);
+  }
+
+  Future<PersonalScreen> openScreen(ScreenRef ref) async {
+    if (_busy || hasPending || !identical(_screens[ref.id], ref))
+      throw const Problem('请重新选择当前账号的大屏。');
+    _busy = true;
+    try {
+      final raw = await _api('agentsql/mobile/screens/${ref.id}');
+      if (raw is! Json || raw['id'] != ref.id || raw['name'] != ref.name)
+        throw const Problem('大屏信息已变，请重新读取列表。');
+      final cards = raw['cards'], rev = raw['revision'];
+      if (rev is! int ||
+          rev <= 0 ||
+          cards is! List ||
+          cards.isEmpty ||
+          cards.length > 6)
+        throw const Problem('大屏不完整，已停止展示。');
+      final results = <({String title, Answer answer})>[];
+      for (final card in cards) {
+        if (card is! Json || card['title'] is! String || card['data'] is! Json)
+          throw const Problem('卡片结果不完整，已停止展示。');
+        final metric = card['metric'];
+        String? label;
+        if (metric != null) {
+          if (metric is! Json ||
+              metric['name'] is! String ||
+              metric['version'] is! int ||
+              metric['version'] < 1)
+            throw const Problem('指标记录无效。');
+          label = '${metric['name']} · v${metric['version']}';
+        }
+        results.add((
+          title: card['title'] as String,
+          answer: _readAnswer(card['data'] as Json, label),
+        ));
+      }
+      return PersonalScreen(ref, rev, results);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Answer _readAnswer(Json data, String? definition) {
     final audit = data['audit_id'],
         fields = data['fields'],
         rows = data['data'];
@@ -542,7 +629,6 @@ class Workspace {
         return value?.toString() ?? '—';
       }).toList();
     }).toList();
-    _pending = null;
     return Answer(
       audit,
       columns,
@@ -550,11 +636,12 @@ class Workspace {
       rows.length > 100 || data['truncated'] == true,
       numeric: numeric,
       nulls: nulls,
-      definition: chosen?.label,
+      definition: definition,
     );
   }
 
   void logout() {
+    _screens.clear();
     _metrics.clear();
     ++_epoch;
     _recent.clear();
