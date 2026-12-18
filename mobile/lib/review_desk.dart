@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'workspace.dart';
 part 'presence_tasks.dart';
 part 'review_action.dart';
+part 'emergency.dart';
 
 // No shared workspace, Q&A credentials or persisted admin refresh tokens.
 class ReviewSession {
@@ -16,7 +17,7 @@ class ReviewSession {
   bool _ready = false, _closed = false;
   bool get needsMfa => _challenge != null;
   bool get active => _token != null && !_closed;
-  bool canDecide = false;
+  bool canDecide = false, canRevoke = false;
   bool canReview = false, _offersTasks = false, canRequest = false;
 
   Future<Json> _request(String path, {Json? body, bool public = false}) async {
@@ -44,6 +45,7 @@ class ReviewSession {
       throw const Problem('请确认企业网关地址和版本。演示环境不支持登录。');
     _offersTasks = info['mobile_tasks'] == true;
     canDecide = info['mobile_decide'] == true;
+    canRevoke = info['mobile_revoke'] == true;
     _ready = true;
   }
 
@@ -99,6 +101,12 @@ class ReviewSession {
     try {
       final who = await _request('auth/me');
       final perms = who['permissions'];
+      canRevoke =
+          canRevoke &&
+          perms is List &&
+          perms.contains('audit.view') &&
+          perms.contains('strategy.manage') &&
+          perms.contains('query.execute');
       canRequest =
           _offersTasks && perms is List && perms.contains("query.execute");
       canReview =
@@ -154,6 +162,7 @@ class ReviewSession {
     _token = null;
     canReview = false;
     canDecide = false;
+    canRevoke = false;
     canRequest = false;
     if (old != null) unawaited(_logout(old));
   }
@@ -439,6 +448,8 @@ class _ReviewDeskState extends State<ReviewDesk> with WidgetsBindingObserver {
                 const Text('当前账号没有可用的网关移动功能。'),
               if (current.active && current.canRequest)
                 _PresenceTasks(key: ObjectKey(current), session: current),
+              if (current.active && current.canRevoke)
+                _Emergency(key: ValueKey(current), session: current),
               TextButton(
                 onPressed: busy
                     ? null
