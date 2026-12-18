@@ -165,7 +165,8 @@ Object.assign(copy['zh-CN'], {
   dbSetupRole:"数据库连接由安全网关管理。要使用已有数据源，请让管理员为你的问数账号配置个人绑定。",
   dbSetupConnect:"登录安全网关控制台（默认端口 7780），进入「数据源 → 为智能问数接入数据库」。选择已有连接，或新建 PostgreSQL / MySQL 连接。保存后在列表中选中连接并测试。测试通过后仍需授权。",
   dbSetupGrant:"在「权限」里为专用只读 Agent 授予所需表和列权限。在「设置与集成 → 问数与安全网关 → 新增映射」关联当前工作空间、问数用户、网关人员、Agent 和数据源。",
-  dbSetupBind:"请运维人员在问数服务器上使用 agentsql chatbi configure 写入个人绑定。完成后重新打开本页，选择数据源验证表和字段。",
+  dbSetupBind:"请运维人员在问数服务器执行 agentsql chatbi connect，核验可见字段并新增个人绑定，无需编写连接文件。重新读取数据源，检查访问后发起首问。要撤权，请在网关停用对应映射并复查。",
+  askChecked:'使用此数据源提问',
   dbSetupHint:"请勿把数据库密码、连接凭据或 Agent Key 填入问数对话或上传文件。",
 });
 Object.assign(copy['en'], {
@@ -193,7 +194,8 @@ Object.assign(copy['en'], {
   dbSetupRole:"The security gateway manages database connections. Ask an administrator to bind an existing source to your Q&A account.",
   dbSetupConnect:"Sign in to the gateway console (default port 7780). Under Data sources → Connect a database for Q&A, choose an existing connection or create a PostgreSQL or MySQL connection. After saving, select it and test it. Access still requires a grant.",
   dbSetupGrant:"Grant only required tables and columns to a dedicated read-only Agent. Under Settings & integrations → Q&A and Gateway → Add mapping, associate the workspace, Q&A user, gateway user, Agent and source.",
-  dbSetupBind:"Have operations provision the personal binding on the Q&A server with agentsql chatbi configure. Reopen this page and verify the tables and fields.",
+  dbSetupBind:"Have the operator run agentsql chatbi connect on the Q&A server to verify visible fields and create the mapping without a connection file. Check access, then ask a question. Disable the mapping in the gateway to revoke access and check again.",
+  askChecked:'Ask using this datasource',
   dbSetupHint:"Keep database passwords, connector credentials and Agent keys out of conversations and uploaded files.",
 });
 let modelDiscoveryRequest=null,modelDirty=false,modelAllowHTTP=false;
@@ -1061,6 +1063,25 @@ function renderAccessCheck(){
       const {state}=await api('/agentsql/access-status/'+encodeURIComponent(id));
       if(!active())return;
       result.textContent=t(state==='ready'?'readyBound':state==='denied'?'readyDenied':state==='unbound'?'readyMissing':'readyRetry');
+      if(state==='ready'){
+        const ask=node('button',t('askChecked'));
+        ask.type='button';ask.className='quiet';ask.id='ask-checked';
+        ask.onclick=()=>{
+          if(!active()||controller||ask.parentNode!==result)return;
+          const source=sourceList.find(s=>String(s.id)===id);
+          if(!source){result.textContent=t('readyMissing');return;}
+          const picker=$('datasource');
+          const options=sourceList.map(s=>{
+            const option=node('option',s.name+' · '+s.type);
+            option.value=String(s.id);return option;
+          });
+          picker.replaceChildren(...options);
+          picker.value=id;
+          if(picker.value!==id){result.textContent=t('readyRetry');return;}
+          $('new-chat').click();
+        };
+        result.append(document.createElement('br'),ask);
+      }
     }catch{if(active())result.textContent=t('readyRetry');}
     finally{if(active())select.disabled=action.disabled=false;}
   };

@@ -62,6 +62,22 @@ An operator with strategy, user and data source management can open Settings & i
 
 The confirmation is valid once for three minutes for the same operator and tenant. Preview again on failover, restart or policy changes. If the outcome is unclear, refresh the list before retrying. The web review covers new active mappings. Existing mappings use revision-checked edits. Protect the one-time connector credential and finish the Q&A-side binding below.
 
+### First connection without a private JSON file
+
+An operator with access to the configured Q&A service can inject `AGENTSQL_CHATBI_CONNECTOR_TOKEN` and `AGENTSQL_CHATBI_AGENT_KEY` into a short-lived local process using the deployment's secret manager. Never paste secrets into arguments, shell history, browser forms or support tickets. Replace all example IDs and the exact mapping name. Use an unused Q&A datasource ID and choose `pg` or `mysql`.
+
+```sh
+agentsql chatbi connect --config /etc/agentsql/chatbi.yaml --workspace 1 --user 2 --datasource 27 --name 'Sales PostgreSQL' --dialect pg --binding-id REPLACE_WITH_GATEWAY_BINDING_ID
+```
+
+This checks membership and visible columns, then creates an encrypted binding with its management audit. A failed check or existing binding stops creation. No business query runs. Remove the temporary environment after use. Keep the normal service configuration and model settings in place.
+
+1. In the browser, sign in as the mapped member and open **Datasources → Connect a database → Check access**. Click **Ask using this datasource**, send a small question and check the audit ID in the result.
+2. Check with a second member without that mapping. The source should be absent. A different existing grant needs a separate review.
+3. Disable the matching mapping in the gateway console. Verify that subsequent access checks and questions fail before removing the local binding with `revoke-binding` if needed.
+
+On the Android pilot, select a published metric, confirm its name, version and full authorized time range, then run it. There is no additional date filter. Canceling only closes the selection. If the definition changes, check the receipt and select the current version again.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

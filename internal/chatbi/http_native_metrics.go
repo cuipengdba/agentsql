@@ -9,6 +9,7 @@ import (
 
 type availableMetric struct {
 	metricRecord
+	TimeScope         string   `json:"time_scope"`
 	VerifiedQuestions []string `json:"verified_questions,omitempty"`
 }
 
@@ -70,6 +71,7 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 		if _, err := version.Definition.authorizedSQL(binding, columns); err == nil {
 			items = append(items, availableMetric{
 				metricRecord:      metricRecord{metricSelection{metric.ID, metric.Active}, version.Definition.Name},
+				TimeScope:         mobileMetricScope,
 				VerifiedQuestions: version.Definition.VerifiedQuestions,
 			})
 		}

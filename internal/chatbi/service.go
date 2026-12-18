@@ -919,7 +919,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		return Record{}, err
 	}
 	if requestID != "" {
-		if !validMobileRequestID(requestID) || p.EmbeddedApp != "" || chat.Origin != 0 || selected != nil || metric != nil {
+		if !validMobileRequestID(requestID) || p.EmbeddedApp != "" || chat.Origin != 0 || selected != nil {
 			return Record{}, ErrInvalidMetric
 		}
 		// The nonce and pending record use the same revision-checked write
