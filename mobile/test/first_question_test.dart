@@ -65,6 +65,20 @@ class Service {
         return ok([
           {'name': '合成订单', 'id': source},
         ]);
+      case '/qa/api/v1/chat/list':
+        final chat = {
+          'id': '321',
+          'datasource': source,
+          'brief': '先前订单',
+          'origin': 0,
+          'latest_record_time': '2026-12-17T10:30:00Z',
+        };
+        return ok([
+          chat,
+          {...chat, 'id': '322', 'datasource': '999'},
+          {...chat, 'id': '323', 'origin': 1},
+          {...chat, 'id': '324', 'embedded_app': '88'},
+        ]);
       case '/qa/api/v1/chat/start':
         expect(body!['datasource'], source);
         return ok({'id': '321', 'datasource': source});
@@ -92,6 +106,24 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test(
+    'continue only the chosen personal chat without starting a second one',
+    () async {
+      final svc = Service();
+      final (w, s) = await signIn(svc);
+      final chat = (await w.recent(s)).single;
+      expect(chat.title, '先前订单');
+      expect(svc.posts, isEmpty);
+      expect((await w.ask(s, '再按地区分组', resume: chat)).audit, 65001);
+      expect(svc.posts.single['chat_id'], '321');
+      expect(svc.paths.any((p) => p.endsWith('/start')), isFalse);
+      await w.recent(s);
+      await expectLater(w.ask(s, '旧选择', resume: chat), throwsA(isA<Problem>()));
+      expect(svc.posts.length, 1);
+      w.logout();
+      await expectLater(w.recent(s), throwsA(isA<Problem>()));
+    },
+  );
   test('only an absent request permits an explicit identical retry', () async {
     final svc = Service()..drop = true;
     final (w, s) = await signIn(svc);

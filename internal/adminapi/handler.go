@@ -93,6 +93,7 @@ func pingResult(started time.Time, err error) PingResult {
 }
 
 type Handler struct {
+	bindingReviews bindingReviewCache
 	deps           Deps
 	logger         zerolog.Logger
 	mux            *http.ServeMux
@@ -324,6 +325,8 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/managed-files/delete", handler.sqlbotManagedFileDelete)
 	mux.HandleFunc("GET /api/v1/integrations/sqlbot/bindings", handler.sqlbotBindingsList)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/bindings", handler.sqlbotBindingsCreate)
+	mux.HandleFunc("POST /api/v1/integrations/sqlbot/bindings/preview", handler.previewQABinding)
+	mux.HandleFunc("POST /api/v1/integrations/sqlbot/bindings/confirm", handler.confirmQABinding)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/export", handler.sqlbotBindingsExport)
 	mux.HandleFunc("GET /api/v1/integrations/sqlbot/bindings/{id}", handler.sqlbotBindingsGet)
 	mux.HandleFunc("PUT /api/v1/integrations/sqlbot/bindings/{id}", handler.sqlbotBindingsUpdate)

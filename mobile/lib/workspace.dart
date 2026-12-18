@@ -123,6 +123,12 @@ class Source {
   final String name;
 }
 
+class Conversation {
+  const Conversation._(this.id, this.source, this.title, this.updated);
+  final String id, source, title;
+  final DateTime updated;
+}
+
 class Answer {
   Answer(this.audit, this.fields, this.rows, this.truncated);
   final int audit;
@@ -237,21 +243,87 @@ class Workspace {
     }
   }
 
-  Future<Answer> ask(Source source, String question) async {
+  final _recent = <String, Conversation>{};
+
+  Future<List<Conversation>> recent(Source source) async {
+    if (_busy || hasPending) throw const Problem('请先确认当前查询状态。');
+    _busy = true;
+    _recent.clear();
+    try {
+      final items = await _api('chat/list');
+      if (items is! List) throw const Problem('读取对话记录失败。');
+      final choices = <Conversation>[];
+      for (final row in items) {
+        if (row is! Json ||
+            row['datasource'] != source.id ||
+            row['origin'] != 0 ||
+            row['embedded_app'] != null ||
+            row['visitor_scope'] != null)
+          continue;
+        final stamp = DateTime.tryParse(
+          row['latest_record_time']?.toString() ?? '',
+        );
+        final name = row['brief'];
+        if (stamp == null || name is! String) continue;
+        final label = name
+            .replaceAll(
+              RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'),
+              ' ',
+            )
+            .trim();
+        choices.add(
+          Conversation._(
+            validID(row['id']),
+            source.id,
+            label.isEmpty
+                ? '未命名对话'
+                : String.fromCharCodes(label.runes.take(60)),
+            stamp,
+          ),
+        );
+      }
+      choices.sort((a, b) => b.updated.compareTo(a.updated));
+      for (final c in choices.take(20)) {
+        if (_recent.containsKey(c.id)) {
+          _recent.clear();
+          throw const Problem('对话编号冲突，请重新读取。');
+        }
+        _recent[c.id] = c;
+      }
+      return List.unmodifiable(_recent.values);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<Answer> ask(
+    Source source,
+    String question, {
+    Conversation? resume,
+  }) async {
     if (_busy || hasPending) throw const Problem('正在查询，请稍等。');
     final text = question.trim();
     if (text.isEmpty || utf8.encode(text).length > 16000)
       throw const Problem('请检查问题长度。');
     _busy = true;
     try {
-      final chat = await _api('chat/start', {
-        'datasource': source.id,
-        'question': text,
-        'origin': 0,
-      });
-      if (chat is! Json || chat['datasource'] != source.id)
-        throw const Problem('会话与数据源不一致。');
-      final chatId = validID(chat['id']);
+      final String chatId;
+      if (resume != null) {
+        if (resume.source != source.id ||
+            !identical(_recent[resume.id], resume)) {
+          throw const Problem('请在当前数据源下重新选择对话。');
+        }
+        chatId = validID(resume.id);
+      } else {
+        final chat = await _api('chat/start', {
+          'datasource': source.id,
+          'question': text,
+          'origin': 0,
+        });
+        if (chat is! Json || chat['datasource'] != source.id)
+          throw const Problem('会话与数据源不一致。');
+        chatId = validID(chat['id']);
+      }
       final rng = Random.secure();
       final key = List.generate(
         16,
@@ -375,6 +447,7 @@ class Workspace {
 
   void logout() {
     ++_epoch;
+    _recent.clear();
     _pending = null;
     _retry = false;
     _confirmed = false;

@@ -52,6 +52,16 @@ Use the v7.2 pilot with a matching server. Check the receipt in the same session
 
 In the gateway admin console open Data sources → Connect a database for Q&A. Select a PostgreSQL or MySQL source from the current page or create one. Enter the host, port, database, read-only account, password and applicable TLS settings in the gateway only. After saving, find the source on its page, select it and test it. For a failed test check network access, port, certificate and credentials. Success only confirms connectivity. Grant least privilege to the Agent, bind the member and check access from the Q&A web console.
 
+### Continue a web conversation on the phone
+
+In the Android pilot, select a granted source, tap Continue an existing conversation, select one of the 20 most recent personal chats and ask a follow-up. Listing conversations never reruns a question or sends historical results to the phone. The server checks identity, source and usable context again before answering. Reselect the chat after switching sources or locking the app. Physical devices have not been tested.
+
+### Review a new personal mapping in the gateway
+
+An operator with strategy, user and data source management can open Settings & integrations → Q&A and Gateway → Add mapping. Choose the member, dedicated read-only Agent, data source and schema. Verify the Q&A workspace and member IDs. Enable the new mapping and submit to preview the table and column policies, row filter indicators and mask rule count. Check the scope before confirming. The preview describes configuration. The gateway decides access again at execution. Configure grants first if none apply.
+
+The confirmation is valid once for three minutes for the same operator and tenant. Preview again on failover, restart or policy changes. If the outcome is unclear, refresh the list before retrying. The web review covers new active mappings. Existing mappings use revision-checked edits. Protect the one-time connector credential and finish the Q&A-side binding below.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.

@@ -19,7 +19,7 @@ func TestMobileFirstQuestionHTTPS(t *testing.T) {
 		t.Skip("run with AGENTSQL_TEST_DART set to the Dart executable")
 	}
 	svc, _, gateway, _, _ := serviceFixture(t)
-	h, err := NewHandler(svc, "v7.2.0")
+	h, err := NewHandler(svc, "v7.3.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestMobileFirstQuestionHTTPS(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("mobile transport: %v: %s", err, out)
 	}
-	if gateway.queries != 1 {
-		t.Fatalf("controlled queries = %d, want 1", gateway.queries)
+	if gateway.queries != 2 {
+		t.Fatalf("controlled queries = %d, want 2", gateway.queries)
 	}
 }

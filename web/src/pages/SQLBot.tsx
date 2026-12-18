@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listAgents, rotateAgentKey } from "@/api/agents";
 import { listDatasources } from "@/api/datasources";
 import { currentPrincipal, listUsers, type UserView } from "@/api/governance";
-import { createSQLBotBinding, deleteSQLBotBinding, diagnoseSQLBotBinding, exportSQLBotConfig, listSQLBotBindings, rotateSQLBotConnector, updateSQLBotBinding, type SQLBotBinding, type SQLBotBindingInput, type SQLBotDiagnostics } from "@/api/sqlbot";
+import { reviewQABinding, confirmQABinding, type BindingReview, createSQLBotBinding, deleteSQLBotBinding, diagnoseSQLBotBinding, exportSQLBotConfig, listSQLBotBindings, rotateSQLBotConnector, updateSQLBotBinding, type SQLBotBinding, type SQLBotBindingInput, type SQLBotDiagnostics } from "@/api/sqlbot";
 import type { AgentView, DatasourceView } from "@/api/types";
 import { PageContainer } from "@/components/PageContainer";
 import { localeText, useLocaleStore } from "@/i18n/locale";
@@ -38,6 +38,7 @@ export function SQLBot() {
   const [sources, setSources] = useState<DatasourceView[]>([]);
   const [users, setUsers] = useState<UserView[]>([]);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<BindingReview | null>(null);
   const [editing, setEditing] = useState<SQLBotBinding | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [credential, setCredential] = useState<{ name: string; value: string } | null>(null);
@@ -60,6 +61,7 @@ export function SQLBot() {
     try { await action(); } catch { /* API client reports the failure. */ } finally { setBusy(false); }
   };
   const openForm = (binding?: SQLBotBinding) => {
+    setReview(null);
     setEditing(binding || null);
     form.resetFields();
     const suffix = crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -70,7 +72,13 @@ export function SQLBot() {
     const input = { ...values, numeric_columns: values.numeric_columns || [], revision: editing?.revision || 0 };
     if (editing) await updateSQLBotBinding(editing.id, input);
     else {
-      const created = await createSQLBotBinding(input);
+      if (input.enabled && !review) {
+        setReview(await reviewQABinding(input));
+        return;
+      }
+      const created = input.enabled && review
+        ? await confirmQABinding(review.ticket).finally(() => setReview(null))
+        : await createSQLBotBinding(input);
       setCredential({ name: created.binding.connector_token_env, value: created.connector_token });
     }
     setFormOpen(false); form.resetFields(); setExportText(""); await refresh();
@@ -113,8 +121,8 @@ export function SQLBot() {
         {exportText ? <><Input.TextArea readOnly rows={12} value={exportText} aria-label={tr("SQLBot 配置 JSON", "SQLBot configuration JSON")} style={{ marginTop: 12, fontFamily: "monospace" }} /><Space style={{ marginTop: 8 }}><Button onClick={download}>{tr("下载配置", "Download configuration")}</Button><Text copyable={{ text: exportText }}>{tr("复制配置", "Copy configuration")}</Text></Space></> : null}
       </Card>
     </Space>
-    <Modal title={editing ? tr("编辑 SQLBot 映射", "Edit SQLBot mapping") : tr("新增 SQLBot 映射", "Add SQLBot mapping")} open={formOpen} onCancel={() => { setFormOpen(false); form.resetFields(); }} onOk={() => form.submit()} confirmLoading={busy} width={660} destroyOnClose>
-      <Form form={form} layout="vertical" onFinish={(values) => void save(values)}>
+    <Modal title={editing ? tr("编辑 SQLBot 映射", "Edit SQLBot mapping") : tr("新增 SQLBot 映射", "Add SQLBot mapping")} open={formOpen} okText={review ? tr("确认绑定", "Confirm mapping") : undefined} onCancel={() => { if (busy) return; setReview(null); setFormOpen(false); form.resetFields(); }} onOk={() => { if (!busy) form.submit(); }} confirmLoading={busy} width={660} destroyOnClose>
+      <Form form={form} layout="vertical" disabled={busy || !!review} onFinish={(values) => !busy && void save(values)}>
         <Form.Item name="workspace_id" label={tr("SQLBot 工作空间 ID", "SQLBot workspace ID")} rules={[{ required: true, pattern: /^[1-9][0-9]{0,18}$/ }]}><Input /></Form.Item>
         <Form.Item name="datasource_name" label={tr("SQLBot 数据源名称（精确匹配）", "SQLBot datasource name (exact match)")} rules={[{ required: true, max: 200 }]}><Input /></Form.Item>
         <Form.Item name="sqlbot_user_id" label={tr("SQLBot 用户 ID", "SQLBot user ID")} rules={[{ required: true, pattern: /^[1-9][0-9]{0,18}$/ }]}><Input /></Form.Item>
@@ -127,6 +135,23 @@ export function SQLBot() {
         <Form.Item name="connector_token_env" label={tr("连接凭据环境变量名称", "Connector credential environment variable")} rules={[{ required: true, pattern: /^[A-Z_][A-Z0-9_]{0,95}$/ }]}><Input /></Form.Item>
         <Form.Item name="enabled" label={tr("启用映射", "Enable mapping")} valuePropName="checked"><Switch /></Form.Item>
       </Form>
+      {review && <section aria-live="polite" style={{ marginTop: 12 }}>
+        <Alert type="info" showIcon message={tr("核对本次映射", "Review this mapping")}
+          description={tr("以下是当前只读权限和策略。映射不会增加授权，每次查询仍由网关重新判定。请在三分钟内确认。", "These are the current read-only permissions and policies. The gateway rechecks each query. Confirm within three minutes. No additional privileges are granted.")} />
+        <Descriptions column={1} size="small" bordered items={[
+          { key: "member", label: tr("工作空间 / 问数用户 / 网关用户", "Workspace / Q&A user / gateway user"), children: [review.workspace_id,review.sqlbot_user_id,review.agentsql_user_id].join(" / ") },
+          { key: "agent", label: tr("只读 Agent / 数据源 / 模式", "Read-only Agent / data source / schema"), children: [review.agent_id,review.datasource_id,review.schema_name].join(" / ") },
+          { key: "expiry", label: tr("确认截止时间", "Confirm before"), children: new Date(review.expires_at).toLocaleString() },
+          { key: "masks", label: tr("脱敏规则数", "Mask rules"), children: review.mask_count },
+        ]} />
+        <Table size="small" rowKey="id" dataSource={review.policies} pagination={{pageSize:5}} columns={[
+          { title:tr("对象","Object"), render:(_,row)=>row.object_type+" · "+row.object_name },
+          { title:tr("动作","Action"), dataIndex:"action" },
+          { title:tr("输出列","Output columns"),render:(_,row)=>row.output_columns?.join(", ") || (row.column_scope ? tr("按列策略核验","Check column rules") : tr("未指定列","Unspecified")) },
+          { title:tr("行过滤","Row filter"),render:(_,row)=>row.row_filter ? tr("有","Yes") : tr("无","No") },
+        ]}/>
+        <Button disabled={busy} onClick={()=>setReview(null)}>{tr("返回修改", "Back to edit")}</Button>
+      </section>}
     </Modal>
     <Modal title={tr("保存本次凭据", "Save this credential")} open={credential !== null} footer={<Button onClick={() => setCredential(null)}>{tr("已保存，关闭", "Saved, close")}</Button>} onCancel={() => setCredential(null)} destroyOnClose>
       <Alert showIcon type="warning" message={tr("凭据仅显示一次，请安全保存；不要放入配置 JSON、聊天或日志。", "This credential is shown once. Store it securely; do not put it in configuration JSON, chat or logs.")} />
