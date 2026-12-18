@@ -41,7 +41,7 @@ class Service {
     if (uri.path == '/qa/healthz') {
       expect(token, isNull);
       expect(body, isNull);
-      return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.8.0'};
+      return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.10.0'};
     }
     if (uri.path == '/qa/api/v1/agentsql/login') {
       expect(token, isNull);
@@ -86,6 +86,7 @@ class Service {
         return ok([
           {'id': screen, 'name': '本周销售'},
         ]);
+      case '/qa/api/v1/agentsql/mobile/shared-screens/$screen':
       case '/qa/api/v1/agentsql/mobile/screens/$screen':
         if (refresh != null) return refresh!.future;
         return ok({
@@ -157,8 +158,47 @@ Future<(Workspace, Source)> signIn(Service svc) async {
 }
 
 void main() {
+  test(
+    'shared links never redirect the session, grant access or cache answers',
+    () async {
+      final svc = Service();
+      final (w, _) = await signIn(svc);
+      const origin = 'https://example.invalid';
+      const key = 'shared_dashboard=${Service.screen}';
+      const url = '$origin/?$key&lang=zh-CN';
+      final before = svc.paths.length;
+      for (final bad in [
+        'http://example.invalid/?$key',
+        '$origin.evil/?$key',
+        '$origin:444/?$key',
+        '$origin/other/?$key',
+        '$origin/../?$key',
+        'https://user@example.invalid/?$key',
+        '$url&$key',
+        '$url&token=123',
+        '$url#123',
+      ]) {
+        await expectLater(w.openShared(bad), throwsA(isA<Problem>()));
+      }
+      expect(svc.paths, hasLength(before));
+      final shared = await w.openShared(url);
+      expect(shared.ref.shared, isTrue);
+      expect(shared.cards.last.answer.audit, 65002);
+      svc.missingAudit = true;
+      await expectLater(w.openScreen(shared.ref), throwsA(isA<Problem>()));
+      svc.refresh = Completer<Json>()..complete({'code': 404, 'data': null});
+      await expectLater(w.openScreen(shared.ref), throwsA(isA<Problem>()));
+      expect(
+        svc.paths.skip(before),
+        everyElement(
+          '/qa/api/v1/agentsql/mobile/shared-screens/${Service.screen}',
+        ),
+      );
+      expect(svc.paths, hasLength(before + 3));
+    },
+  );
   test('an offline check or unsupported rollback clears a previously approved login', () async {
-    var version = '7.7.0';
+    var version = '7.9.0';
     var online = true;
     var attempts = 0;
     final w = Workspace(
@@ -172,16 +212,16 @@ void main() {
         return {'service': 'chatbi', 'status': 'ok', 'version': version};
       },
     );
-    expect(await w.inspect(), '7.7.0');
+    expect(await w.inspect(), '7.9.0');
     online = false;
     await expectLater(w.inspect(), throwsA(isA<Problem>()));
     await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
     online = true;
     for (final old in [
       'v6.20.0',
-      'v7.6.0',
+      'v7.8.0',
       'v8.0.0',
-      '7.7.0-test',
+      '7.9.0-test',
       '7.07.0',
       '',
     ]) {
@@ -189,7 +229,7 @@ void main() {
       await expectLater(w.inspect(), throwsA(isA<Problem>()));
       await expectLater(w.login('member', 'test'), throwsA(isA<Problem>()));
     }
-    version = 'v7.8.0';
+    version = 'v7.10.0';
     expect(await w.inspect(), version);
     expect(attempts, 9);
   });
@@ -494,7 +534,7 @@ void main() {
         home,
         exchange: (uri, token, body) async {
           if (uri.path.endsWith('/healthz'))
-            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.7.0'};
+            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.9.0'};
           if (uri.path.endsWith('/login')) return ok({'access_token': 'older'});
           if (uri.path.endsWith('/logout') && token == 'older') {
             closed.complete();
@@ -518,7 +558,7 @@ void main() {
         home,
         exchange: (uri, token, body) async {
           if (uri.path.endsWith('/healthz'))
-            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.7.0'};
+            return {'service': 'chatbi', 'status': 'ok', 'version': 'v7.9.0'};
           if (uri.path.endsWith('/login')) return login.future;
           if (uri.path.endsWith('/logout') && token == 'late') {
             released.complete();

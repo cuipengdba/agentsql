@@ -92,7 +92,9 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
 
   List<ScreenRef>? boards;
   PersonalScreen? screen;
+  final invite = TextEditingController();
   void closeScreens() {
+    invite.clear();
     screen = null;
     boards = null;
   }
@@ -113,7 +115,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     epoch++;
     workspace?.logout();
-    for (final c in [address, account, password, question]) {
+    for (final c in [address, account, password, question, invite]) {
       c.dispose();
     }
     super.dispose();
@@ -350,7 +352,7 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
     if (screen case final value?) ...[
       Text(value.ref.name, style: lead),
       Text(
-        '个人大屏 · 修订 ${value.revision} · ${value.cards.length} 张卡片',
+        '${value.ref.shared ? '共享看板 · 按我的权限' : '个人大屏'} · 修订 ${value.revision} · ${value.cards.length} 张卡片',
         style: note,
       ),
       OutlinedButton.icon(
@@ -378,6 +380,33 @@ class _DeskState extends State<Desk> with WidgetsBindingObserver {
           onPressed: busy ? null : () => openBoard(current, ref),
           child: Text(ref.name),
         ),
+      gap,
+      const Divider(),
+      Text('同事分享的看板', style: lead),
+      const Text('请先让同事在网页仪表板中邀请你。链接只用于定位看板，数据按你的权限重新查询。', style: note),
+      gap,
+      TextField(
+        controller: invite,
+        enabled: !busy,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(labelText: '粘贴看板分享链接'),
+      ),
+      FilledButton.icon(
+        icon: const Icon(Icons.people_outline),
+        label: const Text('查看共享看板'),
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                final link = invite.text;
+                invite.clear();
+                final result = await current.openShared(link);
+                return () {
+                  screen = result;
+                };
+              }),
+      ),
     ],
   ];
 

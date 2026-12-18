@@ -218,6 +218,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/screen-sources/{chat}", h.boundedHistory(h.screenSources))
 	h.mux.HandleFunc("POST /api/v1/agentsql/mobile/screens", h.boundedHistory(h.createMobileScreen))
 	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/screens/{id}", h.boundedHistory(h.mobileScreen))
+	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/shared-screens/{id}", h.boundedHistory(h.mobileSharedScreen))
 	h.mux.HandleFunc("GET /api/v1/system/data-training/template", h.auth(h.exampleTemplate))
 	h.mux.HandleFunc("GET /api/v1/system/data-training/export", h.auth(h.exampleExport))
 	h.mux.HandleFunc("POST /api/v1/system/data-training/uploadExcel", h.bounded(h.auth(h.exampleUpload)))

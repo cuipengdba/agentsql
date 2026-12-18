@@ -93,6 +93,8 @@ Choose My BI screens on Android. The list shows only private boards for the curr
 
 Android enterprise distribution is available. Installation, in-place updates, camera scanning and network changes remain untested on physical devices. No iOS package is available yet. Send OS, client and server versions with redacted errors only. Omit credentials, tokens and business data.
 
+**Open a shared board on Android.** Use matching client and service versions from v7.9. The owner saves an eligible dashboard in the web UI, invites named workspace members and copies its link. Sign in to the same enterprise, paste the link in My BI screens and open the shared board. Each open and refresh uses the viewer's permissions. Only eligible single-table PostgreSQL charts are supported. Personal result cards do not become shared charts automatically. If a card fails, the entire board stays hidden. Check the invitation with the owner and your source binding and table and column permissions with an administrator. Do not send session tokens.
+
 ### Check access and revoke an Android session
 
 In **Data sources → Connect a database**, select a bound source and check access. A successful read of visible schema metadata does not grant access or run a business query. If nothing is listed, request a personal binding in this workspace. For denied access, ask the administrator to review the source mapping and table or column grants. If the check is inconclusive, retry later or ask operations to check gateway availability.
