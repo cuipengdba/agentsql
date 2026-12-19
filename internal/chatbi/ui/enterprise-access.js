@@ -44,9 +44,11 @@ export function parseDirectory(kind, text) {
 // Validate references before replacing the draft. No implicit cascading deletion.
 export function policyIssue(policy) {
   if (!policy || Object.keys(limits).some(k => !Array.isArray(policy[k]) || policy[k].length > limits[k])) return 'limit';
-  const {departments,roles,members,resources,grants} = policy;
+  const {departments,roles,members,resources,grants,templates=[]} = policy;
+  if (!Array.isArray(templates) || templates.length > 128) return 'templateLimit';
+  if (!unique(templates.map(row=>row.id))) return 'duplicate';
   if (Object.keys(fields).some(k => !unique(policy[k].map(rowID)))) return 'duplicate';
-  for (const row of [...departments,...roles]) {
+  for (const row of [...departments,...roles,...templates]) {
     if (!key(row.id) || typeof row.name !== 'string' || !row.name || row.name.trim() !== row.name ||
         /[\u0000-\u001f]/.test(row.name) || new TextEncoder().encode(row.name).length > 128) return 'key';
   }
@@ -71,8 +73,12 @@ export function policyIssue(policy) {
   }
   for (const g of grants) {
     const group = g.subject_type === 'user' ? members : g.subject_type === 'role' ? roles : departments;
-    if (!types.includes(g.subject_type) || !matchID(group,g.subject_id) || !scopes.includes(g.scope) ||
-        !Array.isArray(g.resource_ids) || !g.resource_ids.length || !unique(g.resource_ids)) return 'reference';
+    if (!types.includes(g.subject_type) || !matchID(group,g.subject_id)) return 'reference';
+    if (g.template_id !== undefined && (!key(g.template_id) || !matchID(templates,g.template_id) ||
+        g.scope !== undefined || g.resource_ids !== undefined)) return 'templateReference';
+  }
+  for (const g of [...templates,...grants.filter(item=>item.template_id===undefined)]) {
+    if (!scopes.includes(g.scope) || !Array.isArray(g.resource_ids) || !g.resource_ids.length || !unique(g.resource_ids)) return 'reference';
     for (const name of g.resource_ids) {
       const r = matchID(resources,name);
       if (!r) return 'reference';
@@ -82,6 +88,11 @@ export function policyIssue(policy) {
   return '';
 }
 
+function resolvedGrant(policy, grant) {
+  if (!grant.template_id) return grant;
+  const template = matchID(policy.templates,grant.template_id);
+  return {...grant,scope:template.scope,resource_ids:template.resource_ids};
+}
 function isState(state) {
   return Number.isSafeInteger(state?.revision) && state.revision >= 0 && !policyIssue(state.policy);
 }
@@ -99,7 +110,8 @@ export function reviewDraft(state) {
   }
   const byTable = new Map(resources.map(r=>[r.id,r.datasource_id]));
   const bindings = new Set(),expected = new Map();
-  for (const g of grants) {
+  for (const grant of grants) {
+    const g = resolvedGrant(state.policy,grant);
     const targets = members.filter(m => {
       if (g.subject_type === 'user') return g.subject_id === m.user_id;
       if (g.subject_type === 'role') return m.role_ids.includes(g.subject_id);
@@ -132,7 +144,29 @@ function isPreview(data, request, expected) {
         expected.get(pair).scope !== d.scope || expected.get(pair).count !== d.value_count) return false;
     seen.add(pair);
   }
-  return true;
+  return impactMatches(data,expected);
+}
+
+// A missing or contradictory impact report cannot be confirmed. Removed pairs
+// need not appear in the new directory. A transfer may keep the same key count.
+export function impactMatches(data,expected) {
+  if (!Array.isArray(data.changes) || data.changes.length > 2048) return false;
+  const users = new Set(), seen = new Set();
+  for (const item of data.changes) {
+    const pair = item.user_id+'/'+item.resource_id;
+    const after = expected.get(pair);
+    if (!id(item.user_id) || !key(item.resource_id) || seen.has(pair) ||
+        !['added','changed','removed'].includes(item.change)) return false;
+    if (item.change === 'added') {
+      if (item.before_scope !== '' || item.before_count !== 0) return false;
+    } else if (!scopes.includes(item.before_scope) || !Number.isInteger(item.before_count) || item.before_count < 1 || item.before_count > 100) return false;
+    if (item.change === 'removed') {
+      if (after || item.after_scope !== '' || item.after_count !== 0) return false;
+    } else if (!after || after.scope !== item.after_scope || after.count !== item.after_count) return false;
+    users.add(item.user_id);
+    seen.add(pair);
+  }
+  return users.size === data.affected_users;
 }
 
 export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,language}) {
@@ -212,7 +246,7 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
   }
   const kinds = () => ({
     departments:tr('部门','Departments'),roles:tr('业务角色','Business roles'),members:tr('员工','Staff'),
-    resources:tr('隔离表','Tables'),grants:tr('批量授权','Grants'),preview:tr('预览与提交','Review')
+    resources:tr('隔离表','Tables'),templates:tr('授权模板','Templates'),grants:tr('批量授权','Grants'),preview:tr('预览与提交','Review')
   });
   const typeName = type => ({
     user:tr('用户','User'),role:tr('角色','Role'),department:tr('指定部门员工','Department members'),
@@ -231,6 +265,9 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
   });
   const messages = () => ({
     loading:tr('正在读取当前工作空间的策略…','Loading this workspace policy…'),
+    templateLimit:tr('最多可创建 128 份授权模板。','Create up to 128 templates.'),
+    templateReference:tr('请先解除引用此模板的授权。模板授权不能同时指定其他范围或表。','Remove references first. Template grants cannot include separate tables or scopes.'),
+    templateTables:tr('请为模板至少选择一张表。','Select at least one table for the template.'),
     size:tr('策略连同确认信息超过 64 KiB，请精简记录或合并重复授权。','Policy and confirmation exceed 64 KiB. Reduce entries or consolidate grants.'),
     unmatched:tr('所选角色或部门中没有可匹配的员工，请检查员工归属。','A selected role or department has no matching members. Check assignments.'),
     expanded:tr('预览最多支持 100 组员工与数据源关联、1024 个有效授权。','Review supports up to 100 user–datasource pairs and 1,024 effective decisions.'),
@@ -253,7 +290,7 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
     column:tr('所选表缺少该范围需要的隔离列。','A selected table lacks the isolation column for this scope.'),
     table:tr('请检查数据源 ID、模式、表名和隔离列。两列至少填一列，且不得重名。','Check datasource ID, schema, table and isolation columns. Supply at least one column. Names must differ.'),
     key:tr('标识须为 1–64 位英文、数字、点、下划线或短横线。名称最长 128 字节。','Use 1–64 letters, numbers, dots, underscores or hyphens for IDs. Names allow up to 128 bytes.'),
-    reference:tr('请先处理引用此项的授权、员工或子部门。','Resolve references in grants, staff or subdepartments first.'),
+    reference:tr('请先处理引用此项的模板、授权、员工或子部门。','Resolve references in templates, grants, staff or subdepartments first.'),
     format:tr('请按列顺序粘贴。用制表符或英文逗号分隔，保留空列，不含引号或公式。','Paste tab- or comma-separated rows in column order. Keep empty fields. No quotes or formulas.'),
     limit:tr('检查内容和上限。最多 100 部门、100 角色、100 员工、128 表、256 组授权。','Check input. Limits are 100 departments, 100 roles, 100 staff, 128 tables and 256 grants.')
   });
@@ -494,6 +531,61 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
     else render();
     return box;
   }
+  function templates(c) {
+    const p = c.state.policy, rows = p.templates || [];
+    const edit = index => {
+      if (!valid(c) || c.busy || c.locked) return;
+      c.editor = {index,kind:'templates'};
+      draw(c);
+    };
+    const header = block('bar',node('h2',tr('授权模板','Access templates')+' · '+rows.length+' / 128'),
+      button(tr('新建模板','New template'),()=>edit(-1),'primary'));
+    const panel = block('panel',header,
+      node('p',tr('模板只定义授权表和行范围。仅创建模板不会授权任何人。编辑后，所有引用它的授权将按新定义重新预览。','Templates describe tables and row scope. They grant no access until assigned. Edits affect every group referencing the template.')));
+    const references = id => p.grants.filter(g=>g.template_id===id).length;
+    if (c.editor) {
+      header.hidden=true;
+      const index=c.editor.index, entry=rows[index];
+      const form=node('form',undefined,'ea-form');
+      const code=node('input'),title=node('input');
+      code.value=entry?.id || '';code.name='id';code.readOnly=!!entry;
+      title.value=entry?.name || '';title.name='name';
+      code.required=title.required=true;
+      code.maxLength=64;title.maxLength=128;
+      const scope=select(scopes.map(s=>[s,scopeName(s)]),entry?.scope||'self');
+      const chosen=new Set(entry?.resource_ids || []);
+      const save=node('button',tr('加入草稿','Save to draft'),'primary');
+      save.type='submit';
+      form.append(block('fields',label(tr('模板标识','Template ID'),code),label(tr('模板名称','Template name'),title)),
+        label(tr('行范围','Row scope'),scope),
+        selection(tr('目标表','Target tables'),p.resources.map(r=>[r.id,tableName(r)]),chosen));
+      if (entry) form.append(node('strong',tr('引用此模板的授权组数 · ','Referencing grant groups · ')+references(entry.id)));
+      form.append(block('actions',save,button(tr('取消','Cancel'),()=>navigate(c,'templates'))));
+      form.onsubmit=e=>{
+        e.preventDefault();
+        if (!chosen.size) return notify(c,'templateTables',true);
+        const draft=rows.slice();
+        draft[index<0?draft.length:index]={id:code.value.trim(),name:title.value.trim(),scope:scope.value,resource_ids:[...chosen]};
+        update(c,'templates',draft);
+      };
+      panel.append(form);
+      return panel;
+    }
+    const values=rows.map((row,i)=>{
+      const count=references(row.id);
+      const remove=button(tr('移除','Remove'),()=>{
+        if (count || !valid(c) || !window.confirm(tr('从草稿移除此模板？','Remove this template from the draft?'))) return;
+        update(c,'templates',rows.filter((_,n)=>n!==i));
+      },'ea-danger');
+      remove.disabled=count>0;
+      return [nameOf(row),scopeName(row.scope),row.resource_ids.map(id=>tableName(matchID(p.resources,id))).join(', '),
+        count,block('actions',button(tr('编辑','Edit'),()=>edit(i)),remove)];
+    });
+    panel.append(table([tr('模板','Template'),tr('行范围','Rows'),tr('目标表','Tables'),tr('引用组数','Groups'),tr('操作','Actions')],values,
+      tr('还没有模板。先配置隔离表，再创建可复用的范围。','No templates yet. Configure a protected table first.')),
+      node('small',tr('已有引用时无法删除模板。请先在批量授权中撤销引用。','Remove all references in Grants before deleting a template.')));
+    return panel;
+  }
   function grants(c) {
     const p = c.state.policy;
     const kind = select(types.map(t => [t,typeName(t)]),'user');
@@ -505,11 +597,30 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       members.replaceChildren(selection(tr('授权对象','Recipients'),recipients(c,kind.value),people));
     };
     kind.onchange();
+    const template = select([['',tr('手动选择范围和表','Select rows and tables manually')],...(p.templates||[]).map(row=>[row.id,nameOf(row)])]);
+    const manual=selection(tr('目标表','Target tables'),p.resources.map(r=>[r.id,tableName(r)]),chosen);
+    const summary=block('panel');
+    template.onchange=()=>{
+      const row=matchID(p.templates||[],template.value);
+      manual.hidden=scope.disabled=!!row;
+      summary.hidden=!row;
+      if (row) {
+        scope.value=row.scope;
+        summary.replaceChildren(node('strong',nameOf(row)),node('span',scopeName(row.scope)),
+          ...row.resource_ids.map(id=>node('span',tableName(matchID(p.resources,id)))));
+      }
+    };
+    template.onchange();
     function add() {
       if (!valid(c)) return;
-      if (!people.size || !chosen.size) return notify(c,'empty',true);
+      if (!people.size || (!template.value && !chosen.size)) return notify(c,'empty',true);
       const proposed = structuredClone(p.grants);
       for (const ref of people) {
+        if (template.value) {
+          if (!proposed.some(g=>g.subject_type===kind.value && g.subject_id===ref && g.template_id===template.value))
+            proposed.push({subject_type:kind.value,subject_id:ref,template_id:template.value});
+          continue;
+        }
         const existing = proposed.find(g => g.subject_type === kind.value && g.subject_id === ref && g.scope === scope.value);
         if (existing) existing.resource_ids = [...new Set([...existing.resource_ids,...chosen])];
         else proposed.push({subject_type:kind.value,subject_id:ref,scope:scope.value,resource_ids:[...chosen]});
@@ -517,11 +628,13 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       update(c,'grants',proposed);
     }
     const controls = block('panel',
+      label(tr('使用模板','Apply a template'),template),
       block('fields',label(tr('按什么选人','Select recipients by'),kind),label(tr('每位员工能看哪些行','Rows each recipient can see'),scope)),
       node('p',tr('选人决定授权给谁。行范围按每位员工自己的归属部门计算。同一人同一张表只能有一种范围。','Recipient selection and row scope are separate. Scope uses each employee’s own department. One scope per user and table.')),
-      block('split',members,selection(tr('目标表','Target tables'),p.resources.map(r=>[r.id,tableName(r)]),chosen)),
+      block('split',members,block('stack',manual,summary)),
       block('actions',button(tr('加入授权草稿','Add grants to draft'),add,'primary')));
-    const rows = p.grants.map((g,i) => {
+    const rows = p.grants.map((item,i) => {
+      const g=resolvedGrant(p,item);
       const who = recipients(c,g.subject_type).find(([v])=>v === g.subject_id)[1];
       const names = g.resource_ids.map(id => tableName(matchID(p.resources,id)));
       const remove = () => {
@@ -529,7 +642,9 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
           update(c,'grants',p.grants.filter((_,n)=>n!==i));
       };
       const targets = block('targets');
+      if (g.template_id) targets.append(node('strong',tr('模板 · ','Template · ')+nameOf(matchID(p.templates,g.template_id))));
       for (const [n,text] of names.entries()) {
+        if (g.template_id) { targets.append(node('span',text)); continue; }
         const revokeOne = () => {
           if (names.length === 1) return remove();
           if (!valid(c) || !window.confirm(tr('从这组授权中撤下该表？','Remove this table from the group?'))) return;
@@ -598,8 +713,22 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
     submit.disabled = true;
     const confirm = check(tr('我已核对当前工作空间和预览结果。同意按默认拒绝策略执行，撤销全部授权后也不退出管控。','I reviewed this workspace and the preview. I accept default denial, even after all grants are revoked.'),
       false,on=>{proof.confirmed=on;submit.disabled=!on;});
-    const changed = node('h2',tr('有效授权 ','Effective decisions ')+rows.length+tr(' · 移除 ',' · Removed ')+result.removed);
-    return block('panel',changed,node('p',tr('匹配键数表示允许的员工或部门键数量，并非业务行数。预览十分钟有效。','Key count refers to employee or department keys, not database rows. Preview expires in ten minutes.')),
+    const labels={added:tr('新增','Added'),changed:tr('变更','Changed'),removed:tr('撤回','Revoked')};
+    const totals={added:0,changed:0,removed:0};
+    const scopeText=(scope,count)=>scope ? scopeName(scope)+' · '+count : '—';
+    const changes=result.changes.map(item=>{
+      totals[item.change]++;
+      const member=matchID(p.members,item.user_id);
+      const resource=matchID(p.resources,item.resource_id);
+      return [labels[item.change],member?staffName(c,member):'#'+item.user_id,resource?tableName(resource):item.resource_id,
+        scopeText(item.before_scope,item.before_count),scopeText(item.after_scope,item.after_count)];
+    });
+    const summary=Object.keys(totals).map(k=>labels[k]+' '+totals[k]).join(' · ');
+    const impact=block('stack',node('h2',tr('影响员工 ','Affected staff ')+result.affected_users+' · '+summary),
+      node('small',tr('范围和键数相同也可能有变化，如部门调动或绑定更新。变更清单只列范围和键数，不展示实际键值。','A transfer or binding change may keep the same scope and key count. Only scope and counts are shown.')),
+      table([tr('变化','Change'),tr('员工','Staff'),tr('表','Table'),tr('调整前','Before'),tr('调整后','After')],changes,tr('有效授权无变化。','No changes to effective grants.')));
+    const changed = node('h2',tr('有效授权 ','Effective decisions ')+rows.length);
+    return block('panel',impact,changed,node('p',tr('匹配键数表示允许的员工或部门键数量，并非业务行数。预览十分钟有效。','Key count refers to employee or department keys, not database rows. Preview expires in ten minutes.')),
       table([tr('员工','Staff'),tr('表','Table'),tr('行范围','Rows'),tr('匹配键数','Keys')],rows,
         tr('当前预览没有任何有效授权。提交后所有成员及管理员都无法问数。','No effective grants. Applying will deny Q&A for everyone, including administrators.')),
       confirm,block('actions',submit,button(tr('返回编辑','Back to edit'),()=>navigate(c,'grants'))));
@@ -628,7 +757,7 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       const tabs=block('tabs');
       for (const [kind,title] of Object.entries(kinds())) {
         if (kind === 'preview') continue;
-        const tab=button(title+' · '+c.state.policy[kind].length,()=>navigate(c,kind));
+        const tab=button(title+' · '+(c.state.policy[kind]||[]).length,()=>navigate(c,kind));
         if (c.kind===kind) tab.setAttribute('aria-current','page');
         tab.disabled=Boolean(c.busy || c.locked || c.editor);
         tabs.append(tab);
@@ -641,6 +770,7 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
     frame.append(c.notice);
     if (!c.locked && !c.busy && c.state) {
       if (c.kind === 'preview' && c.preview) frame.append(review(c));
+      else if (c.kind === 'templates') frame.append(templates(c));
       else if (c.kind === 'grants') frame.append(grants(c));
       else if (c.kind !== 'preview') frame.append(directory(c));
     }

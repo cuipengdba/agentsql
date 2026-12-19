@@ -15,6 +15,7 @@ import (
 // workspace (including administration) never implies data access. Keep the
 // subject selecting users distinct from the scope selecting rows.
 type enterprisePolicy struct {
+	Templates   []enterpriseTemplate   `json:"templates,omitempty"`
 	Departments []enterpriseDepartment `json:"departments"`
 	Roles       []enterpriseRole       `json:"roles"`
 	Members     []enterpriseMember     `json:"members"`
@@ -48,8 +49,9 @@ type enterpriseResource struct {
 type enterpriseGrant struct {
 	SubjectType string   `json:"subject_type"`
 	SubjectID   string   `json:"subject_id"`
-	Scope       string   `json:"scope"`
-	Resources   []string `json:"resource_ids"`
+	Scope       string   `json:"scope,omitempty"`
+	Resources   []string `json:"resource_ids,omitempty"`
+	Template    string   `json:"template_id,omitempty"`
 }
 type enterpriseDecision struct {
 	User     ID     `json:"user_id"`
@@ -132,7 +134,18 @@ func (p enterprisePolicy) compile() ([]enterpriseRule, error) {
 	}
 	rules := make([]enterpriseRule, 0)
 	seen := map[[2]string]string{}
+	templates, err := p.templatesByID(resources)
+	if err != nil {
+		return nil, err
+	}
 	for _, g := range p.Grants {
+		if g.Template != "" {
+			tpl, ok := templates[g.Template]
+			if !ok || g.Scope != "" || g.Resources != nil {
+				return nil, ErrInvalidDataPermission
+			}
+			g.Scope, g.Resources = tpl.Scope, tpl.Resources
+		}
 		if len(g.Resources) == 0 || len(g.Resources) > 128 {
 			return nil, ErrInvalidDataPermission
 		}

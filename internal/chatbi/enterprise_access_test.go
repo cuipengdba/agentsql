@@ -43,7 +43,7 @@ func testEnterprisePolicy() enterprisePolicy {
 		Members:     []enterpriseMember{{"1", "hq", "A", []string{}}, {"2", "east", "B", []string{"lead"}}},
 		Roles:       []enterpriseRole{{"lead", "Lead"}},
 		Resources:   []enterpriseResource{{"sales", "10", "public", "sales", "employee", "region"}, {"orders", "10", "public", "orders", "employee", "region"}},
-		Grants:      []enterpriseGrant{{"role", "lead", "subtree", []string{"sales", "orders"}}},
+		Grants:      []enterpriseGrant{{"role", "lead", "subtree", []string{"sales", "orders"}, ""}},
 	}
 }
 
@@ -141,7 +141,7 @@ func TestEnterpriseSubjectScopeAndInvalidBatches(t *testing.T) {
 		{"department", "east", "department", []ID{"2"}, `"region" = 'east'`},
 		{"subtree", "east", "self", []ID{"2", "3"}, `"employee" = 'B'`},
 	} {
-		p.Grants = []enterpriseGrant{{tc.kind, tc.id, tc.scope, []string{"sales"}}}
+		p.Grants = []enterpriseGrant{{tc.kind, tc.id, tc.scope, []string{"sales"}, ""}}
 		rules, err := p.compile()
 		require.NoError(t, err)
 		require.Len(t, rules, len(tc.users))
@@ -159,7 +159,7 @@ func TestEnterpriseSubjectScopeAndInvalidBatches(t *testing.T) {
 		func(q *enterprisePolicy) { q.Resources[0].Department = "region x" },
 		func(q *enterprisePolicy) { q.Grants[0].Resources = []string{"sales", "missing"} },
 		func(q *enterprisePolicy) {
-			q.Grants = append(q.Grants, enterpriseGrant{"user", "2", "self", []string{"sales"}})
+			q.Grants = append(q.Grants, enterpriseGrant{"user", "2", "self", []string{"sales"}, ""})
 		},
 		func(q *enterprisePolicy) { q.Grants[0].Scope = "all" },
 		func(q *enterprisePolicy) { q.Grants[0].SubjectType = "unknown" },
@@ -238,7 +238,7 @@ func TestEnterpriseFullAskLegacyIntersectionAndRevocation(t *testing.T) {
 	s, h, a, u, g := enterpriseFixture(t)
 	ctx := t.Context()
 	policy := testEnterprisePolicy()
-	policy.Grants = []enterpriseGrant{{"user", "2", "self", []string{"sales"}}}
+	policy.Grants = []enterpriseGrant{{"user", "2", "self", []string{"sales"}, ""}}
 	legacy := testActiveRowPermission(t, "east")
 	legacy.Users = []int64{2}
 	require.NoError(t, s.Store.put(ctx, permissionRuleKey("1", legacy.ID), legacy, 0))
@@ -261,7 +261,7 @@ func TestEnterpriseFullAskLegacyIntersectionAndRevocation(t *testing.T) {
 	after := accountRequest(t, h, "GET", "/api/v1/chat/"+string(chat.ID)+"/with_data", "", u)
 	require.NotContains(t, after.Body.String(), "SELECT amount")
 	require.NotContains(t, after.Body.String(), `"amount":"123"`)
-	policy.Grants = []enterpriseGrant{{"user", "2", "self", []string{"sales"}}}
+	policy.Grants = []enterpriseGrant{{"user", "2", "self", []string{"sales"}, ""}}
 	enterpriseRequest(t, h, a, "/commit", enterprisePreview(t, h, a, 2, policy), 200)
 	again := accountRequest(t, h, "GET", "/api/v1/chat/"+string(chat.ID)+"/with_data", "", u)
 	require.NotContains(t, again.Body.String(), "SELECT amount")

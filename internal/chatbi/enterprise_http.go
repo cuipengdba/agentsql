@@ -97,6 +97,11 @@ func (h *Handler) enterpriseAccess(w http.ResponseWriter, r *http.Request, p Pri
 		failure(w, ErrConflict)
 		return
 	}
+	// A v8.1 client cannot silently discard templates by omitting the field.
+	if current != nil && len(current.Policy.Templates) > 0 && in.Policy.Templates == nil {
+		failure(w, ErrInvalidDataPermission)
+		return
+	}
 	commit := strings.HasSuffix(r.URL.Path, "/commit")
 	if commit && (!in.Confirm || in.Digest == "") || !commit && (in.Confirm || in.Digest != "") {
 		failure(w, ErrInvalidDataPermission)
@@ -118,7 +123,8 @@ func (h *Handler) enterpriseAccess(w http.ResponseWriter, r *http.Request, p Pri
 			failure(w, err)
 			return
 		}
-		okay(w, map[string]any{"revision": revision, "digest": proof, "decisions": decisions, "removed": removed})
+		changes, affected := enterpriseChanges(current, state)
+		okay(w, map[string]any{"revision": revision, "digest": proof, "decisions": decisions, "removed": removed, "changes": changes, "affected_users": affected})
 		return
 	}
 	if err := h.applyEnterprise(ctx, p, state, in.Digest, removed); err != nil {

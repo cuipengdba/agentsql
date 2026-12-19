@@ -86,7 +86,7 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 	audit, err := s.seal(journal, map[string]any{
 		"action": "enterprise-access.commit", "actor": p.User.ID, "workspace": p.Workspace,
 		"revision": state.Revision, "members": len(state.Policy.Members), "resources": len(state.Policy.Resources),
-		"effective": len(state.Rules), "removed": removed, "time": time.Now().UTC(),
+		"templates": len(state.Policy.Templates), "effective": len(state.Rules), "removed": removed, "time": time.Now().UTC(),
 	})
 	if err != nil {
 		return err

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.2.0]
+
+- Reusable templates in the enterprise access center compare per-member and per-table changes before submission, including new, removed and changed scopes.
+
 ## [v8.1.0]
 
 - The Q&A enterprise access center assigns approved tables in a dedicated PostgreSQL workspace to users, roles, departments and their descendants. Preview personal, department or subtree row scopes before applying, revoking and auditing grants.
