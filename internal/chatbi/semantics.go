@@ -318,7 +318,7 @@ func (service *Service) Vocabulary(ctx context.Context, p Principal, datasource 
 	if _, err := service.binding(ctx, p, datasource); err != nil {
 		return nil, err
 	}
-	raw, err := service.Store.list(ctx, "terminology", string(p.Workspace), "workspace")
+	raw, err := service.knowledgeItems(ctx, p, datasource, "terminology")
 	if err != nil {
 		return nil, err
 	}

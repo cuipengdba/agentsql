@@ -95,7 +95,7 @@ func (service *Service) expandTableKeywords(ctx context.Context, p Principal, da
 	if keywords == "" {
 		return "", nil
 	}
-	raw, err := service.Store.list(ctx, "terminology", string(p.Workspace), "workspace")
+	raw, err := service.knowledgeItems(ctx, p, datasource, "terminology")
 	if err != nil {
 		return "", err
 	}

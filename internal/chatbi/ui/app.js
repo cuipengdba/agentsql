@@ -7,6 +7,7 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
+import { setupKnowledge } from './knowledge.js';
 import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
 import { addMetricReviewLabels } from './metric-review.js';
@@ -134,6 +135,8 @@ Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL f
   metricScopeIncomplete:'Complete the selected join or grouping fields.',
   metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
 addMetricReviewLabels(copy);
+Object.assign(copy['zh-CN'],{knowledgeNotReady:'请等知识库载入完成，如已失效请新建对话。',knowledgeAndMetric:'知识库与已发布指标不能同时使用。'});
+Object.assign(copy.en,{knowledgeNotReady:'Wait for libraries to load. Start a new chat if access expired.',knowledgeAndMetric:'Choose either a library or a published metric.'});
 const requestedLang=new URLSearchParams(location.search).get('lang');
 let lang=(requestedLang==='en'||requestedLang==='zh-CN'?requestedLang:preference('agentsql-chatbi-language'))==='en'?'en':'zh-CN';
 let token=readSession();
@@ -324,7 +327,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
 const dashboard=setupDashboard({api,t,node,get:$});
 let conversationEpoch=0,conversationTarget=null;
 function clearConversation(){
-  metricIntent.invalidate();
+  knowledge.reset();metricIntent.invalidate();
   conversationEpoch++;current=null;conversationTarget=null;dashboard.setRecords(null);
   $('conversation').replaceChildren();$('welcome').hidden=false;$('datasource').disabled=false;
   return conversationEpoch;
@@ -332,6 +335,19 @@ function clearConversation(){
 const assistants=setupAssistants({api,node,get:$,canOpen:()=>!controller});
 const qaDisplay={sql:true,log:true};
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
+function refreshAccess(){
+  clearConversation();
+  $('welcome').hidden=semanticVisible;
+  historyEpoch++;historyItems=[];renderHistory();
+  if(token)void history().catch(()=>{});
+}
+const knowledge=setupKnowledge({api,get:$,node,language:()=>lang,sources:()=>sourceList,session:()=>token,
+  admin:()=>isAdmin&&semanticVisible&&!!token,changed:refreshAccess,resetIntent:()=>{
+    metricIntent.invalidate();
+    if(knowledge.pick())$('question-metric').value='';
+    $('question-metric-box').hidden=!!knowledge.pick()||!availableMetrics.size;
+    showMetricQuestions();
+  }});
 const enterprise=setupEnterpriseAccess({api,t,node,get:$,canOpen:()=>!controller&&isAdmin&&!$('enterprise-nav').hidden,
   session:()=>token,sources:()=>sourceList,language:()=>lang});
 const permissions=setupDataPermissions({api,t,node,get:$,canOpen:()=>!controller&&isAdmin});
@@ -376,11 +392,12 @@ async function loadMetrics(){
     }
     availableMetrics=new Map(items.map(item=>[String(item.id),item]));
     metricSource=source;
-    box.hidden=false;
+    box.hidden=!!knowledge.pick();
     showMetricQuestions();
   }catch{ /* The current datasource may no longer be available. */ }
 }
 async function loadSuggestions(){
+  if(!current)void knowledge.load();
   void loadMetrics();
   const epoch=++suggestionEpoch,source=$('datasource').value;
   $('suggestions').hidden=true;$('suggestion-list').replaceChildren();
@@ -624,7 +641,7 @@ function clearModelView(){
   $('model-mapping-options').replaceChildren();$('model-setting-choice').replaceChildren();
   $('model-setting-workspace').replaceChildren();
 }
-function hideModels(){permissions.hide();enterprise.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+function hideModels(){permissions.hide();enterprise.hide();knowledge.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
 let modelWrite=null,modelProbe=null;
 function modelStatus(message,error=false){$('model-status').textContent=message;$('model-status').classList.toggle('error',error);}
 function clearModelDiscovery(){
@@ -1028,7 +1045,7 @@ async function showSemantics(){
   hideModels();
   sourceVisible=false;sourceEpoch++;$('sources').hidden=true;$('sources-nav').classList.remove('active');
   closeMenu();semanticVisible=true;$('welcome').hidden=true;$('conversation').hidden=true;$('composer-wrap').hidden=true;
-  $('semantics').hidden=false;$('semantics-nav').classList.add('active');
+  $('semantics').hidden=false;$('semantics-nav').classList.add('active');knowledge.enable();
   await loadSemantics();
 }
 async function loadRecommendationSettings(){
@@ -1739,10 +1756,19 @@ async function open(id){
   try{
     const chat=await api('/chat/'+encodeURIComponent(id)+'/with_data');
     if(epoch!==conversationEpoch||token!==requestToken)return;
-    current=String(chat.id);$('datasource').value=String(chat.datasource);$('datasource').disabled=true;
+    $('datasource').value=String(chat.datasource);$('datasource').disabled=true;
+    const bound=await knowledge.load(chat.knowledge_id||'',true);
+    if(epoch!==conversationEpoch||token!==requestToken)return;
+    if(!bound)throw new Error('library');
+    current=String(chat.id);
     void loadSuggestions();show(chat);await history();
     if(epoch===conversationEpoch)status('');
-  }catch{if(epoch===conversationEpoch){clearConversation();status(t('failed'),true);}}
+  }catch(error){
+    if(epoch===conversationEpoch){
+      refreshAccess();
+      status(error.status===404||error.message==='library'?knowledge.reject():t('failed'),true);
+    }
+  }
 }
 function loginFailure(reason){
   token='';saveSession('');enterprise.hide();enterprise.setAdmin(false);isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
@@ -1780,14 +1806,14 @@ $('key-create').onclick=async()=>{const button=$('key-create');button.disabled=t
 $('account-workspace').onchange=async event=>{
   const select=event.target,target=select.value;
   if(!target)return;
-  if(enterprise.visible())showQA();
+  knowledge.hide();if(enterprise.visible())showQA();
   select.disabled=true;controller?.abort();clearConversation();status(t('workspaceSwitching'));
   try{
     await api('/user/ws/'+encodeURIComponent(target),undefined,'PUT');
     location.reload();
   }catch{
     try{const user=await api('/user/info');select.value=String(user.oid);}catch{/* The API already handles expired sessions. */}
-    status(t('failed'),true);select.disabled=false;
+    status(t('failed'),true);select.disabled=false;if(token)void loadSuggestions();
   }
 };
 $('account-close').onclick=()=>$('account-dialog').close();
@@ -2079,7 +2105,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
@@ -2090,6 +2116,10 @@ $('question-form').onsubmit=event=>{
 };
 async function sendQuestion({source,question,draft,metric},sameInput){
   if(controller||!token||!sameInput())return;
+  const library=knowledge.pick();
+  if(library===null){status(t('knowledgeNotReady'),true);return;}
+  if(library&&metric){status(t('knowledgeAndMetric'),true);return;}
+  knowledge.freeze(true,!!current);
   // Sending a question replaces any still-loading history view and fences
   // its late response, just like opening another conversation does.
   const epoch=++conversationEpoch,requestToken=token;
@@ -2100,10 +2130,11 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   $('send').disabled=true;$('cancel').hidden=false;status(t('working'));
   try{
     if(!current){
-      const chat=await api('/chat/start',{datasource:source,question,origin:0},'POST',signal);
+      const chat=await api('/chat/start',{datasource:source,question,origin:0,...(library?{knowledge_id:library}:{})},'POST',signal);
       if(!active())return;
       // Never dispatch a question for a draft or metric replaced during chat creation.
-      if(!sameInput()){status(t('metricIntentChanged'),true);return;}
+      if(!sameInput()||knowledge.pick()!==library){status(t('metricIntentChanged'),true);return;}
+      if((chat.knowledge_id||'')!==library)throw new Error('library');
       current=String(chat.id);$('datasource').disabled=true;
     }
     const chatID=current;$('welcome').hidden=true;
@@ -2137,6 +2168,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     completed=true;streaming=false;
     const chat=await api('/chat/'+encodeURIComponent(chatID)+'/with_data',undefined,'GET',signal);
     if(!active())return;
+    if((chat.knowledge_id||'')!==library)throw new Error('library');
     show(chat);
     if($('question').value===draft)$('question').value='';
     try{await history();}catch(error){
@@ -2148,13 +2180,19 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   }catch(error){
     if(epoch===conversationEpoch&&requestToken===token){
       const cancelled=error.name==='AbortError'||signal.aborted;
-      if(!cancelled)clearConversation();
+
       const message=cancelled?'cancelled':askFailureText(streaming?'incomplete':error.askCode,error.status);
       if(message==='sessionExpired'){loginFailure('sessionExpired');return;}
+      if(!cancelled){
+        if(error.message==='library'||(library&&[403,404,409].includes(error.status))){
+          refreshAccess();status(knowledge.reject(),true);return;
+        }
+        clearConversation();void knowledge.load();
+      }
       status(t(completed&&!cancelled&&(!error.status||error.status>=500)?'askReload':message),!cancelled);
     }
   }finally{
-    controller=null;$('send').disabled=false;$('cancel').hidden=true;
+    controller=null;knowledge.freeze(false,!!current);$('send').disabled=false;$('cancel').hidden=true;
     $('datasource').disabled=Boolean(current);$('question-metric').disabled=false;
   }
 }

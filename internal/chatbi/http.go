@@ -167,6 +167,9 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/datasource/getSchemaByConf", h.bounded(h.auth(h.schemasByBoundDatasource)))
 	h.mux.HandleFunc("POST /api/v1/table_relation/get/{id}", h.bounded(h.auth(h.getTableRelations)))
 	h.mux.HandleFunc("POST /api/v1/table_relation/save/{id}", h.bounded(h.auth(h.saveTableRelations)))
+	h.mux.HandleFunc("GET /api/v1/knowledge/catalog", h.bounded(h.auth(h.knowledgeCatalog)))
+	h.mux.HandleFunc("POST /api/v1/knowledge/catalog", h.bounded(h.auth(h.knowledgeCatalog)))
+	h.mux.HandleFunc("GET /api/v1/knowledge/available/{id}", h.bounded(h.auth(h.availableKnowledge)))
 	h.mux.HandleFunc("GET /api/v1/enterprise/access", h.bounded(h.auth(h.enterpriseAccess)))
 	h.mux.HandleFunc("POST /api/v1/enterprise/access/preview", h.bounded(h.auth(h.enterpriseAccess)))
 	h.mux.HandleFunc("POST /api/v1/enterprise/access/commit", h.bounded(h.auth(h.enterpriseAccess)))
@@ -300,7 +303,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "app.css", "mark.svg":
+		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -578,6 +581,8 @@ func (h *Handler) auth(next authorizedHandler) http.HandlerFunc {
 				failure(w, err)
 				return
 			}
+			// A delegated API key cannot read or continue a personal library chat.
+			r = r.WithContext(context.WithValue(r.Context(), knowledgeAPIKeyContext{}, true))
 			next(w, r, p, "Ask "+parts[1])
 			return
 		}
@@ -982,11 +987,16 @@ func (h *Handler) recordData(w http.ResponseWriter, r *http.Request, p Principal
 }
 func (h *Handler) start(w http.ResponseWriter, r *http.Request, p Principal, token string) {
 	var input struct {
-		Datasource ID     `json:"datasource"`
-		Question   string `json:"question"`
-		Origin     int    `json:"origin"`
+		KnowledgeID string `json:"knowledge_id"`
+		Datasource  ID     `json:"datasource"`
+		Question    string `json:"question"`
+		Origin      int    `json:"origin"`
 	}
 	if !readBody(w, r, &input) {
+		return
+	}
+	if input.KnowledgeID != "" && (r.URL.Path != "/api/v1/chat/start" || strings.HasPrefix(token, "Ask ")) {
+		failure(w, ErrNotFound)
 		return
 	}
 	if r.URL.Path == "/api/v1/chat/assistant/start" {
@@ -1003,7 +1013,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request, p Principal, tok
 	if r.URL.Path == "/api/v1/chat/assistant/start" && input.Datasource == "" {
 		chat, err = h.service.StartEmbeddedUnbound(r.Context(), p, input.Question)
 	} else {
-		chat, err = h.service.Start(r.Context(), p, input.Datasource, input.Question, input.Origin)
+		chat, err = h.service.startWithKnowledge(r.Context(), p, input.Datasource, input.Question, input.Origin, input.KnowledgeID)
 	}
 	if err != nil {
 		failure(w, err)
@@ -1087,13 +1097,14 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 	var input struct {
 		Chat        ID              `json:"chat_id"`
 		Question    string          `json:"question"`
+		KnowledgeID json.RawMessage `json:"knowledge_id"`
 		Datasource  *ID             `json:"datasource_id"`
 		CustomModel json.RawMessage `json:"custom_model"`
 	}
 	if !readBody(w, r, &input) {
 		return
 	}
-	if input.Datasource != nil {
+	if input.Datasource != nil || len(input.KnowledgeID) > 0 {
 		writeJSON(w, 422, "Select a configured datasource before starting this conversation")
 		return
 	}

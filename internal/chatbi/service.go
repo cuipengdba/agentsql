@@ -18,23 +18,25 @@ import (
 var ErrBusy = errors.New("this conversation already has a running question")
 
 type Chat struct {
-	ID               ID        `json:"id"`
-	Workspace        ID        `json:"oid"`
-	Creator          ID        `json:"create_by"`
-	Created          time.Time `json:"create_time"`
-	Latest           time.Time `json:"latest_record_time"`
-	Brief            string    `json:"brief"`
-	Type             string    `json:"chat_type"`
-	Datasource       ID        `json:"datasource,omitempty"`
-	Engine           string    `json:"engine_type"`
-	DSType           string    `json:"ds_type"`
-	DatasourceName   string    `json:"datasource_name"`
-	DatasourceExists bool      `json:"datasource_exists"`
-	Origin           int       `json:"origin"`
-	EmbeddedApp      ID        `json:"embedded_app,omitempty"`
-	VisitorScope     string    `json:"visitor_scope,omitempty"`
-	Records          []Record  `json:"records"`
-	LeaseUntil       time.Time `json:"lease_until,omitempty"`
+	KnowledgeID       string    `json:"knowledge_id,omitempty"`
+	KnowledgeRevision int64     `json:"knowledge_revision,omitempty"`
+	ID                ID        `json:"id"`
+	Workspace         ID        `json:"oid"`
+	Creator           ID        `json:"create_by"`
+	Created           time.Time `json:"create_time"`
+	Latest            time.Time `json:"latest_record_time"`
+	Brief             string    `json:"brief"`
+	Type              string    `json:"chat_type"`
+	Datasource        ID        `json:"datasource,omitempty"`
+	Engine            string    `json:"engine_type"`
+	DSType            string    `json:"ds_type"`
+	DatasourceName    string    `json:"datasource_name"`
+	DatasourceExists  bool      `json:"datasource_exists"`
+	Origin            int       `json:"origin"`
+	EmbeddedApp       ID        `json:"embedded_app,omitempty"`
+	VisitorScope      string    `json:"visitor_scope,omitempty"`
+	Records           []Record  `json:"records"`
+	LeaseUntil        time.Time `json:"lease_until,omitempty"`
 }
 
 type Record struct {
@@ -309,6 +311,10 @@ func (service *Service) readRecord(ctx context.Context, p Principal, id ID, with
 	if err != nil {
 		return Record{}, err
 	}
+	ctx, err = service.knowledgeContext(ctx, p, chat)
+	if err != nil {
+		return Record{}, err
+	}
 	for _, record := range chat.Records {
 		if record.ID == id {
 			binding, revision, digest, err := service.bindingSnapshot(ctx, p, chat.Datasource)
@@ -481,8 +487,24 @@ func (service *Service) modelUnchanged(ctx context.Context, workspace ID, model 
 }
 
 func (service *Service) Start(ctx context.Context, p Principal, datasource ID, question string, origin int) (Chat, error) {
+	return service.startWithKnowledge(ctx, p, datasource, question, origin, "")
+}
+
+func (service *Service) startWithKnowledge(ctx context.Context, p Principal, datasource ID, question string, origin int, library string) (Chat, error) {
 	if len(question) > 16000 || (origin != 0 && origin != 2) || (origin == 2) != (p.EmbeddedApp != "") {
 		return Chat{}, errors.New("unsupported chat request")
+	}
+	var catalogRevision int64
+	if library != "" {
+		state, err := service.Store.knowledgeRead(ctx, p.Workspace)
+		if err != nil {
+			return Chat{}, err
+		}
+		catalogRevision = state.Catalog.Revision
+		ctx, err = service.knowledgeContext(ctx, p, Chat{Origin: origin, Datasource: datasource, KnowledgeID: library, KnowledgeRevision: catalogRevision})
+		if err != nil {
+			return Chat{}, err
+		}
 	}
 	binding, bindingRevision, bindingDigest, err := service.bindingSnapshot(ctx, p, datasource)
 	if err != nil {
@@ -509,8 +531,11 @@ func (service *Service) Start(ctx context.Context, p Principal, datasource ID, q
 		brief = []rune(binding.Name)
 	}
 	now := time.Now().UTC()
-	chat := Chat{ID: id, Workspace: p.Workspace, Creator: p.User.ID, Created: now, Latest: now, Brief: string(brief), Type: "chat", Datasource: datasource, Engine: binding.Dialect, DSType: binding.Dialect, DatasourceName: binding.Name, DatasourceExists: true, Origin: origin, EmbeddedApp: p.EmbeddedApp, VisitorScope: p.VisitorScope, Records: []Record{}}
+	chat := Chat{KnowledgeID: library, KnowledgeRevision: catalogRevision, ID: id, Workspace: p.Workspace, Creator: p.User.ID, Created: now, Latest: now, Brief: string(brief), Type: "chat", Datasource: datasource, Engine: binding.Dialect, DSType: binding.Dialect, DatasourceName: binding.Name, DatasourceExists: true, Origin: origin, EmbeddedApp: p.EmbeddedApp, VisitorScope: p.VisitorScope, Records: []Record{}}
 	if err := service.Store.put(ctx, chatKey(p, id), chat, 0); err != nil {
+		return Chat{}, err
+	}
+	if _, err := service.knowledgeContext(ctx, p, chat); err != nil {
 		return Chat{}, err
 	}
 	return chat, nil
@@ -638,6 +663,9 @@ func (service *Service) chat(ctx context.Context, p Principal, id ID) (Chat, int
 	if chat.ID != id || chat.Workspace != p.Workspace || chat.Creator != p.User.ID || chat.EmbeddedApp != p.EmbeddedApp || chat.VisitorScope != p.VisitorScope {
 		return Chat{}, 0, ErrUnavailable
 	}
+	if _, err := service.knowledgeContext(ctx, p, chat); err != nil {
+		return Chat{}, 0, err
+	}
 	return chat, rev, nil
 }
 
@@ -688,6 +716,7 @@ func (service *Service) Chats(ctx context.Context, p Principal) ([]Chat, error) 
 		return nil, err
 	}
 	chats := make([]Chat, 0, len(raw))
+	knowledgeVisibility := map[knowledgeSelection]bool{}
 	type listedSource struct {
 		binding  Binding
 		revision int64
@@ -701,6 +730,11 @@ func (service *Service) Chats(ctx context.Context, p Principal) ([]Chat, error) 
 			return nil, ErrUnavailable
 		}
 		if chat.EmbeddedApp != p.EmbeddedApp || chat.VisitorScope != p.VisitorScope {
+			continue
+		}
+		if visible, err := service.visibleKnowledgeChat(ctx, p, chat, knowledgeVisibility); err != nil {
+			return nil, err
+		} else if !visible {
 			continue
 		}
 		if chat.Datasource == "" {
@@ -738,6 +772,12 @@ func (service *Service) Chats(ctx context.Context, p Principal) ([]Chat, error) 
 	if err := checkGuestSources(); err != nil {
 		return nil, err
 	}
+	clear(knowledgeVisibility)
+	for _, chat := range chats {
+		if visible, err := service.visibleKnowledgeChat(ctx, p, chat, knowledgeVisibility); err != nil || !visible {
+			return nil, ErrNotFound
+		}
+	}
 	return chats, nil
 }
 
@@ -768,7 +808,7 @@ func (service *Service) RecentQuestions(ctx context.Context, p Principal, dataso
 		if chat.EmbeddedApp != p.EmbeddedApp || chat.VisitorScope != p.VisitorScope {
 			continue
 		}
-		if chat.Datasource != datasource {
+		if chat.Datasource != datasource || chat.KnowledgeID != "" || chat.KnowledgeRevision != 0 {
 			continue
 		}
 		for _, record := range chat.Records {
@@ -808,6 +848,10 @@ func (service *Service) RecentQuestions(ctx context.Context, p Principal, dataso
 // read through the current live authorization/masking/audit boundary.
 func (service *Service) ReadChat(ctx context.Context, p Principal, id ID, withData bool) (Chat, error) {
 	chat, chatRevision, err := service.chat(ctx, p, id)
+	if err != nil {
+		return Chat{}, err
+	}
+	ctx, err = service.knowledgeContext(ctx, p, chat)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -936,6 +980,13 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	chat, revision, err := service.chat(ctx, p, id)
 	if err != nil {
 		return Record{}, err
+	}
+	ctx, err = service.knowledgeContext(ctx, p, chat)
+	if err != nil {
+		return Record{}, err
+	}
+	if chat.KnowledgeID != "" && metric != nil {
+		return Record{}, ErrInvalidMetric
 	}
 	if requestID != "" {
 		if !validMobileRequestID(requestID) || p.EmbeddedApp != "" || chat.Origin != 0 || selected != nil {

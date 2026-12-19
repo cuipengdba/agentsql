@@ -18,16 +18,24 @@ type enterpriseLock struct {
 // Read the encrypted guard and policy in one SQLite snapshot. Damage to
 // either object must never silently downgrade an enrolled workspace.
 func (s *Store) enterpriseRead(ctx context.Context, ws ID) (*enterpriseState, error) {
-	if !ws.Valid() {
-		return nil, ErrGateway
+	var state enterpriseState
+	found, err := s.guardedRead(ctx, ws, "enterprise-access", "enterprise-lock", &state, &state.Revision)
+	if err != nil || !found {
+		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT kind,revision,body FROM chatbi_objects WHERE scope=? AND owner='workspace' AND id='current' AND kind IN ('enterprise-access','enterprise-lock')`, ws)
+	return &state, nil
+}
+
+func (s *Store) guardedRead(ctx context.Context, ws ID, policyKind, guardKind string, state any, revision *int64) (bool, error) {
+	if !ws.Valid() {
+		return false, ErrGateway
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT kind,revision,body FROM chatbi_objects WHERE scope=? AND owner='workspace' AND id='current' AND kind IN (?,?)`, ws, policyKind, guardKind)
 	if err != nil {
-		return nil, ErrUnavailable
+		return false, ErrUnavailable
 	}
 	defer rows.Close()
 	var lock enterpriseLock
-	var state enterpriseState
 	var digest [32]byte
 	found := 0
 	for rows.Next() {
@@ -35,31 +43,31 @@ func (s *Store) enterpriseRead(ctx context.Context, ws ID) (*enterpriseState, er
 		var rev int64
 		var body []byte
 		if rows.Scan(&kind, &rev, &body) != nil || rev < 1 {
-			return nil, ErrUnavailable
+			return false, ErrUnavailable
 		}
 		key := enterpriseKeyFor(ws, kind)
-		if kind == "enterprise-lock" {
+		if kind == guardKind {
 			if s.decode(key, body, &lock) != nil || lock.Revision != rev {
-				return nil, ErrUnavailable
+				return false, ErrUnavailable
 			}
 		} else {
-			if s.decode(key, body, &state) != nil || state.Revision != rev {
-				return nil, ErrUnavailable
+			if s.decode(key, body, state) != nil || *revision != rev {
+				return false, ErrUnavailable
 			}
 			digest = sha256.Sum256(body)
 		}
 		found++
 	}
 	if rows.Err() != nil {
-		return nil, ErrUnavailable
+		return false, ErrUnavailable
 	}
 	if found == 0 {
-		return nil, nil
+		return false, nil
 	}
-	if found != 2 || lock.Revision != state.Revision || lock.Digest != digest {
-		return nil, ErrUnavailable
+	if found != 2 || lock.Revision != *revision || lock.Digest != digest {
+		return false, ErrUnavailable
 	}
-	return &state, nil
+	return true, nil
 }
 
 // Every successful save is a whole-workspace transaction. Retain the guard
@@ -68,13 +76,25 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 	if state == nil || p.EmbeddedApp != "" || p.VisitorScope != "" || !p.Workspace.Valid() || state.Revision < 1 {
 		return ErrInvalidDataPermission
 	}
-	key := enterpriseKeyFor(p.Workspace, "enterprise-access")
-	guard := enterpriseKeyFor(p.Workspace, "enterprise-lock")
+	return s.guardedCommit(ctx, p, "enterprise-access", "enterprise-lock", state, state.Revision, state.Pins, nil, map[string]any{
+		"members": len(state.Policy.Members), "resources": len(state.Policy.Resources),
+		"templates": len(state.Policy.Templates), "effective": len(state.Rules), "removed": removed,
+	})
+}
+
+type guardedReference struct {
+	Key    objectKey
+	Digest [32]byte
+}
+
+func (s *Store) guardedCommit(ctx context.Context, p Principal, policyKind, guardKind string, state any, revision int64, pins []enterprisePin, refs []guardedReference, details map[string]any) error {
+	key := enterpriseKeyFor(p.Workspace, policyKind)
+	guard := enterpriseKeyFor(p.Workspace, guardKind)
 	body, err := s.seal(key, state)
 	if err != nil {
 		return err
 	}
-	lock, err := s.seal(guard, enterpriseLock{state.Revision, sha256.Sum256(body)})
+	lock, err := s.seal(guard, enterpriseLock{revision, sha256.Sum256(body)})
 	if err != nil {
 		return err
 	}
@@ -83,11 +103,9 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 		return err
 	}
 	journal := objectKey{"management-audit", "system", "system", string(id)}
-	audit, err := s.seal(journal, map[string]any{
-		"action": "enterprise-access.commit", "actor": p.User.ID, "workspace": p.Workspace,
-		"revision": state.Revision, "members": len(state.Policy.Members), "resources": len(state.Policy.Resources),
-		"templates": len(state.Policy.Templates), "effective": len(state.Rules), "removed": removed, "time": time.Now().UTC(),
-	})
+	details["action"], details["actor"], details["workspace"] = policyKind+".commit", p.User.ID, p.Workspace
+	details["revision"], details["time"] = revision, time.Now().UTC()
+	audit, err := s.seal(journal, details)
 	if err != nil {
 		return err
 	}
@@ -99,7 +117,14 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 	if err := s.verifyManagedWorkspaceActor(ctx, tx, p); err != nil {
 		return err
 	}
-	for _, pin := range state.Pins {
+	for _, ref := range refs {
+		k := ref.Key
+		var raw []byte
+		if tx.QueryRowContext(ctx, `SELECT body FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=?`, k.Kind, k.Scope, k.Owner, k.ID).Scan(&raw) != nil || sha256.Sum256(raw) != ref.Digest {
+			return ErrConflict
+		}
+	}
+	for _, pin := range pins {
 		who := Principal{User: User{ID: pin.User}, Workspace: p.Workspace}
 		for k, expected := range map[objectKey][32]byte{userKey(pin.User): pin.Identity, bindingKey(who, pin.Source): pin.Local} {
 			var raw []byte
@@ -113,7 +138,7 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 		data []byte
 	}{{key, body}, {guard, lock}, {journal, audit}} {
 		k := obj.key
-		if state.Revision == 1 || k == journal {
+		if revision == 1 || k == journal {
 			result, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?) ON CONFLICT DO NOTHING`, k.Kind, k.Scope, k.Owner, k.ID, obj.data)
 			if err != nil {
 				return ErrUnavailable
@@ -122,7 +147,7 @@ func (s *Store) enterpriseCommit(ctx context.Context, p Principal, state *enterp
 				return ErrConflict
 			}
 		} else {
-			result, err := tx.ExecContext(ctx, `UPDATE chatbi_objects SET revision=revision+1,body=? WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?`, obj.data, k.Kind, k.Scope, k.Owner, k.ID, state.Revision-1)
+			result, err := tx.ExecContext(ctx, `UPDATE chatbi_objects SET revision=revision+1,body=? WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?`, obj.data, k.Kind, k.Scope, k.Owner, k.ID, revision-1)
 			if err != nil {
 				return ErrUnavailable
 			}

@@ -53,6 +53,17 @@ func (service *Service) modelContextFingerprint(ctx context.Context, p Principal
 		return "", ErrGateway
 	}
 	digest := sha256.New()
+	// Preserve the exact legacy fingerprint until the first catalog edit.
+	// Every committed revision invalidates old SQL, including default chats
+	// that may have used terminology newly restricted to a library.
+	revision, err := service.knowledgeRevision(ctx, p)
+	if err != nil {
+		return "", ErrGateway
+	}
+	if revision > 0 {
+		marker, _ := json.Marshal([]any{"knowledge-catalog-v1", revision})
+		_, _ = digest.Write(marker)
+	}
 	_, _ = digest.Write(userDigest[:])
 	_, _ = digest.Write(bindingDigest[:])
 	_, _ = digest.Write(raw)
