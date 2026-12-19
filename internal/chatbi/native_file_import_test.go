@@ -35,7 +35,8 @@ func TestNativeFileImportClaimsOnlyCurrentUnclaimedReceipt(t *testing.T) {
 		return response
 	}
 	claimPath := "/api/v1/agentsql/datasource/claim-import"
-	claimBody := `{"filePath":"agentsql-file-native.csv","name":"Native CSV","description":"synthetic"}`
+	name := strings.Repeat("交易", 25)
+	claimBody := `{"filePath":"agentsql-file-native.csv","name":"` + name + `","description":"` + strings.Repeat("测", 512) + `"}`
 	require.Equal(t, http.StatusUnauthorized, call(claimPath, claimBody, "").Code)
 	require.NotEqual(t, http.StatusOK, call(claimPath, claimBody, token).Code,
 		"a staged file is not a published import receipt")
@@ -47,6 +48,11 @@ func TestNativeFileImportClaimsOnlyCurrentUnclaimedReceipt(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, service.saveFileStage(ctx, principal, stage, sheets))
 	importBody := `{"filePath":"agentsql-file-native.csv","sheets":[{"sheetName":"Sheet1","fields":[{"fieldName":"region","fieldType":"string"},{"fieldName":"amount","fieldType":"int"}]}]}`
+	for _, bad := range []string{strings.Replace(importBody, "Sheet1", "other", 1), strings.Replace(importBody, "region", "missing", 1)} {
+		rejected := call("/api/v1/datasource/importToDb", bad, token)
+		require.Equal(t, http.StatusUnprocessableEntity, rejected.Code)
+		require.NotContains(t, rejected.Body.String(), stage.FilePath)
+	}
 	imported := call("/api/v1/datasource/importToDb", importBody, token)
 	require.Equal(t, http.StatusOK, imported.Code, imported.Body.String())
 	user, revision, err = service.Store.User(ctx, principal.User.ID)
@@ -61,9 +67,12 @@ func TestNativeFileImportClaimsOnlyCurrentUnclaimedReceipt(t *testing.T) {
 	require.NoError(t, service.Store.put(ctx, userKey(user.ID), user, revision))
 	require.NotEqual(t, http.StatusOK, call(claimPath, `{"filePath":"../agentsql-file-native.csv","name":"Forged"}`, token).Code)
 	require.NotEqual(t, http.StatusOK, call(claimPath, `{"filePath":"agentsql-file-other.csv","name":"Forged"}`, token).Code)
+	for _, tooLong := range []string{strings.Replace(claimBody, name, name+"多", 1), strings.Replace(claimBody, "测", "测多", 1)} {
+		require.Equal(t, http.StatusUnprocessableEntity, call(claimPath, tooLong, token).Code)
+	}
 	created := call(claimPath, claimBody, token)
 	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
-	require.Contains(t, created.Body.String(), `"name":"Native CSV"`)
+	require.Contains(t, created.Body.String(), `"name":"`+name+`"`)
 	require.NotEqual(t, http.StatusOK, call(claimPath, claimBody, token).Code,
 		"the native route must share the one-use receipt with SQLBot compatibility")
 	var receipt managedFileReceipt
