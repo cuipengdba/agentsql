@@ -110,7 +110,7 @@ export function screenPanels(view, id) {
   });
 }
 
-export function setupBIScreen({api, node}) {
+export function setupBIScreen({api, node, onDenied}) {
   const make = (tag, id, text, cls) => {
     const el = node(tag, text, cls);
     el.id = id;
@@ -304,8 +304,11 @@ export function setupBIScreen({api, node}) {
       for (const group of [tiles,charts,tables]) if (group.children.length) grid.append(group);
       frame.querySelector('#bi-screen-heading').textContent = view.name;
       frame.querySelector('#bi-status').textContent = t('readAt')+' '+new Date().toLocaleTimeString(language(),{hour12:false});
-    } catch {
-      if (current(generation)) resetScreen(t('unavailable'));
+    } catch (error) {
+      if (current(generation)) {
+        resetScreen(t('unavailable'));
+        if ([401,403,404].includes(error?.status)) onDenied?.(screenID);
+      }
     } finally {
       if (current(generation)) reload.disabled = false;
     }

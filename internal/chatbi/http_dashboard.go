@@ -15,13 +15,19 @@ func (h *Handler) dashboardList(w http.ResponseWriter, r *http.Request, p Princi
 }
 
 func (h *Handler) dashboardRead(w http.ResponseWriter, r *http.Request, p Principal, token string) {
-	view, err := h.service.Dashboard(r.Context(), p, r.PathValue("id"), true)
+	checkOnly := r.URL.Query().Get("check_configuration") == "true"
+	view, err := h.service.Dashboard(r.Context(), p, r.PathValue("id"), !checkOnly)
 	if err != nil {
 		failure(w, err)
 		return
 	}
 	if err := h.currentIdentity(r.Context(), p, token); err != nil {
 		failure(w, err)
+		return
+	}
+	if checkOnly {
+		// Verify the saved references under current permissions without returning card content.
+		okay(w, map[string]any{"id": view.ID, "revision": view.Revision})
 		return
 	}
 	okay(w, view)

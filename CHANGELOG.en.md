@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.10]
+
+- Dashboard switches and closure clear old cards. Failed reads clear prior content. Screen configuration exports recheck saved revisions and current permissions.
+
 ## [v7.20.9]
 
 - Policy edits and removals compare the policy identity, revision, column grants and server version tag before writing. A mismatch stops submission and prompts a fresh review.
