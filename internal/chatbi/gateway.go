@@ -195,6 +195,9 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	if err != nil {
 		return nil, r, err
 	}
+	if expected, pinned := ctx.Value(enterpriseTargetKey{}).(enterpriseTarget); pinned && expected != r.enterpriseTarget() {
+		return nil, r, ErrGatewaySourceDenied
+	}
 	if expected, pinned := ctx.Value(sharedGatewayScopeKey{}).(sharedGatewayScope); pinned && expected != r.sharedScope() {
 		return nil, r, ErrGatewaySourceDenied
 	}

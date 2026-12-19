@@ -15,13 +15,36 @@ func recordPolicyKey(p Principal, id ID) objectKey {
 	return objectKey{"record-context-policy", string(p.Workspace), string(p.User.ID), string(id)}
 }
 
-func (service *Service) modelContextFingerprint(ctx context.Context, p Principal, bindingDigest [32]byte, rules []DataPermissionRule) (string, error) {
+func (service *Service) modelContextFingerprint(ctx context.Context, p Principal, bindingDigest [32]byte, rules *accessSnapshot) (string, error) {
 	var user User
 	_, userDigest, err := service.Store.getWithDigest(ctx, userKey(p.User.ID), &user)
 	if err != nil || user.AuthRevision != p.User.AuthRevision || !user.canUse(p.Workspace) {
 		return "", ErrGateway
 	}
-	raw, err := json.Marshal(rules)
+	if rules == nil {
+		return "", ErrGateway
+	}
+	if rules.enterprise != nil {
+		allowed := false
+		for _, pin := range rules.enterprise.Pins {
+			if pin.User != p.User.ID || pin.Local != bindingDigest || pin.Identity != userDigest {
+				continue
+			}
+			binding, err := service.binding(ctx, p, pin.Source)
+			if err != nil {
+				return "", ErrGateway
+			}
+			if _, _, err := service.enterpriseAuthorize(ctx, p, binding, rules.enterprise); err != nil {
+				return "", ErrGateway
+			}
+			allowed = true
+			break
+		}
+		if !allowed {
+			return "", ErrGateway
+		}
+	}
+	raw, err := rules.fingerprint()
 	if err != nil {
 		return "", ErrGateway
 	}
@@ -37,7 +60,7 @@ func (service *Service) modelContextFingerprint(ctx context.Context, p Principal
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-func (service *Service) modelContextUnchanged(ctx context.Context, p Principal, bindingDigest [32]byte, rules []DataPermissionRule, prior string) error {
+func (service *Service) modelContextUnchanged(ctx context.Context, p Principal, bindingDigest [32]byte, rules *accessSnapshot, prior string) error {
 	current, err := service.modelContextFingerprint(ctx, p, bindingDigest, rules)
 	if err != nil || current != prior {
 		return ErrGateway

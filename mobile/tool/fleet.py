@@ -9,7 +9,7 @@ from pathlib import Path
 
 COLUMNS = ["device_alias", "platform", "build", "group"]
 RINGS = ("pilot", "wave", "stable")
-TARGET = 72010
+TARGET = 80100
 
 
 def plan(raw, through, verified, floor, halt):
@@ -24,7 +24,7 @@ def plan(raw, through, verified, floor, halt):
         if (None in item or len(devices) >= 10000 or name in devices
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", name)
                 or os not in ("android", "ios") or group not in RINGS
-                or not re.fullmatch(r"7[0-9]{4}", build)):
+                or not re.fullmatch(r"[78][0-9]{4}", build)):
             raise ValueError(f"Invalid or duplicate inventory entry at row {reader.line_num}")
         devices[name] = (os, int(build), group)
     if not devices:
@@ -60,7 +60,7 @@ def main():
     parser.add_argument("inventory", type=Path)
     parser.add_argument("--through", choices=RINGS, default="pilot")
     parser.add_argument("--verified-inventory-sha256")
-    parser.add_argument("--floor", type=int, default=72010)
+    parser.add_argument("--floor", type=int, default=80100)
     parser.add_argument("--halt", action="store_true")
     args = parser.parse_args()
     with args.inventory.open("rb") as stream:

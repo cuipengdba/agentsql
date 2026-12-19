@@ -4,12 +4,12 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "0c80b8d8ae7b98369a3160d0909f30b85077f72c982730a548c607198f2c33f8"
+      "source_sha256": "a7a6fc8f546b7fe27e3b14b7e263921ad71d3c811f09013d8face2ee8b2569b7"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "7f0eb1bf55cbd20a672392462086dde1be016b0a731d27159f5ef476a5ddb3a4"
+      "source_sha256": "177eb99bb0f560c9662142ed357d41fa7caec44a8af479274cdf36d63c0f50a3"
     },
     {
       "source": "ROADMAP.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "c7f808d90ebb4514d64cf90bd9a536128a15fece61d631a0ba2cd89d12a033b6"
+      "source_sha256": "04ec436e7e20fed92e45b2489211641a02c44bccb068a4ca29b5172357db8c6a"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",

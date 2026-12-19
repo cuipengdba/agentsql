@@ -265,6 +265,10 @@ void main() {
       'v6.20.0',
       'v7.8.0',
       'v8.0.0',
+      'v8.01.0',
+      '8.1.0-beta',
+      'v8.11.0',
+      'v9.0.0',
       '7.9.0-test',
       '7.07.0',
       '',
@@ -275,7 +279,11 @@ void main() {
     }
     version = 'v7.10.0';
     expect(await w.inspect(), version);
-    expect(attempts, 9);
+    for (final current in ['v8.1.0', '8.1.1', 'v8.10.0']) {
+      version = current;
+      expect(await w.inspect(), version);
+    }
+    expect(attempts, 16);
   });
   testWidgets('build a private screen from an existing conversation', (
     tester,

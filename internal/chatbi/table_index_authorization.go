@@ -9,7 +9,7 @@ import (
 // Both a foreground question and a background prewarm use this callback before
 // each inference batch and immediately before any index write.
 func (service *Service) tableIndexValidator(p Principal, binding Binding, revision int64, digest [32]byte,
-	rules []DataPermissionRule, columns []Column, remarks []RemarkHint, model ModelConfig, lease modelLease,
+	rules *accessSnapshot, columns []Column, remarks []RemarkHint, model ModelConfig, lease modelLease,
 	fingerprint string, check func(context.Context) error) func(context.Context) error {
 	columns = append([]Column(nil), columns...)
 	remarks = append([]RemarkHint(nil), remarks...)

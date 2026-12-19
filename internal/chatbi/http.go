@@ -167,6 +167,9 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/datasource/getSchemaByConf", h.bounded(h.auth(h.schemasByBoundDatasource)))
 	h.mux.HandleFunc("POST /api/v1/table_relation/get/{id}", h.bounded(h.auth(h.getTableRelations)))
 	h.mux.HandleFunc("POST /api/v1/table_relation/save/{id}", h.bounded(h.auth(h.saveTableRelations)))
+	h.mux.HandleFunc("GET /api/v1/enterprise/access", h.bounded(h.auth(h.enterpriseAccess)))
+	h.mux.HandleFunc("POST /api/v1/enterprise/access/preview", h.bounded(h.auth(h.enterpriseAccess)))
+	h.mux.HandleFunc("POST /api/v1/enterprise/access/commit", h.bounded(h.auth(h.enterpriseAccess)))
 	h.mux.HandleFunc("POST /api/v1/ds_permission/list", h.bounded(h.auth(h.dataPermissionList)))
 	h.mux.HandleFunc("POST /api/v1/ds_permission/get/{id}", h.bounded(h.auth(h.dataPermissionGet)))
 	h.mux.HandleFunc("POST /api/v1/ds_permission/save", h.bounded(h.auth(h.dataPermissionSave)))
@@ -297,7 +300,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "managed-metrics.js", "metric-intent.js", "metric-review.js", "app.css", "mark.svg":
+		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -617,6 +620,10 @@ func (h *Handler) auth(next authorizedHandler) http.HandlerFunc {
 					return
 				}
 			}
+			if state, err := h.service.Store.enterpriseRead(r.Context(), p.Workspace); err != nil || state != nil {
+				failure(w, ErrGateway)
+				return
+			}
 			next(w, r, p, parts[0]+" "+parts[1])
 			return
 		}
@@ -629,6 +636,13 @@ func (h *Handler) auth(next authorizedHandler) http.HandlerFunc {
 		if err != nil {
 			failure(w, err)
 			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/datasource/add", "/api/v1/datasource/parseExcel", "/api/v1/datasource/importToDb", "/api/v1/datasource/uploadExcel", "/api/v1/agentsql/datasource/claim-import":
+			if state, err := h.service.Store.enterpriseRead(r.Context(), p.Workspace); err != nil || state != nil {
+				failure(w, ErrGateway)
+				return
+			}
 		}
 		next(w, r, p, token)
 	}
@@ -781,6 +795,11 @@ func (h *Handler) userWorkspaces(w http.ResponseWriter, _ *http.Request, p Princ
 	okay(w, result)
 }
 func (h *Handler) datasources(w http.ResponseWriter, r *http.Request, p Principal, token string) {
+	state, err := h.service.Store.enterpriseRead(r.Context(), p.Workspace)
+	if err != nil {
+		failure(w, ErrGateway)
+		return
+	}
 	if err := h.service.live(r.Context(), p); err != nil {
 		failure(w, err)
 		return
@@ -804,6 +823,11 @@ func (h *Handler) datasources(w http.ResponseWriter, r *http.Request, p Principa
 			}
 			failure(w, err)
 			return
+		}
+		if state != nil {
+			if _, _, err := h.service.enterpriseAuthorize(r.Context(), p, b, state); err != nil {
+				continue
+			}
 		}
 		visibleSources = append(visibleSources, b.Datasource)
 		recommendationMode, err := h.service.recommendationDisplayMode(r.Context(), p, b.Datasource)
@@ -846,6 +870,10 @@ func (h *Handler) datasources(w http.ResponseWriter, r *http.Request, p Principa
 	sort.Slice(result, func(i, j int) bool { return result[i]["name"].(string) < result[j]["name"].(string) })
 	if err := h.currentIdentity(r.Context(), p, token); err != nil {
 		failure(w, err)
+		return
+	}
+	if current, err := h.service.Store.enterpriseRead(r.Context(), p.Workspace); err != nil || !sameDataPermissionSnapshot(&accessSnapshot{enterprise: state}, &accessSnapshot{enterprise: current}) {
+		failure(w, ErrGateway)
 		return
 	}
 	for _, datasource := range visibleSources {
