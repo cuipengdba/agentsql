@@ -15,7 +15,7 @@ void main() {
         expect(call.method, 'read');
         return {
           'agentsql_ask': 'https://bi.example.invalid',
-          'agentsql_floor': 80400,
+          'agentsql_floor': 80500,
           'agentsql_ring': ring,
         };
       });
@@ -45,7 +45,7 @@ void main() {
       const active = {
         'agentsql_ask': 'https://bi.example.invalid',
         'agentsql_gateway': 'https://gw.example.invalid',
-        'agentsql_floor': 80400,
+        'agentsql_floor': 80500,
         'agentsql_ring': 'pilot',
       };
       final p = ClientPolicy.parse(active)!;
@@ -55,10 +55,10 @@ void main() {
       for (final patch in [
         {'agentsql_ask': 'http://bi.example.invalid'},
         {'agentsql_gateway': 'https://bi.example.invalid/'},
-        {'agentsql_floor': 80401},
+        {'agentsql_floor': 80501},
         {'agentsql_ring': 'hold'},
         {'password': 'bad'},
-        {'agentsql_floor': '80400'},
+        {'agentsql_floor': '80500'},
         {'agentsql_ask': 'https://user@bi.example.invalid'},
       ]) {
         expect(

@@ -278,7 +278,7 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 	if err := authorizeDatabaseSelectedSQL(b, query); err != nil {
 		return QueryData{}, err
 	}
-	raw, _, err := gateway.call(ctx, p, b, "query", func(r resolvedBinding) map[string]any {
+	raw, resolved, err := gateway.call(ctx, p, b, "query", func(r resolvedBinding) map[string]any {
 		return map[string]any{"datasource_id": r.Datasource, "sql": query}
 	})
 	if err != nil {
@@ -350,6 +350,9 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			}
 		}
 		data.Data = append(data.Data, item)
+	}
+	if receipt, ok := ctx.Value(executionReceiptKey{}).(*executionSubmission); ok {
+		receipt.actual, receipt.target, receipt.audit = query, resolved.enterpriseTarget(), data.AuditID
 	}
 	return data, nil
 }

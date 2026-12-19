@@ -673,6 +673,7 @@ func (h *Handler) mcpQuestion(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	h.service.applySQLDisplay(r.Context(), &record)
 	result := map[string]any{"success": true, "record_id": json.Number(record.ID), "sql": record.SQL}
 	if len(chat.Records) == 0 {
 		brief := []rune(strings.TrimSpace(input.Question))

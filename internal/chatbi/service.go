@@ -1301,7 +1301,9 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		}
 		stage = "controlled_query"
 		timer.next("controlled_query")
-		data, err := service.query(ctx, p, binding, generated.SQL)
+		var submission executionSubmission
+		queryCtx := context.WithValue(ctx, executionReceiptKey{}, &submission)
+		data, err := service.query(queryCtx, p, binding, generated.SQL)
 		if err != nil {
 			return err
 		}
@@ -1329,6 +1331,16 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		}
 		if err := service.Store.put(ctx, recordPolicyKey(p, recordID), fingerprint, 0); err != nil {
 			return err
+		}
+		if chat.Origin == 0 {
+			origin := "model"
+			if metric != nil {
+				origin = "metric"
+			}
+			if detail := submission.receipt(&timer.evidence, origin, binding.Dialect, generated.SQL, columns, data.AuditID); detail != nil {
+				detail.RecordID = record.ID
+				timer.evidence.SQL = detail
+			}
 		}
 		record.Data = &data
 		record.Chart = chartConfigForQuestion(question, &data)

@@ -242,6 +242,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/chat/rename", h.auth(h.rename))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data", h.boundedHistory(h.recordData))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data_live", h.boundedHistory(h.recordData))
+	h.mux.HandleFunc("GET /api/v1/agentsql/record/{id}/execution-sql", h.boundedHistory(h.recordExecution))
 	h.mux.HandleFunc("GET /api/v1/agentsql/record/{id}/execution", h.boundedHistory(h.recordExecution))
 	h.mux.HandleFunc("GET /api/v1/agentsql/record/{id}/export.csv", h.boundedHistory(h.exportCSV))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/excel/export/{chatID}", h.boundedHistory(h.exportSQLBotWorkbook))
@@ -1070,6 +1071,9 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p Principal, toke
 		return
 	}
 	for i := range chat.Records {
+		if !settings.ShowSQL {
+			chat.Records[i].SQL, chat.Records[i].SQLAnswer = "", ""
+		}
 		if !settings.ShowLog {
 			chat.Records[i].ErrorStage = ""
 			chat.Records[i].TotalTokens = 0
@@ -1219,6 +1223,7 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 		}
 		return
 	}
+	h.service.applySQLDisplay(r.Context(), &record)
 	if err := event(map[string]any{"type": "sql", "content": record.SQL}); err != nil {
 		return
 	}

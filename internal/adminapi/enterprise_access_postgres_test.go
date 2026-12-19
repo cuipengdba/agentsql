@@ -226,9 +226,39 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 			raw := <-prompts
 			require.Contains(t, raw, "salesScopeOnly")
 			require.NotContains(t, raw, "otherScopeOnly")
+			detailPath := "/api/v1/agentsql/record/" + string(record.ID) + "/"
+			readDetail := func(kind string, want int) string {
+				t.Helper()
+				r := httptest.NewRequest("GET", detailPath+kind, nil)
+				r.Header.Set("X-SQLBOT-TOKEN", "Bearer "+userToken)
+				response := httptest.NewRecorder()
+				clientHandler.ServeHTTP(response, r)
+				require.Equal(t, want, response.Code, response.Body.String())
+				return response.Body.String()
+			}
+			require.Contains(t, readDetail("execution", 200), "result_check")
+			var evidence struct {
+				Data struct {
+					AuditID    string `json:"audit_id"`
+					Proposed   string `json:"submitted_sql"`
+					Controlled string `json:"gateway_sql"`
+					Rewritten  bool   `json:"rewritten"`
+				} `json:"data"`
+			}
+			detail := readDetail("execution-sql", 200)
+			require.NoError(t, json.Unmarshal([]byte(detail), &evidence))
+			require.True(t, evidence.Data.Rewritten)
+			require.Equal(t, strconv.FormatInt(record.Data.AuditID, 10), evidence.Data.AuditID)
+			require.NotContains(t, strings.ToUpper(evidence.Data.Proposed), "WHERE")
+			require.Contains(t, strings.ToUpper(evidence.Data.Controlled), "WHERE")
+			require.NotContains(t, evidence.Data.Controlled, "'B'")
+			require.NotContains(t, evidence.Data.Controlled, baseToken)
+			t.Log("controlled SQL receipt matches original gateway audit, row literal suppressed")
 			post(managerToken, "knowledge/catalog", map[string]any{"revision": 1, "libraries": []any{}}, 200)
 			_, err = service.Record(ctx, consumer, record.ID, true)
 			require.ErrorIs(t, err, chatbi.ErrNotFound)
+			readDetail("execution", 404)
+			readDetail("execution-sql", 404)
 			t.Log("selected knowledge reached provider, existing enterprise self filter returned one row, withdrawal denied record")
 		}
 		if tableID == "" {

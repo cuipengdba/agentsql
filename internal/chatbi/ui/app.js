@@ -599,7 +599,9 @@ function show(chat){
     }
     if(record.finish&&qaDisplay.log&&recordID(record.id))answer.append(details.execution(record.id));
     if(record.metric)answer.append(node('p',t('metricVersion')+' · '+record.metric.name+' · v'+record.metric.version,'footnote'));
-    if(record.sql&&qaDisplay.sql){const details=node('details');details.append(node('summary',t('sql')),node('pre',record.sql));answer.append(details);}
+    if(record.finish&&!record.error&&!record.action&&record.data?.audit_id&&qaDisplay.sql&&recordID(record.id)){
+      answer.append(details.sql(record.id));
+    }
     turn.append(answer);$('conversation').append(turn);
   }
   $('conversation').scrollTop=$('conversation').scrollHeight;

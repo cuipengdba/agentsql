@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.5.0]
+
+- SQL details distinguish the proposed query from the statement sent to the gateway. Supported queries with a gateway receipt show redacted structure and the original audit ID.
+
 ## [v8.4.0]
 
 - With logging enabled and permissions current, expand a Q&A record to see recorded processing stages, durations and failures.
