@@ -242,6 +242,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/chat/rename", h.auth(h.rename))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data", h.boundedHistory(h.recordData))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data_live", h.boundedHistory(h.recordData))
+	h.mux.HandleFunc("GET /api/v1/agentsql/record/{id}/execution", h.boundedHistory(h.recordExecution))
 	h.mux.HandleFunc("GET /api/v1/agentsql/record/{id}/export.csv", h.boundedHistory(h.exportCSV))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/excel/export/{chatID}", h.boundedHistory(h.exportSQLBotWorkbook))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/usage", h.auth(h.recordUsage))
@@ -303,7 +304,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "app.css", "mark.svg":
+		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "execution.js", "execution.css", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -1062,6 +1063,18 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p Principal, toke
 	if err := h.currentIdentity(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
+	}
+	settings, err := h.service.Store.ChatSettings(r.Context())
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	for i := range chat.Records {
+		if !settings.ShowLog {
+			chat.Records[i].ErrorStage = ""
+			chat.Records[i].TotalTokens = 0
+			chat.Records[i].Duration = 0
+		}
 	}
 	okay(w, sqlbotChatView(chat))
 }

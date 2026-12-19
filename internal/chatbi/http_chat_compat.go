@@ -8,8 +8,8 @@ import (
 )
 
 // SQLBot's usage widget and execution drawer read aggregate metadata for the
-// caller's own persisted turn. Detailed step traces are not yet available;
-// never synthesize them or expose cached result rows.
+// caller's own persisted turn. The native trace endpoint uses separate,
+// authenticated evidence. Never synthesize steps for the legacy contract.
 func (h *Handler) recordUsage(w http.ResponseWriter, r *http.Request, p Principal, token string) {
 	id := ID(r.PathValue("id"))
 	if !id.Valid() {
@@ -27,6 +27,11 @@ func (h *Handler) recordUsage(w http.ResponseWriter, r *http.Request, p Principa
 	}
 	if err := h.currentIdentity(r.Context(), p, token); err != nil {
 		failure(w, err)
+		return
+	}
+	settings, err := h.service.Store.ChatSettings(r.Context())
+	if err != nil || !settings.ShowLog {
+		failure(w, ErrNotFound)
 		return
 	}
 	okay(w, map[string]any{

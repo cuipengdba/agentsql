@@ -195,6 +195,12 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	if err != nil {
 		return nil, r, err
 	}
+	if observed, ok := ctx.Value(executionObservationKey{}).(*enterpriseTarget); ok {
+		if observed.Binding != "" && *observed != r.enterpriseTarget() {
+			return nil, r, ErrGatewaySourceDenied
+		}
+		*observed = r.enterpriseTarget()
+	}
 	if sel, ok := ctx.Value(knowledgeContextKey{}).(knowledgeSelection); ok && (sel.Source != b.Datasource || sel.Target != r.enterpriseTarget()) {
 		return nil, r, ErrGatewaySourceDenied
 	}

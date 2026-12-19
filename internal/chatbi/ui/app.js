@@ -7,6 +7,7 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
+import { recordID, setupExecutionDetails } from './execution.js';
 import { setupKnowledge } from './knowledge.js';
 import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
@@ -137,6 +138,8 @@ Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL f
 addMetricReviewLabels(copy);
 Object.assign(copy['zh-CN'],{knowledgeNotReady:'请等知识库载入完成，如已失效请新建对话。',knowledgeAndMetric:'知识库与已发布指标不能同时使用。'});
 Object.assign(copy.en,{knowledgeNotReady:'Wait for libraries to load. Start a new chat if access expired.',knowledgeAndMetric:'Choose either a library or a published metric.'});
+Object.assign(copy['zh-CN'],{traceFailed:'问数未返回结果，可展开执行详情检查失败阶段。'});
+Object.assign(copy.en,{traceFailed:'No result returned. Open execution details to check the failed stage.'});
 const requestedLang=new URLSearchParams(location.search).get('lang');
 let lang=(requestedLang==='en'||requestedLang==='zh-CN'?requestedLang:preference('agentsql-chatbi-language'))==='en'?'en':'zh-CN';
 let token=readSession();
@@ -327,14 +330,18 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
 const dashboard=setupDashboard({api,t,node,get:$});
 let conversationEpoch=0,conversationTarget=null;
 function clearConversation(){
-  knowledge.reset();metricIntent.invalidate();
+  details.clear();knowledge.reset();metricIntent.invalidate();
   conversationEpoch++;current=null;conversationTarget=null;dashboard.setRecords(null);
   $('conversation').replaceChildren();$('welcome').hidden=false;$('datasource').disabled=false;
   return conversationEpoch;
 }
 const assistants=setupAssistants({api,node,get:$,canOpen:()=>!controller});
 const qaDisplay={sql:true,log:true};
-const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
+const details=setupExecutionDetails({api,node,language:()=>lang,session:()=>token,
+  flags:()=>qaDisplay,workspace:()=>$('account-workspace').value});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)details.clear();});
+window.addEventListener('pagehide',details.clear);
+const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{details.clear();qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
 function refreshAccess(){
   clearConversation();
   $('welcome').hidden=semanticVisible;
@@ -516,6 +523,7 @@ async function enter(signingIn=false){
   }
 }
 function show(chat){
+  details.clear();
   $('welcome').hidden=true;$('conversation').replaceChildren();
   dashboard.setRecords(chat);
   for(const record of chat.records||[]){
@@ -589,28 +597,20 @@ function show(chat){
         answer.append(button);
       }
     }
-    if(record.finish&&qaDisplay.log){
-      const usage=node('details',undefined,'usage-details'),summary=node('summary',t('usage')),content=node('div',undefined,'usage-content');
-      usage.append(summary,content);usage.addEventListener('toggle',()=>{if(usage.open)void loadUsage(record.id,usage,content);});answer.append(usage);
-    }
+    if(record.finish&&qaDisplay.log&&recordID(record.id))answer.append(details.execution(record.id));
     if(record.metric)answer.append(node('p',t('metricVersion')+' · '+record.metric.name+' · v'+record.metric.version,'footnote'));
     if(record.sql&&qaDisplay.sql){const details=node('details');details.append(node('summary',t('sql')),node('pre',record.sql));answer.append(details);}
     turn.append(answer);$('conversation').append(turn);
   }
   $('conversation').scrollTop=$('conversation').scrollHeight;
 }
-async function loadUsage(id,details,content){
-  content.replaceChildren(node('p',t('reading')));
-  try{
-    const data=await api('/chat/record/'+encodeURIComponent(String(id))+'/log');
-    if(!details.isConnected||!details.open)return;
-    const lines=[];
-    if(data.start_time)lines.push(`${t('usageStarted')}: ${new Date(data.start_time).toLocaleString(lang)}`);
-    if(data.finish_time)lines.push(`${t('usageFinished')}: ${new Date(data.finish_time).toLocaleString(lang)}`);
-    if(Number.isFinite(data.duration))lines.push(`${t('usageDuration')}: ${data.duration} ${t('seconds')}`);
-    if(Number.isSafeInteger(data.total_tokens)&&data.total_tokens>=0)lines.push(`${t('usageTokens')}: ${data.total_tokens}`);
-    content.replaceChildren(...lines.map(line=>node('p',line)),node('p',t('usageStepsEmpty')));
-  }catch{if(details.isConnected&&details.open)content.replaceChildren(node('p',t('failed'),'error'));}
+function showFailedExecution(id){
+  // A failed stream has no result. Read only the caller's persisted execution
+  // details when explicitly opened. Never replay /with_data to explain a failure.
+  $('welcome').hidden=true;
+  const turn=node('article',undefined,'turn'),answer=node('div',undefined,'answer');
+  answer.append(details.execution(id));turn.append(answer);
+  $('conversation').replaceChildren(turn);
 }
 async function downloadExport(id,chatID,format,button){
   if(controller||!token)return;
@@ -641,7 +641,7 @@ function clearModelView(){
   $('model-mapping-options').replaceChildren();$('model-setting-choice').replaceChildren();
   $('model-setting-workspace').replaceChildren();
 }
-function hideModels(){permissions.hide();enterprise.hide();knowledge.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+function hideModels(){permissions.hide();enterprise.hide();knowledge.hide();details.clear();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
 let modelWrite=null,modelProbe=null;
 function modelStatus(message,error=false){$('model-status').textContent=message;$('model-status').classList.toggle('error',error);}
 function clearModelDiscovery(){
@@ -2145,7 +2145,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     if(!response.ok)throw Object.assign(new Error('request'),{status:response.status});
     streaming=true;
     if(!response.body)throw new Error('incomplete');
-    const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
+    const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false,streamID=null;
     while(true){
       const {value,done}=await reader.read();if(done)break;
       pending=(pending+decoder.decode(value,{stream:true})).replace(/\r\n/g,'\n');let boundary;
@@ -2154,9 +2154,10 @@ async function sendQuestion({source,question,draft,metric},sameInput){
         for(const line of block.split('\n')){
           if(!line.startsWith('data:'))continue;
           const item=JSON.parse(line.slice(5));
+          if(item.type==='id'&&recordID(item.id))streamID=item.id;
           if(item.type==='error'){
             streaming=false;
-            throw Object.assign(new Error('request'),{askCode:item.code});
+            throw Object.assign(new Error('request'),{askCode:item.code,failedID:streamID});
           }
           if(item.type==='finish')finished=true;
         }
@@ -2184,12 +2185,15 @@ async function sendQuestion({source,question,draft,metric},sameInput){
       const message=cancelled?'cancelled':askFailureText(streaming?'incomplete':error.askCode,error.status);
       if(message==='sessionExpired'){loginFailure('sessionExpired');return;}
       if(!cancelled){
-        if(error.message==='library'||(library&&[403,404,409].includes(error.status))){
+        if(error.failedID){
+          refreshAccess();void knowledge.load(library);
+          if(qaDisplay.log)showFailedExecution(error.failedID);
+        }else if(error.message==='library'||(library&&[403,404,409].includes(error.status))){
           refreshAccess();status(knowledge.reject(),true);return;
-        }
-        clearConversation();void knowledge.load();
+        }else{clearConversation();void knowledge.load();}
       }
-      status(t(completed&&!cancelled&&(!error.status||error.status>=500)?'askReload':message),!cancelled);
+      const reason=error.failedID&&qaDisplay.log?t(message)+' '+t('traceFailed'):t(message);
+      status(completed&&!cancelled&&(!error.status||error.status>=500)?t('askReload'):reason,!cancelled);
     }
   }finally{
     controller=null;knowledge.freeze(false,!!current);$('send').disabled=false;$('cancel').hidden=true;

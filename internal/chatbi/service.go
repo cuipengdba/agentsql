@@ -1111,6 +1111,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	}
 	revision++
 	stage := "metadata"
+	timer := executionTimer{stage: stage, since: time.Now()}
 	var permissionSnapshot *accessSnapshot
 	var fingerprint string
 	run := func() error {
@@ -1119,11 +1120,16 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 				return err
 			}
 		}
-		columns, currentPermissions, err := service.semanticSchemaWithPermissionSnapshot(ctx, p, binding)
+		schemaCtx := context.WithValue(ctx, executionObservationKey{}, &timer.evidence.Target)
+		columns, currentPermissions, err := service.semanticSchemaWithPermissionSnapshot(schemaCtx, p, binding)
 		if err != nil {
 			return err
 		}
 		permissionSnapshot = currentPermissions
+		timer.evidence.Schema = executionSchema(columns)
+		if timer.evidence.Target.Binding != "" {
+			ctx = context.WithValue(ctx, enterpriseTargetKey{}, timer.evidence.Target)
+		}
 		// Keep an immutable copy for post-inference comparison. A gateway
 		// implementation may reuse the backing array of its schema result.
 		columns = append([]Column(nil), columns...)
@@ -1138,6 +1144,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		var generated SQLGeneration
 		if metric != nil {
 			stage = "metric"
+			timer.next("metric")
 			generated.SQL, err = definition.Definition.authorizedSQL(binding, columns)
 			if err != nil {
 				return err
@@ -1145,6 +1152,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		} else if countSQL := firstManagedCount(binding, columns, question); len(chat.Records) == 1 && countSQL != "" {
 			generated.SQL = countSQL
 		} else {
+			timer.next("grounding")
 			remarks, err := managedFileRemarkHints(binding, columns)
 			if databaseBinding(binding) {
 				remarks, err = databaseRemarkHints(binding, columns)
@@ -1233,6 +1241,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 				}
 			}
 			stage = "model"
+			timer.next("model")
 			// Knowledge retrieval can run local inference after schema discovery.
 			// Recheck the binding and rules before sending the captured schema.
 			if err := service.bindingUnchanged(ctx, p, binding, bindingRevision, bindingDigest); err != nil {
@@ -1291,6 +1300,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 			return err
 		}
 		stage = "controlled_query"
+		timer.next("controlled_query")
 		data, err := service.query(ctx, p, binding, generated.SQL)
 		if err != nil {
 			return err
@@ -1298,6 +1308,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		if data.AuditID <= 0 {
 			return ErrGateway
 		}
+		timer.next("result_check")
 		if err := check(ctx); err != nil {
 			return err
 		}
@@ -1362,6 +1373,14 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	// A cancelled client still gets a durable interrupted state, bounded to 5s.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	if chat.Origin == 0 {
+		if err := timer.save(saveCtx, service.Store, p, record, fingerprint); err != nil && runErr == nil {
+			runErr = ErrUnavailable
+			record.Data, record.SQL, record.SQLAnswer, record.Chart, record.Metric = nil, "", "", "", nil
+			record.Error, record.ErrorStage = "request did not complete; no result was released", "result_check"
+			chat.Records[len(chat.Records)-1] = record
+		}
+	}
 	if err := service.Store.put(saveCtx, chatKey(p, id), chat, revision); err != nil {
 		return Record{}, err
 	}

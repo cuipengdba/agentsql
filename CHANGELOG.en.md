@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.4.0]
+
+- With logging enabled and permissions current, expand a Q&A record to see recorded processing stages, durations and failures.
+
 ## [v8.3.0]
 
 - New Q&A conversations can select one authorized knowledge base for glossary terms and SQL examples. History access follows current knowledge permissions.
