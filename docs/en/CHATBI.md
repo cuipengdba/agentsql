@@ -329,3 +329,11 @@ Retain the backed-up database, encryption key and matching binary version as one
 Historical data requests reexecute read-only SQL under current authorization so cached results cannot bypass revoked access. Values may change when the underlying data changes. A conversation holds at most 200 questions. Expensive data requests share concurrency slots and a four-minute timeout. The `max_concurrent_data_requests` setting defaults to 16 and accepts 1–16. Use 1 on small servers. Oversized listings are rejected. Gateway denial or audit failure ends the current query.
 
 The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, analysis, dashboard, data-permission, and client integration paths. Check the generated SQL and result against the intended business definition before using an answer.
+
+## Operations and troubleshooting notes
+
+### v7.20.1 · Console session confirmation
+
+The console confirms the user profile before saving a session after sign-in or MFA. The login page gives recovery steps for invalid or expired sessions, profile failures and browser storage errors.
+
+If the console stays on the login page after HTTP 200, follow the prompt to check device and server clocks, site storage permissions and proxy forwarding for login and profile requests. Use a fresh verification code when signing in again. Report only the version, time and response status. Keep passwords, tokens, codes and request headers private.

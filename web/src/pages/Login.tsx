@@ -3,11 +3,13 @@ import { Alert, Button, Card, Divider, Form, Input, Segmented, Space, Typography
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { authConfig, ldapLogin, login, me, verifyMFA } from "@/api/auth";
+import { authConfig, ldapLogin, login, loginProfile, verifyMFA } from "@/api/auth";
 import type { HumanAuthConfig, LoginInput, LoginView } from "@/api/types";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 import { useAuthStore } from "@/store/authStore";
 import brandMark from "@/assets/agentsql-mark.svg";
+
+import { establishSession, type LoginIssue } from "./loginSession";
 
 type LoginMode = "local" | "ldap";
 
@@ -23,7 +25,7 @@ export function Login() {
   const navigate = useNavigate();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const storeLogin = useAuthStore((state) => state.login);
-  const setUsername = useAuthStore((state) => state.setUsername);
+  const [issue, setIssue] = useState<LoginIssue | null>(null);
   const clear = useAuthStore((state) => state.clear);
   const locale = useLocaleStore((state) => state.locale);
   const setLocale = useLocaleStore((state) => state.setLocale);
@@ -44,25 +46,41 @@ export function Login() {
 
   if (isAuthenticated()) return <Navigate to="/" replace />;
 
-  const finishSession = async (session: LoginView, username: string) => {
-    if (!session.token || !session.expires_at) throw new Error(tr("登录响应缺少会话令牌", "Login response is missing a session token"));
-    storeLogin({ token: session.token, expiresAt: session.expires_at, username });
-    const profile = await me();
-    setUsername(profile.username);
+  const messages: Record<LoginIssue, string> = {
+    credentials: tr("未能登录，请核对账号和密码，或请管理员检查登录服务。", "Sign-in failed. Check your credentials or contact the administrator."),
+    challenge: tr("验证未完成，请重新登录并使用新的验证码。", "Verification failed. Sign in again with a new code."),
+    session: tr("登录响应中没有有效会话。请检查服务版本和反向代理配置。", "Invalid session response. Check the service version and reverse proxy."),
+    expired: tr("登录会话已过期，请核对设备与服务器时间后重新登录。", "Session expired. Check the device and server clocks, then sign in again."),
+    profile: tr("登录后无法确认用户身份。请重试，或请管理员检查用户信息接口和代理转发。", "Could not confirm your identity. Retry or ask the administrator to check the profile endpoint and proxy."),
+    storage: tr("浏览器无法保存会话，请检查此站点的存储权限和剩余空间。", "Cannot save the session. Check site storage permissions and available space."),
+  };
+
+  const failLogin = (reason: LoginIssue) => {
+    setIssue(reason);
+    setChallenge(null);
+    mfaForm.resetFields();
+    // Persist may throw after updating memory when site storage is unavailable.
+    try { clear(); } catch { setIssue("storage"); }
+  };
+
+  const finishSession = async (session: LoginView) => {
+    const failure = await establishSession(session, loginProfile, storeLogin);
+    if (failure) return failLogin(failure);
     navigate("/", { replace: true });
   };
 
   const handleSubmit = async (input: LoginInput) => {
     setLoading(true);
+    setIssue(null);
     try {
       const session = mode === "ldap" ? await ldapLogin(input) : await login(input);
-      if (session.mfa_required && session.challenge_token) {
+      if (session?.mfa_required && typeof session.challenge_token === "string" && session.challenge_token.trim()) {
         setChallenge({ token: session.challenge_token, username: input.username });
         return;
       }
-      await finishSession(session, input.username);
+      await finishSession(session);
     } catch {
-      clear();
+      failLogin("credentials");
     } finally {
       setLoading(false);
     }
@@ -71,13 +89,13 @@ export function Login() {
   const handleMFA = async ({ code }: { code: string }) => {
     if (!challenge) return;
     setLoading(true);
+    setIssue(null);
     try {
       const session = await verifyMFA({ challenge_token: challenge.token,
         ...(useRecoveryCode ? { recovery_code: code } : { code }) });
-      await finishSession(session, challenge.username);
+      await finishSession(session);
     } catch {
-      setChallenge(null);
-      mfaForm.resetFields();
+      failLogin("challenge");
     } finally {
       setLoading(false);
     }
@@ -94,6 +112,9 @@ export function Login() {
           <Typography.Title level={2}>{tr("AgentSQL 智盾", "AgentSQL")}</Typography.Title>
           <Typography.Paragraph>{tr("控制平面身份验证 · 最小权限 · 全程审计", "Control plane authentication · Least privilege · Complete audit trail")}</Typography.Paragraph>
         </div>
+        {issue && <div data-login-failure={issue} style={{ marginBottom: 16 }}>
+          <Alert type="error" showIcon message={messages[issue]} />
+        </div>}
         {challenge ? (
           <>
             <Alert type="info" showIcon message={tr("需要多因素认证", "Multi-factor authentication required")} description={tr("输入认证器中的 6 位动态码，或使用一枚未使用的恢复码。每次失败后需重新验证密码。", "Enter the six-digit code from your authenticator or an unused recovery code. After each failure, verify your password again.")} style={{ marginBottom: 24 }} />

@@ -36,6 +36,12 @@ export function disableMFA(input: { code?: string; recovery_code?: string }): Pr
   return request<{ enabled: boolean }>({ method: "DELETE", url: "/auth/mfa", data: input });
 }
 
+// Validate the new session before publishing it to other tabs or requests.
+export function loginProfile(token: string): Promise<AdminView> {
+  return request<AdminView>({ method: "GET", url: "/auth/me", suppressErrorMessage: true,
+    headers: { Authorization: `Bearer ${token}` } });
+}
+
 export function me(): Promise<AdminView> {
   return request<AdminView>({ method: "GET", url: "/auth/me" });
 }

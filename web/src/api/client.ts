@@ -29,7 +29,7 @@ function suppressesErrorMessage(config: AxiosRequestConfig | undefined): boolean
 
 function attachAuthorization(request: InternalAxiosRequestConfig): InternalAxiosRequestConfig {
   const token = useAuthStore.getState().token;
-  if (token) {
+  if (token && !(request.url === "/auth/me" && request.headers.has("Authorization"))) {
     request.headers.Authorization = `Bearer ${token}`;
   }
   return request;

@@ -1798,5 +1798,11 @@
   "全部申请": "All requests",
   "待我审批": "Awaiting my review",
   "按外部工单筛选": "Filter by external ticket",
-  "按到期时间从早到晚排列。打开详情后会再次核对审批资格。": "Earliest deadlines first. Eligibility is checked again when you open a request."
+  "按到期时间从早到晚排列。打开详情后会再次核对审批资格。": "Earliest deadlines first. Eligibility is checked again when you open a request.",
+  "未能登录，请核对账号和密码，或请管理员检查登录服务。": "Sign-in failed. Check your credentials or contact the administrator.",
+  "验证未完成，请重新登录并使用新的验证码。": "Verification failed. Sign in again with a new code.",
+  "登录响应中没有有效会话。请检查服务版本和反向代理配置。": "Invalid session response. Check the service version and reverse proxy.",
+  "登录会话已过期，请核对设备与服务器时间后重新登录。": "Session expired. Check the device and server clocks, then sign in again.",
+  "登录后无法确认用户身份。请重试，或请管理员检查用户信息接口和代理转发。": "Could not confirm your identity. Retry or ask the administrator to check the profile endpoint and proxy.",
+  "浏览器无法保存会话，请检查此站点的存储权限和剩余空间。": "Cannot save the session. Check site storage permissions and available space."
 }
