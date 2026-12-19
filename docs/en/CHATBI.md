@@ -332,6 +332,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.4 · Source selection and previews
+
+Personal access checks remain available after selecting a source or table. The workspace discards stale lists and distinguishes access denial, missing resources and unavailable preview services.
+
+Select a source and expand database setup. Check the source selected under Personal access and choose Check access. This check reports current visibility. Each question still needs a fresh authorization decision.
+
 ### v7.20.3 · Workbook import checks
 
 CSV and XLSX source names and descriptions now use character limits. Import feedback distinguishes invalid sheets, unavailable managed storage, name conflicts and refresh failures after creation.

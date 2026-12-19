@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.4]
+
+- Personal access checks remain available after selecting a source or table. The workspace discards stale lists and distinguishes access denial, missing resources and unavailable preview services.
+
 ## [v7.20.3]
 
 - CSV and XLSX source names and descriptions now use character limits. Import feedback distinguishes invalid sheets, unavailable managed storage, name conflicts and refresh failures after creation.
