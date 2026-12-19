@@ -69,6 +69,7 @@ async function fixture({catalog=[item], current=null, start, ask}={}) {
     "'use strict';const apiRoot='', t=x=>x, status=(msg)=>{$('status').textContent=msg;};"+
     "let token='fixture', current=initial, controller=null, conversationEpoch=0, conversationTarget=null;"+
     "const dashboard={setRecords(){}},history=async()=>{},show=()=>{};"+
+    section('function askFailureText(', 'copy.en.queryShapeUnsupported=')+
     section('function clearConversation(){', 'const assistants=setupAssistants(')+
     section('let metricEpoch=0;', 'async function loadSuggestions(){')+
     section("$('question-form').onsubmit=", 'if(token)void startWorkspace(true)')+

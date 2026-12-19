@@ -125,6 +125,20 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 	if err != nil {
 		return QueryData{}, err
 	}
+	// Remember the server-authored operation before row predicate rewriting.
+	// Every read (including history and export) uses the same gateway checks.
+	countProjection := binding.Type == "excel" && strings.HasPrefix(sql, managedCountPrefix)
+	if countProjection {
+		selected, err := managedFileSelectedTables(binding)
+		if err != nil || len(selected) != 1 {
+			return QueryData{}, ErrGateway
+		}
+		for table := range selected {
+			if !managedFileNamePattern.MatchString(table) || sql != managedCountSQL(table) {
+				return QueryData{}, ErrGateway
+			}
+		}
+	}
 	effectiveBinding := binding
 	if len(rows)+len(columnRules) != 0 {
 		columns, checked, blocked, err := service.gatewaySchemaWithPermissionSnapshot(ctx, principal, binding)
@@ -174,6 +188,9 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 	}
 	if err := variables.unchanged(ctx); err != nil {
 		return QueryData{}, err
+	}
+	if countProjection {
+		return managedCountResult(data)
 	}
 	return data, nil
 }

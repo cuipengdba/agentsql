@@ -104,7 +104,7 @@ func TestManagedFileImportHTTPReplayPostgres(t *testing.T) {
 	verifier := NewSQLBotDelegationVerifier(key, runtime.Store, rbac.NewService(runtime.Store.RBAC()))
 	humanToken, _, err := verifier.issue(base, time.Now().UTC())
 	require.NoError(t, err)
-	data := []byte("region,amount\neast,10\nwest,20\n")
+	data := []byte("region,amount\n华东,10\n华西,20\n")
 	selection := map[string]any{"filePath": "agentsql-file-123.csv", "sheets": []map[string]any{{"sheetName": "Sheet1",
 		"fields": []map[string]string{{"fieldName": "region", "fieldType": "string"}, {"fieldName": "amount", "fieldType": "int"}}}}}
 	call := func(body []byte) (int, []byte) {
@@ -225,9 +225,9 @@ func TestManagedFileImportHTTPReplayPostgres(t *testing.T) {
 	require.NoError(t, admin.QueryRow(ctx, `SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname='agentsql_files'`).Scan(&physicalTables))
 	require.Equal(t, 1, physicalTables)
 	runOriginalSQLBotFileLifecycle(t, ctx, runtime, cfg, handler, base, baseToken, apiKey,
-		"source.csv", data, 0, 1, "east", admin)
+		"内部交易.csv", data, 0, 1, "华东", admin)
 	runOriginalSQLBotFileLifecycle(t, ctx, runtime, cfg, handler, base, baseToken, apiKey,
-		"source.xlsx", twoSheetSQLBotWorkbook(t), 1, 2, "north", admin)
+		"内部交易.xlsx", twoSheetSQLBotWorkbook(t), 1, 2, "华北", admin)
 }
 
 // Exercise the exact parse/import/add/get/list/delete request shapes emitted
@@ -333,7 +333,7 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 		"mode": "service_name", "timeout": 30, "lowVersion": false, "ssl": false, "poolSize": 5})
 	require.NoError(t, err)
 	configuration := encryptSQLBotClientConfig(t, configBody)
-	addBody, err := json.Marshal(map[string]any{"name": "SyntheticSQLBot", "description": "synthetic source client flow",
+	addBody, err := json.Marshal(map[string]any{"name": "内部交易", "description": "synthetic source client flow",
 		"type": "excel", "configuration": configuration,
 		"tables": []map[string]string{{"table_name": importEnvelope.Data.Sheets[0].TableName, "table_comment": ""}}})
 	require.NoError(t, err)
@@ -349,10 +349,10 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 	id := strconv.FormatInt(addEnvelope.Data.ID, 10)
 	got := call(http.MethodPost, "/api/v1/datasource/get/"+id, []byte(`{}`), "application/json")
 	require.Equal(t, http.StatusOK, got.Code, got.Body.String())
-	require.Contains(t, got.Body.String(), `"SyntheticSQLBot"`)
+	require.Contains(t, got.Body.String(), `"内部交易"`)
 	listed := call(http.MethodGet, "/api/v1/datasource/list", nil, "")
 	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
-	require.Contains(t, listed.Body.String(), `"SyntheticSQLBot"`)
+	require.Contains(t, listed.Body.String(), `"内部交易"`)
 	tables := call(http.MethodPost, "/api/v1/datasource/getTables/"+id, []byte(`{}`), "application/json")
 	require.Equal(t, http.StatusOK, tables.Code, tables.Body.String())
 	require.Contains(t, tables.Body.String(), importEnvelope.Data.Sheets[0].TableName)
@@ -362,6 +362,8 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 	require.Contains(t, fields.Body.String(), `"region"`)
 	// These are the paths sent by the unmodified SQLBot v1.10.2 datasource
 	// detail page, which uses numeric table IDs rather than getTables/getFields.
+	choices := call(http.MethodGet, "/api/v1/agentsql/datasource/fileTables/"+id, nil, "")
+	require.Equal(t, http.StatusOK, choices.Code)
 	browserTables := call(http.MethodPost, "/api/v1/datasource/tableList/"+id, nil, "")
 	require.Equal(t, http.StatusOK, browserTables.Code, browserTables.Body.String())
 	var browserEnvelope struct {
@@ -384,11 +386,87 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 	preview := call(http.MethodPost, "/api/v1/datasource/previewData/"+id, previewBody, "application/json")
 	require.Equal(t, http.StatusOK, preview.Code, preview.Body.String())
 	require.Contains(t, preview.Body.String(), `"`+previewValue+`"`)
-	deleted := call(http.MethodPost, "/api/v1/datasource/delete/"+id+"/SyntheticSQLBot", []byte(`{}`), "application/json")
+	// Use the native Ask endpoint and the same streaming endpoint as the
+	// browser. A first exact count must not depend on model-generated SQL.
+	const question = "总计多少条数据"
+	const jsonType = "application/json"
+	startBody, err := json.Marshal(map[string]string{"datasource": id, "question": question})
+	require.NoError(t, err)
+	start := func() (string, []byte) {
+		t.Helper()
+		started := call(http.MethodPost, "/api/v1/chat/start", startBody, jsonType)
+		require.Equal(t, http.StatusOK, started.Code, started.Body.String())
+		var initial struct{ Data struct{ ID chatbi.ID } }
+		require.NoError(t, json.Unmarshal(started.Body.Bytes(), &initial))
+		require.NotEmpty(t, initial.Data.ID)
+		askBody, err := json.Marshal(map[string]any{"chat_id": initial.Data.ID, "question": question})
+		require.NoError(t, err)
+		return string(initial.Data.ID), askBody
+	}
+	_, askBody := start()
+	ask := func() *httptest.ResponseRecorder {
+		return call(http.MethodPost, "/api/v1/agentsql/chat/ask", askBody, jsonType)
+	}
+	require.NotEqual(t, http.StatusOK, ask().Code, "workspace model must still be configured")
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("an exact first file count must not send prompts or rows to a model")
+		http.Error(w, "unexpected model request", 500)
+	}))
+	defer provider.Close()
+	require.NoError(t, service.Store.ConfigureConnections(ctx, chatbi.ConnectionConfig{Models: []chatbi.WorkspaceModel{
+		{Workspace: "1", Model: chatbi.ModelConfig{ID: "20", Model: "fixture", Endpoint: provider.URL + "/v1", AllowHTTP: true}},
+	}}))
+	answer := ask()
+	require.Equal(t, http.StatusOK, answer.Code, answer.Body.String())
+	var response struct{ Data chatbi.Record }
+	require.NoError(t, json.Unmarshal(answer.Body.Bytes(), &response))
+	record := response.Data
+	require.True(t, record.Finish)
+	require.NotNil(t, record.Data)
+	require.Positive(t, record.Data.AuditID)
+	require.Equal(t, []map[string]any{{"total": "2"}}, record.Data.Data)
+	require.Equal(t, "SELECT 1 AS agentsql_visible_row FROM agentsql_files."+importEnvelope.Data.Sheets[0].TableName+" LIMIT 1000", record.SQL)
+	t.Logf("%s managed file Ask real gateway audit=%d count=2", filename, record.Data.AuditID)
+
+	if strings.HasSuffix(filename, ".csv") {
+		table := pgx.Identifier{"agentsql_files", importEnvelope.Data.Sheets[0].TableName}.Sanitize()
+		// Deliberately change a disposable fixture to invalidate the import
+		// total. Only the current gateway result may feed history and export.
+		_, err = admin.Exec(ctx, "DELETE FROM "+table)
+		require.NoError(t, err)
+		chatID, streamBody := start()
+		stream := call(http.MethodPost, "/api/v1/chat/question", streamBody, jsonType)
+		require.Equal(t, http.StatusOK, stream.Code)
+		require.Contains(t, stream.Body.String(), `"type":"finish"`)
+		require.NotContains(t, stream.Body.String(), `"type":"error"`)
+		history := func() *httptest.ResponseRecorder {
+			return call(http.MethodGet, "/api/v1/chat/"+chatID+"/with_data", nil, "")
+		}
+		fresh := history()
+		require.Equal(t, http.StatusOK, fresh.Code, fresh.Body.String())
+		require.Contains(t, fresh.Body.String(), `"total":"0"`)
+		// The reader has RowLimit=100. Row 101 must never turn into a total of 100.
+		_, err = admin.Exec(ctx, "INSERT INTO "+table+" (region) SELECT 'west' FROM generate_series(1,101)")
+		require.NoError(t, err)
+		incomplete := history()
+		require.Equal(t, http.StatusUnprocessableEntity, incomplete.Code, incomplete.Body.String())
+		require.Contains(t, incomplete.Body.String(), "Cannot verify a complete row count")
+		require.NotContains(t, incomplete.Body.String(), `"total"`)
+		require.NotContains(t, incomplete.Body.String(), "west")
+		t.Log("CSV: streaming first question and fresh history after emptying=0; 101 rows at gateway cap 100 rejected")
+	}
+
+	deleted := call(http.MethodPost, "/api/v1/datasource/delete/"+id+"/"+url.PathEscape("内部交易"), []byte(`{}`), "application/json")
 	require.Equal(t, http.StatusOK, deleted.Code, deleted.Body.String())
+	after := ask()
+	require.NotEqual(t, http.StatusOK, after.Code)
+	require.NotContains(t, after.Body.String(), record.SQL)
+	t.Logf("%s Ask after deleting=%d", filename, after.Code)
+
 	var remaining int
 	require.NoError(t, admin.QueryRow(ctx, `SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname='agentsql_files'`).Scan(&remaining))
 	require.Equal(t, 1, remaining, "deleting the SQLBot datasource must drop only its own physical table")
+	t.Logf("%s synthetic Chinese name: fileTables=%d tableList=%d fieldList=%d preview=%d delete=%d other physical tables=%d", filename, choices.Code, browserTables.Code, browserFields.Code, preview.Code, deleted.Code, remaining)
 }
 
 // A complete two-sheet OOXML package exercises selection of the second sheet
@@ -401,7 +479,7 @@ func twoSheetSQLBotWorkbook(t *testing.T) []byte {
 		{"xl/workbook.xml", `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/><sheet name="Sheet2" sheetId="2" r:id="rId2"/></sheets></workbook>`},
 		{"xl/_rels/workbook.xml.rels", `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`},
 		{"xl/worksheets/sheet1.xml", `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>region</t></is></c><c r="B1" t="inlineStr"><is><t>amount</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>south</t></is></c><c r="B2"><v>15</v></c></row></sheetData></worksheet>`},
-		{"xl/worksheets/sheet2.xml", `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>region</t></is></c><c r="B1" t="inlineStr"><is><t>amount</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>north</t></is></c><c r="B2"><v>30</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>west</t></is></c><c r="B3"><v>40</v></c></row></sheetData></worksheet>`},
+		{"xl/worksheets/sheet2.xml", `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>region</t></is></c><c r="B1" t="inlineStr"><is><t>amount</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>华北</t></is></c><c r="B2"><v>30</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>west</t></is></c><c r="B3"><v>40</v></c></row></sheetData></worksheet>`},
 	}
 	var result bytes.Buffer
 	archive := zip.NewWriter(&result)

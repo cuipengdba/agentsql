@@ -279,13 +279,20 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 		Result             *struct {
 			Columns   []string
 			Rows      [][]string
-			Truncated bool
+			Truncated *bool
+			RowCount  *int
 		} `json:"result"`
 	}
 	if json.Unmarshal(raw, &result) != nil || result.AuditID <= 0 || result.Result == nil || len(result.Result.Columns) == 0 {
 		return QueryData{}, ErrGateway
 	}
 	width := len(result.Result.Columns)
+	if b.Type == "excel" && width == 1 && result.Result.Columns[0] == managedCountMarker {
+		// A missing truncation bit or row-count field cannot prove completeness.
+		if result.Result.Truncated == nil || result.Result.RowCount == nil || *result.Result.RowCount != len(result.Result.Rows) || result.Result.Rows == nil {
+			return QueryData{}, ErrGateway
+		}
+	}
 	cells := len(result.Result.Rows) * width
 	if len(result.ExactNumericBitmap) > (width+7)/8 {
 		return QueryData{}, ErrGateway
@@ -304,7 +311,7 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			return QueryData{}, ErrGateway
 		}
 	}
-	data := QueryData{Fields: result.Result.Columns, Data: make([]map[string]any, 0, len(result.Result.Rows)), FieldsInfo: make([]FieldInfo, 0, len(result.Result.Columns)), AuditID: result.AuditID, Truncated: result.Result.Truncated}
+	data := QueryData{Fields: result.Result.Columns, Data: make([]map[string]any, 0, len(result.Result.Rows)), FieldsInfo: make([]FieldInfo, 0, len(result.Result.Columns)), AuditID: result.AuditID, Truncated: result.Result.Truncated != nil && *result.Result.Truncated}
 	seen := map[string]bool{}
 	for index, name := range data.Fields {
 		if name == "" || seen[name] {

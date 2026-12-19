@@ -231,6 +231,15 @@ Object.assign(copy.en,{
 });
 addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
+copy.en.fileCountIncomplete='Cannot verify a complete row count. This option supports up to 999 visible rows or the lower gateway row limit. No total was returned.';
+copy['zh-CN'].fileCountIncomplete='文件行数统计最多支持 999 条可见记录，网关限额更低时以该限额为准。本次结果不完整，未返回总数。';
+copy.en.fileCountMethod='Visible row count from a fresh, audited gateway query. The SQL returns one constant per visible row. AgentSQL counts them only when the result is complete.';
+copy['zh-CN'].fileCountMethod='当前可见行数来自网关实时查询。SQL 为每条可见记录返回一个常量，AgentSQL 确认结果完整后再统计。';
+function askFailureText(code){
+  if(code==='file_count_incomplete')return 'fileCountIncomplete';
+  if(code==='query_shape_unsupported')return 'queryShapeUnsupported';
+  return 'failed';
+}
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
 function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll('.history-action').forEach(el=>{el.title=t(el.dataset.i18n)});document.querySelectorAll('[data-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.placeholder)});$('language').textContent=lang==='en'?'简体中文':'English';$('login-language').textContent=$('language').textContent;}
@@ -440,10 +449,13 @@ function show(chat){
     }
     const turn=node('article',undefined,'turn');turn.append(node('div',record.question,'question-text'));
     const answer=node('div',undefined,'answer');
-    if(record.error){answer.append(node('p',t(record.error_code==='query_shape_unsupported'?'queryShapeUnsupported':'failed'),'error'));}
+    if(record.error){answer.append(node('p',t(askFailureText(record.error_code)),'error'));}
     else if(!record.finish){answer.append(node('p',t('unfinished')));}
     else if(record.data){
       const data=record.data;
+      if(record.sql?.startsWith('SELECT 1 AS agentsql_visible_row FROM agentsql_files.')&&data.fields?.length===1&&data.fields[0]==='total'){
+        answer.append(node('p',t('fileCountMethod'),'audit'));
+      }
       if(!data.data?.length){answer.append(node('p',t('noRows')));}
       else{
         const wrap=node('div',undefined,'table-wrap'),table=node('table'),head=node('thead'),hrow=node('tr');
@@ -2005,7 +2017,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
         for(const line of block.split('\n')){
           if(!line.startsWith('data:'))continue;
           const item=JSON.parse(line.slice(5));
-          if(item.type==='error')throw new Error(item.code==='query_shape_unsupported'?'query_shape_unsupported':'request');
+          if(item.type==='error')throw new Error(['query_shape_unsupported','file_count_incomplete'].includes(item.code)?item.code:'request');
           if(item.type==='finish')finished=true;
         }
       }
@@ -2020,7 +2032,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   }catch(error){
     if(epoch===conversationEpoch){
       if(error.name!=='AbortError')clearConversation();
-      const message=error.name==='AbortError'?'cancelled':error.message==='query_shape_unsupported'?'queryShapeUnsupported':'failed';
+      const message=error.name==='AbortError'?'cancelled':askFailureText(error.message);
       status(t(message),error.name!=='AbortError');
     }
   }finally{
