@@ -235,10 +235,50 @@ copy.en.fileCountIncomplete='Cannot verify a complete row count. This option sup
 copy['zh-CN'].fileCountIncomplete='文件行数统计最多支持 999 条可见记录，网关限额更低时以该限额为准。本次结果不完整，未返回总数。';
 copy.en.fileCountMethod='Visible row count from a fresh, audited gateway query. The SQL returns one constant per visible row. AgentSQL counts them only when the result is complete.';
 copy['zh-CN'].fileCountMethod='当前可见行数来自网关实时查询。SQL 为每条可见记录返回一个常量，AgentSQL 确认结果完整后再统计。';
-function askFailureText(code){
+Object.assign(copy['zh-CN'],{
+  askUnconfirmed:'未能确认问数结果。请检查网络并刷新历史记录，避免重复提交。',
+  askModelFailed:'模型未能完成本次问数。请检查模型连接和可用表字段，或换一种问法。',
+  askGatewayFailed:'网关未能确认查询授权或审计。请先检查个人访问、表列权限和网关状态。',
+  askChanged:'对话状态已变化或仍在执行。请先刷新历史记录，再决定是否重试。',
+  askMissing:'对话或数据源已不可用。请重新选择数据源并新建对话。',
+  askUnavailable:'问数服务暂时不可用。请稍后查看历史记录，确认结果后再重试。',
+  askInterrupted:'回答传输中断，未能确认最终结果。请先查看历史记录，避免重复提交。',
+  askReload:'已收到完成通知，但未能读取结果。请先刷新历史记录，避免重复提交。',
+  askInvalid:'无法处理当前问题或所选指标。请检查输入和指标版本。'
+});
+Object.assign(copy.en,{
+  askUnconfirmed:'The result could not be confirmed. Check connectivity and refresh history before resubmitting.',
+  askModelFailed:'The model could not complete the question. Check model connectivity and available fields or rephrase.',
+  askGatewayFailed:'The gateway could not confirm authorization or auditing. Check access, grants and gateway status.',
+  askChanged:'The conversation changed or is busy. Refresh history before retrying.',
+  askMissing:'The conversation or source is unavailable. Select a source and start a new conversation.',
+  askUnavailable:'Q&A is temporarily unavailable. Check history before retrying.',
+  askInterrupted:'The answer stream was interrupted. Check history before submitting again.',
+  askReload:'The request finished, but the result could not be read. Refresh history before resubmitting.',
+  askInvalid:'Check the question and selected metric version.'
+});
+function askFailureText(code,httpStatus){
+  switch(code){
+    case 'session_expired':return 'sessionExpired';
+    case 'model_failed':return 'askModelFailed';
+    case 'gateway_unconfirmed':return 'askGatewayFailed';
+    case 'conversation_changed':return 'askChanged';
+    case 'resource_unavailable':return 'askMissing';
+    case 'service_unavailable':return 'askUnavailable';
+    case 'incomplete':return 'askInterrupted';
+  }
+  switch(httpStatus){
+    case 401:return 'sessionExpired';
+    case 403:return 'askGatewayFailed';
+    case 404:return 'askMissing';
+    case 409:return 'askChanged';
+    case 422:return 'askInvalid';
+    case 502:return 'askModelFailed';
+    case 503:return 'askUnavailable';
+  }
   if(code==='file_count_incomplete')return 'fileCountIncomplete';
   if(code==='query_shape_unsupported')return 'queryShapeUnsupported';
-  return 'failed';
+  return 'askUnconfirmed';
 }
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
@@ -1993,6 +2033,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   $('datasource').disabled=true;$('question-metric').disabled=true;
   conversationTarget=null;controller=new AbortController();const signal=controller.signal;
   const active=()=>epoch===conversationEpoch&&token===requestToken&&!signal.aborted;
+  let streaming=false,completed=false;
   $('send').disabled=true;$('cancel').hidden=false;status(t('working'));
   try{
     if(!current){
@@ -2007,17 +2048,22 @@ async function sendQuestion({source,question,draft,metric},sameInput){
       await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version},'POST',signal);
     }else{
     const response=await fetch(apiRoot+'/chat/question',{method:'POST',headers:{'Content-Type':'application/json','X-SQLBOT-TOKEN':'Bearer '+requestToken},body:JSON.stringify({chat_id:chatID,question}),signal});
-    if(!response.ok||!response.body)throw new Error('request');
+    if(!response.ok)throw Object.assign(new Error('request'),{status:response.status});
+    streaming=true;
+    if(!response.body)throw new Error('incomplete');
     const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false;
     while(true){
       const {value,done}=await reader.read();if(done)break;
-      pending+=decoder.decode(value,{stream:true});let boundary;
+      pending=(pending+decoder.decode(value,{stream:true})).replace(/\r\n/g,'\n');let boundary;
       while((boundary=pending.indexOf('\n\n'))>=0){
         const block=pending.slice(0,boundary);pending=pending.slice(boundary+2);
         for(const line of block.split('\n')){
           if(!line.startsWith('data:'))continue;
           const item=JSON.parse(line.slice(5));
-          if(item.type==='error')throw new Error(['query_shape_unsupported','file_count_incomplete'].includes(item.code)?item.code:'request');
+          if(item.type==='error'){
+            streaming=false;
+            throw Object.assign(new Error('request'),{askCode:item.code});
+          }
           if(item.type==='finish')finished=true;
         }
       }
@@ -2025,15 +2071,24 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     if(!finished)throw new Error('incomplete');
     }
     if(!active())return;
-    if($('question').value===draft)$('question').value='';
+    completed=true;streaming=false;
     const chat=await api('/chat/'+encodeURIComponent(chatID)+'/with_data',undefined,'GET',signal);
     if(!active())return;
-    show(chat);await history();if(active())status('');
+    show(chat);
+    if($('question').value===draft)$('question').value='';
+    try{await history();}catch(error){
+      if(!active())return;
+      if(error.status===401||error.status===403)throw error;
+      status(t('historyFailed'),true);return;
+    }
+    if(active())status('');
   }catch(error){
-    if(epoch===conversationEpoch){
-      if(error.name!=='AbortError')clearConversation();
-      const message=error.name==='AbortError'?'cancelled':askFailureText(error.message);
-      status(t(message),error.name!=='AbortError');
+    if(epoch===conversationEpoch&&requestToken===token){
+      const cancelled=error.name==='AbortError'||signal.aborted;
+      if(!cancelled)clearConversation();
+      const message=cancelled?'cancelled':askFailureText(streaming?'incomplete':error.askCode,error.status);
+      if(message==='sessionExpired'){loginFailure('sessionExpired');return;}
+      status(t(completed&&!cancelled&&(!error.status||error.status>=500)?'askReload':message),!cancelled);
     }
   }finally{
     controller=null;$('send').disabled=false;$('cancel').hidden=true;

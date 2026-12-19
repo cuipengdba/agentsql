@@ -42,6 +42,7 @@ func TestAskRejectsHallucinatedManagedFileTableWithoutGatewayQuery(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, stored.Records, 1)
 	require.Equal(t, "model", stored.Records[0].ErrorStage)
+	require.Equal(t, "model_failed", stored.Records[0].ErrorCode)
 	require.Nil(t, stored.Records[0].Data)
 	require.Empty(t, stored.Records[0].SQL)
 }

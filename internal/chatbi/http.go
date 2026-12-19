@@ -1160,6 +1160,8 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 			} else if errors.Is(err, errGatewayQueryShape) {
 				eventData["content"] = gatewayQueryShapeMessage
 				eventData["code"] = gatewayQueryShapeCode
+			} else if code := questionFailureCode(err); code != "" {
+				eventData["code"] = code
 			}
 			_ = event(eventData)
 		}

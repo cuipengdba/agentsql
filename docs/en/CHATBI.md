@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.7 · Q&A error handling
+
+Q&A distinguishes model, gateway, session, conversation and stream failures. Incomplete responses preserve the draft and do not appear as completed answers.
+
+For gateway issues, check personal access, table and column grants, and auditing. For model issues, test connectivity and check the available fields. If the stream ends early or result loading fails after completion, reopen history before retrying.
+
 ### v7.20.6 · Single-sheet row counts
 
 Start a new Q&A conversation on a managed file with one selected sheet to count visible rows. Counts require complete results under current grants. The limit is 999 visible rows or the lower gateway limit.
