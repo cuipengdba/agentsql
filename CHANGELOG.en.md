@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.5]
+
+- Removal now shows the target name and blocks duplicate submissions. Confirmed removals clear stale choices and report list refresh failures separately.
+
 ## [v7.20.4]
 
 - Personal access checks remain available after selecting a source or table. The workspace discards stale lists and distinguishes access denial, missing resources and unavailable preview services.

@@ -1453,15 +1453,62 @@ async function saveTableChoices(event){
     }
   }finally{button.disabled=false;}
 }
+Object.assign(copy['zh-CN'],{
+  sourceRemovalTarget:'本次操作的数据源',
+  sourceRemovalPending:'正在处理，请勿重复提交。',
+  sourceRemovalDenied:'未能确认移除权限。请核对工作空间管理员身份，并请管理员检查网关绑定和审计状态。',
+  sourceRemovalMissing:'数据源可能已改名、已移除或不可见。请重新打开数据源页核对名称。',
+  sourceRemovalConflict:'数据源状态已发生变化。请刷新列表，检查引用关系和当前状态后再操作。',
+  sourceRemovalUnknown:'操作结果未确认。请先刷新列表并核对网关和审计记录，勿直接重复提交。',
+  sourceRemovalRefresh:'操作已完成，但列表未能核实。请重新打开数据源页核对，勿重复提交。'
+});
+Object.assign(copy.en,{
+  sourceRemovalTarget:'Selected data source',
+  sourceRemovalPending:'Processing. Do not submit again.',
+  sourceRemovalDenied:'Removal could not be authorized. Verify workspace admin access and have an administrator check the gateway binding and audit status.',
+  sourceRemovalMissing:'The source may have been renamed, removed or hidden. Reopen Data sources and verify its name.',
+  sourceRemovalConflict:'The source changed. Refresh the list and review dependencies and status before proceeding.',
+  sourceRemovalUnknown:'Outcome unknown. Refresh the list and check the gateway and audit records before retrying.',
+  sourceRemovalRefresh:'Operation completed, but the list could not be verified. Reopen Data sources to check it. Do not submit again.'
+});
 async function deleteSelectedSource(){
-  const source=selectedSource;if(!isAdmin||!sourceVisible||!['excel','pg','mysql'].includes(source?.type)||
-    $('source-delete').hidden||!window.confirm(t(source.type==='excel'?'deleteSourcePrompt':'removeDatabasePrompt')))return;
-  const button=$('source-delete');button.disabled=true;
+  const source=selectedSource,button=$('source-delete'),owner=token,epoch=sourceEpoch;
+  const active=()=>sourceVisible&&owner===token&&selectedSource===source&&epoch===sourceEpoch;
+  if(!owner||!isAdmin||!active()||button.hidden||button.disabled||!['excel','pg','mysql'].includes(source?.type))return;
+  const file=source.type==='excel',id=String(source.id);
+  if(!window.confirm(t('sourceRemovalTarget')+' · '+source.name+'\n\n'+t(file?'deleteSourcePrompt':'removeDatabasePrompt')))return;
+  button.disabled=true;sourceStatus(t('sourceRemovalPending'));
+  let removed=false,expectedEpoch=epoch;
   try{
-    await api('/datasource/delete/'+encodeURIComponent(String(source.id))+'/'+encodeURIComponent(source.name),{},'POST');
-    selectedSource=null;$('source-detail').hidden=true;await enter();await showSources();
-    sourceStatus(t(source.type==='excel'?'sourceDeleted':'databaseSourceRemoved'));
-  }catch{sourceStatus(t('failed'),true);}finally{button.disabled=false;}
+    await api('/datasource/delete/'+encodeURIComponent(id)+'/'+encodeURIComponent(source.name),{},'POST');
+    if(owner!==token)return;
+    removed=true;
+    // A failed refresh must not leave the confirmed deletion available for a second submission.
+    const discard=()=>{
+      sourceList=sourceList.filter(item=>String(item.id)!==id);
+      for(const name of ['datasource','term-sources','example-source','recommendation-source','check-source']){
+        for(const option of Array.from($(name).options))if(option.value===id)option.remove();
+      }
+      assistants.setSources(sourceList);
+      if(sourceVisible)renderSourceList();
+    };
+    discard();
+    if(!active())return;
+    selectedSource=null;$('source-detail').hidden=true;button.hidden=true;
+    await enter();
+    if(owner!==token||!sourceVisible||sourceEpoch!==epoch)return;
+    if(sourceList.some(item=>String(item.id)===id))discard();
+    expectedEpoch=epoch+1;
+    const refreshed=await showSources();
+    if(owner!==token||!sourceVisible||sourceEpoch!==expectedEpoch)return;
+    if(!refreshed||sourceList.some(item=>String(item.id)===id)){
+      discard();sourceStatus(t('sourceRemovalRefresh'),true);
+    }else sourceStatus(t(file?'sourceDeleted':'databaseSourceRemoved'));
+  }catch(error){
+    if(owner!==token||!sourceVisible||sourceEpoch!==expectedEpoch)return;
+    const failure={403:'sourceRemovalDenied',404:'sourceRemovalMissing',409:'sourceRemovalConflict'}[error.status];
+    sourceStatus(t(removed?'sourceRemovalRefresh':failure||'sourceRemovalUnknown'),true);
+  }finally{button.disabled=false;}
 }
 function renderPreview(result){
   const target=$('source-preview');target.replaceChildren();target.append(node('h3',t('previewTitle')));

@@ -9,7 +9,7 @@ from pathlib import Path
 
 COLUMNS = ["device_alias", "platform", "build", "group"]
 RINGS = ("pilot", "wave", "stable")
-TARGET = 72004
+TARGET = 72005
 
 
 def plan(raw, through, verified, floor, halt):
@@ -60,7 +60,7 @@ def main():
     parser.add_argument("inventory", type=Path)
     parser.add_argument("--through", choices=RINGS, default="pilot")
     parser.add_argument("--verified-inventory-sha256")
-    parser.add_argument("--floor", type=int, default=72004)
+    parser.add_argument("--floor", type=int, default=72005)
     parser.add_argument("--halt", action="store_true")
     args = parser.parse_args()
     with args.inventory.open("rb") as stream:

@@ -176,14 +176,22 @@ func TestImportToDbUsesCurrentEncryptedStageAndManagedGateway(t *testing.T) {
 		handler.ServeHTTP(response, request)
 		return response
 	}
-	require.NotEqual(t, http.StatusOK, remove("wrong-name").Code)
+	require.Equal(t, http.StatusNotFound, remove("wrong-name").Code)
+	require.Zero(t, managed.deletes)
+	// A denied gateway operation must not retire the alias or log a completed deletion.
+	managed.deleteErr = ErrGateway
+	require.Equal(t, http.StatusForbidden, remove("Sales%20CSV").Code)
+	require.Contains(t, list().Body.String(), `"name":"Sales CSV"`)
+	managed.deleteErr = nil
 	require.Zero(t, managed.deletes)
 	require.Equal(t, http.StatusOK, remove("Sales%20CSV").Code)
 	require.Equal(t, 1, managed.deletes)
-	require.NotEqual(t, http.StatusOK, remove("Sales%20CSV").Code)
+	require.Equal(t, http.StatusNotFound, remove("Sales%20CSV").Code)
+	require.Equal(t, 1, managed.deletes)
 	require.NotContains(t, list().Body.String(), `"name":"Sales CSV"`)
 	audits, err := service.Store.list(ctx, "management-audit", "system", "system")
 	require.NoError(t, err)
+	deletions := 0
 	actions := map[string]bool{}
 	for _, raw := range audits {
 		var item struct {
@@ -191,10 +199,13 @@ func TestImportToDbUsesCurrentEncryptedStageAndManagedGateway(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(raw, &item))
 		actions[item.Action] = true
+		if item.Action == "file-import.datasource-delete" {
+			deletions++
+		}
 	}
 	require.True(t, actions["file-import.published"])
 	require.True(t, actions["file-import.claim"])
-	require.True(t, actions["file-import.datasource-delete"])
+	require.Equal(t, 1, deletions)
 }
 
 func TestOriginalExcelClaimKeepsOnlyBrowserSelectedSheetVisible(t *testing.T) {

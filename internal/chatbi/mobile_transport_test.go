@@ -19,7 +19,7 @@ func TestMobileFirstQuestionHTTPS(t *testing.T) {
 		t.Skip("run with AGENTSQL_TEST_DART set to the Dart executable")
 	}
 	svc, _, gateway, _, _ := serviceFixture(t)
-	h, err := NewHandler(svc, "v7.20.4")
+	h, err := NewHandler(svc, "v7.20.5")
 	if err != nil {
 		t.Fatal(err)
 	}
