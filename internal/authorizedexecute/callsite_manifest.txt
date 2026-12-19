@@ -71,6 +71,10 @@ internal/chatbi/model_catalog_mapping_store.go
 internal/chatbi/model_catalog_admin_read.go
 internal/chatbi/model_catalog_admin_write.go
 internal/chatbi/api_key_store.go
+# Workspace policy, guard and management audit share one local SQLite store.
+# All SQL is fixed and parameterized against encrypted chatbi_objects only.
+# There is no customer database connection in this store.
+internal/chatbi/enterprise_store.go
 # Embedded-app batch deletion updates only encrypted local control-plane records
 # and their management audit entries; it cannot reach business datasources.
 internal/chatbi/assistant.go
