@@ -41,6 +41,10 @@ export class PolicyReviewError extends Error {
 
 // The previewed policy, not a newly fetched revision, is the user's intent.
 export async function confirmedPolicyRevision(before: PolicyView, editing: boolean): Promise<string> {
+  return (await readPolicyRevision(before, editing)).revision;
+}
+
+export async function readPolicyRevision(before: PolicyView, editing = false): Promise<{ data: PolicyView; revision: string }> {
   if (!Number.isSafeInteger(before.revision) || (before.revision ?? 0) < 1) {
     throw new PolicyReviewError("缺少策略版本，请刷新后重新选择");
   }
@@ -52,16 +56,23 @@ export async function confirmedPolicyRevision(before: PolicyView, editing: boole
       current.created_at !== before.created_at || current.updated_at !== before.updated_at ||
       current.object_type !== before.object_type || current.object_name !== before.object_name ||
       current.relation_binding_id !== before.relation_binding_id ||
+      current.legacy_unrepresentable !== before.legacy_unrepresentable ||
+      JSON.stringify(current.column_permissions ?? []) !== JSON.stringify(before.column_permissions ?? []) ||
       current.action !== before.action || current.columns !== before.columns || current.row_filter !== before.row_filter) {
     throw new PolicyReviewError("策略已变化，请刷新并重新选择");
   }
   if (editing && (current.legacy_unrepresentable || current.relation_binding_id || current.column_permissions?.length)) {
     throw new PolicyReviewError("此策略含结构化列授权，不能使用普通表单覆盖");
   }
-  if (!/^"[^"\s]+"$/.test(revision)) {
+  // Match the gateway's canonical UTF-8, unpadded Base64URL ID and decimal revision.
+  // Never substitute a locally computed If-Match for a missing or inconsistent header.
+  const bytes = new TextEncoder().encode(current.id);
+  const encoded = btoa(bytes.reduce((text, byte) => text + String.fromCharCode(byte), ""))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  if (!encoded || revision !== '"policy-' + encoded + '-r' + current.revision + '"') {
     throw new PolicyReviewError("无法核对策略版本，未发起写入。请刷新后重新选择，并检查代理的 ETag 响应头。");
   }
-  return revision;
+  return { data: current, revision };
 }
 
 export function preflightPolicy(input: { agent_id: string; datasource_id: string; sql: string }, signal?: AbortSignal): Promise<PolicyPreflightView> {
@@ -71,10 +82,6 @@ export function preflightPolicy(input: { agent_id: string; datasource_id: string
 export interface MySQLColumnGrant {
   column: string;
   usage: "output" | "reference";
-}
-
-export async function readPolicyRevision(id: string): Promise<{ data: PolicyView; revision: string }> {
-  return requestWithRevision<PolicyView>({ method: "GET", url: `/policies/${encodeURIComponent(id)}` });
 }
 
 export function bindMySQLColumnPolicy(

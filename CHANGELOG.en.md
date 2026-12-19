@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.9]
+
+- Policy edits and removals compare the policy identity, revision, column grants and server version tag before writing. A mismatch stops submission and prompts a fresh review.
+
 ## [v7.20.8]
 
 - Model settings now distinguish access, provider connectivity, parameters and save status. Bailian and Spark options are available, and late test responses no longer overwrite a new form.

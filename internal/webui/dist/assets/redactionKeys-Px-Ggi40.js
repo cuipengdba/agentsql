@@ -1,0 +1,1 @@
+import{k as e}from"./index-BdwxBG8A.js";function t(t){return e({method:`GET`,url:`/redaction/keys`,signal:t})}export{t};

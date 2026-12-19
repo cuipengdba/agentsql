@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.9 · Grant updates and revocation
+
+Policy edits and removals compare the policy identity, revision, column grants and server version tag before writing. A mismatch stops submission and prompts a fresh review.
+
+For HTTP 428, check that the proxy preserves ETag responses and If-Match requests. For HTTP 412, reload and review the current policy before retrying. Check which entries already succeeded in a serial submission.
+
 ### v7.20.8 · Model diagnostics
 
 Model settings now distinguish access, provider connectivity, parameters and save status. Bailian and Spark options are available, and late test responses no longer overwrite a new form.
