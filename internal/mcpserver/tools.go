@@ -31,6 +31,7 @@ type mongoFindInput struct {
 }
 
 type keyReadInput struct {
+	MetricUntil  string `json:"metric_until,omitempty" jsonschema:"更严格的数值指标模式，须同时具有只读 Agent、精确键授权和有效的 RFC3339 到期时间"`
 	DatasourceID string `json:"datasource_id" jsonschema:"授权的 Redis 或 Valkey 数据源 ID"`
 	Key          string `json:"key" jsonschema:"精确键名，不接受通配符或原生命令"`
 }

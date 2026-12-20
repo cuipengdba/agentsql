@@ -18,18 +18,19 @@ import (
 )
 
 type Config struct {
-	MobileOIDCAnchors     map[ID]ID `yaml:"mobile_oidc_anchors,omitempty"`
-	Listen                string    `yaml:"listen"`
-	LegacyMCPListen       string    `yaml:"legacy_mcp_listen"`
-	StorePath             string    `yaml:"store_path"`
-	SecretEnv             string    `yaml:"secret_env"`
-	Gateway               string    `yaml:"gateway"`
-	AllowGatewayHTTP      bool      `yaml:"allow_gateway_http"`
-	GatewayCA             string    `yaml:"gateway_ca_file"`
-	MaxDataRequests       int       `yaml:"max_concurrent_data_requests"`
-	ManagedFileDatasource ID        `yaml:"managed_file_datasource_id"`
-	EmbeddingModelPath    string    `yaml:"embedding_model_path"`
-	ModelRequestTimeoutMS int       `yaml:"model_request_timeout_ms"`
+	KeyMetrics            []KeyMetric `yaml:"key_metrics,omitempty"`
+	MobileOIDCAnchors     map[ID]ID   `yaml:"mobile_oidc_anchors,omitempty"`
+	Listen                string      `yaml:"listen"`
+	LegacyMCPListen       string      `yaml:"legacy_mcp_listen"`
+	StorePath             string      `yaml:"store_path"`
+	SecretEnv             string      `yaml:"secret_env"`
+	Gateway               string      `yaml:"gateway"`
+	AllowGatewayHTTP      bool        `yaml:"allow_gateway_http"`
+	GatewayCA             string      `yaml:"gateway_ca_file"`
+	MaxDataRequests       int         `yaml:"max_concurrent_data_requests"`
+	ManagedFileDatasource ID          `yaml:"managed_file_datasource_id"`
+	EmbeddingModelPath    string      `yaml:"embedding_model_path"`
+	ModelRequestTimeoutMS int         `yaml:"model_request_timeout_ms"`
 }
 
 func LoadConfig(path string) (Config, error) {
@@ -89,7 +90,7 @@ func LoadConfig(path string) (Config, error) {
 			return config, errors.New("mobile_oidc_anchors requires positive member and source IDs and an HTTPS gateway")
 		}
 	}
-	return config, nil
+	return config, config.validateKeyMetrics()
 }
 
 type IdentityKeys struct {
@@ -200,6 +201,9 @@ func (s *Store) ImportSnapshot(ctx context.Context, snapshot Snapshot) error {
 }
 
 func Assemble(ctx context.Context, config Config) (*Service, error) {
+	if err := config.validateKeyMetrics(); err != nil {
+		return nil, err
+	}
 	secret := os.Getenv(config.SecretEnv)
 	if len(secret) != 32 {
 		return nil, errors.New("ChatBI encryption secret must contain exactly 32 bytes")
@@ -235,6 +239,7 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 		transport.TLSClientConfig.RootCAs = roots
 	}
 	service := &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}
+	service.keyMetrics = append([]KeyMetric(nil), config.KeyMetrics...)
 	identity.mobileAnchors = config.MobileOIDCAnchors
 	identity.mobileGateway = service.Gateway.(*ControlledGateway)
 	return service, nil

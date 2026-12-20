@@ -8,6 +8,7 @@ import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
 import { recordID, setupExecutionDetails } from './execution.js';
+import { setupKeyMetrics } from './key-metrics.js';
 import { setupKnowledge } from './knowledge.js';
 import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
@@ -328,8 +329,18 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
 const dashboard=setupDashboard({api,t,node,get:$});
+let keyMetricSessionReady=false;
+const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
+  workspace:()=>$('account-workspace').value,
+  visible:()=>!document.hidden&&!current&&!controller&&!$('workspace').hidden&&!$('welcome').hidden});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keyMetrics.clear();else void keyMetrics.load();});
+window.addEventListener('pagehide',keyMetrics.clear);
+window.addEventListener('pageshow',event=>{if(event.persisted)void keyMetrics.load();});
+const metricVisibility=new MutationObserver(()=>{if($('welcome').hidden||$('workspace').hidden)keyMetrics.clear();});
+for(const target of [$('welcome'),$('workspace')])metricVisibility.observe(target,{attributes:true,attributeFilter:['hidden']});
 let conversationEpoch=0,conversationTarget=null;
 function clearConversation(){
+  keyMetrics.clear();
   details.clear();knowledge.reset();metricIntent.invalidate();
   conversationEpoch++;current=null;conversationTarget=null;dashboard.setRecords(null);
   $('conversation').replaceChildren();$('welcome').hidden=false;$('datasource').disabled=false;
@@ -404,6 +415,7 @@ async function loadMetrics(){
   }catch{ /* The current datasource may no longer be available. */ }
 }
 async function loadSuggestions(){
+  void keyMetrics.load();
   if(!current)void knowledge.load();
   void loadMetrics();
   const epoch=++suggestionEpoch,source=$('datasource').value;
@@ -454,6 +466,7 @@ async function history(){
   renderHistory();
 }
 async function enter(signingIn=false){
+  keyMetricSessionReady=false;keyMetrics.clear();
   clearImportStage();$('source-import-form').reset();
   const requestToken=token;
   const user=await api('/user/info');
@@ -507,6 +520,7 @@ async function enter(signingIn=false){
   $('source-import').hidden=!isAdmin;
   $('db-setup-steps').hidden=!isAdmin;
   if(signingIn&&!saveSession(requestToken))throw new Error('session-storage');
+  keyMetricSessionReady=true;
   $('login').hidden=true;$('login-tools').hidden=true;$('workspace').hidden=false;
   status(sourceList.length?'':t('empty'),!sourceList.length);
   try{await history();}catch(err){
@@ -1816,7 +1830,7 @@ async function startWorkspace(restored){
   }finally{button.disabled=false;$('password').value='';}
 }
 $('login-form').onsubmit=event=>{event.preventDefault();void startWorkspace(false);};
-$('logout').onclick=async()=>{enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
+$('logout').onclick=async()=>{keyMetricSessionReady=false;enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
 $('account-settings').onclick=()=>{$('account-form').reset();$('account-status').textContent='';$('account-dialog').showModal();};
 $('account-keys').onclick=()=>{keyStatus('');$('key-dialog').showModal();void loadAPIKeys();};
 $('key-close').onclick=()=>$('key-dialog').close();
@@ -1824,13 +1838,13 @@ $('key-create').onclick=async()=>{const button=$('key-create');button.disabled=t
 $('account-workspace').onchange=async event=>{
   const select=event.target,target=select.value;
   if(!target)return;
-  knowledge.hide();if(enterprise.visible())showQA();
+  keyMetricSessionReady=false;knowledge.hide();if(enterprise.visible())showQA();
   select.disabled=true;controller?.abort();clearConversation();status(t('workspaceSwitching'));
   try{
     await api('/user/ws/'+encodeURIComponent(target),undefined,'PUT');
     location.reload();
   }catch{
-    try{const user=await api('/user/info');select.value=String(user.oid);}catch{/* The API already handles expired sessions. */}
+    try{const user=await api('/user/info');select.value=String(user.oid);keyMetricSessionReady=true;}catch{/* The API already handles expired sessions. */}
     status(t('failed'),true);select.disabled=false;if(token)void loadSuggestions();
   }
 };
@@ -2123,7 +2137,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();void keyMetrics.load();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
@@ -2137,6 +2151,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   const library=knowledge.pick();
   if(library===null){status(t('knowledgeNotReady'),true);return;}
   if(library&&metric){status(t('knowledgeAndMetric'),true);return;}
+  keyMetrics.clear();
   knowledge.freeze(true,!!current);
   // Sending a question replaces any still-loading history view and fences
   // its late response, just like opening another conversation does.

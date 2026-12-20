@@ -68,6 +68,7 @@ type Record struct {
 }
 
 type Service struct {
+	keyMetrics            []KeyMetric
 	Store                 *Store
 	Identity              *Identity
 	Gateway               Gateway

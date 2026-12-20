@@ -69,7 +69,7 @@ async function fixture({catalog=[item], current=null, start, ask, stream, reload
   const mount = new Function('setupMetricIntent','$','node','api','fetch','initial',
     "'use strict';const apiRoot='', t=x=>x, status=(msg)=>{$('status').textContent=msg;};"+
     "let token='fixture', current=initial, controller=null, conversationEpoch=0, conversationTarget=null;"+
-    "const dashboard={setRecords(){}},history=async()=>{},show=()=>{},loginFailure=key=>{token='';status(key);};const details={clear(){}};const knowledge={reset(){},freeze(){},pick(){return '';},load(){}};"+
+    "const dashboard={setRecords(){}},history=async()=>{},show=()=>{},loginFailure=key=>{token='';status(key);};const keyMetrics={clear(){}};const details={clear(){}};const knowledge={reset(){},freeze(){},pick(){return '';},load(){}};"+
     section('function askFailureText(', 'copy.en.queryShapeUnsupported=')+
     section('function clearConversation(){', 'const assistants=setupAssistants(')+
     section('let metricEpoch=0;', 'async function loadSuggestions(){')+
