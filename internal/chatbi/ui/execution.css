@@ -1,0 +1,21 @@
+.record-details {min-width:0;max-width:100%;font-size:13px;color:var(--muted)}
+.record-details summary {cursor:pointer;color:var(--accent);padding:4px 0;width:fit-content}
+.record-detail-content {margin-top:6px;overflow-wrap:anywhere}
+.trace-panel {padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.trace-overview {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));padding-bottom:12px}
+.trace-overview span,.trace-overview strong {display:block}
+.trace-overview strong {font-size:13px;color:var(--text);margin-top:4px;font-weight:600}
+.trace-steps {margin:0;padding:0;list-style:none}
+.trace-steps li {display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap}
+.trace-steps li:last-child {padding-bottom:0}
+.trace-steps strong {flex:1;font-weight:500;color:var(--text)}
+.trace-time {text-align:right;min-width:66px;font-variant-numeric:tabular-nums}
+.trace-badge {padding:2px 7px;font-size:12px;border-radius:6px;color:var(--accent);background:var(--hover)}
+.trace-failed .trace-badge {color:#aa1f38;background:#ffe7ed}
+:root[data-theme=dark] .trace-failed .trace-badge {color:#ffc1cd;background:#492631}
+@media(max-width:520px) {
+  .trace-panel {padding:10px}
+  .trace-steps li {gap:5px}
+  .trace-time {min-width:48px}
+  .trace-badge {font-size:11px}
+}

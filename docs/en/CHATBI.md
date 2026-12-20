@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v8.4.0 · Query progress
+
+With logging enabled and permissions current, expand a Q&A record to see recorded processing stages, durations and failures.
+
+Enable logging in Q&A settings and ask again. Open Query progress for the new record. Recorded timings end at result review and exclude final storage and browser rendering. Unrecorded stages are not inferred. Revocation blocks access.
+
 ### v8.3.0 · Knowledge selection for Q&A
 
 New Q&A conversations can select one authorized knowledge base for glossary terms and SQL examples. History access follows current knowledge permissions.
