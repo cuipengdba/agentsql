@@ -16,7 +16,7 @@ const row = (id: string): PolicyView => ({
   object_type: "table", object_name: "public." + id, action: "allow",
   revision: 3, created_at: "t0", updated_at: "t1",
 });
-const revision = (id: string) => ({ data: row(id), revision: '"policy-' + id + '-r3"' });
+const revision = (id: string) => ({ data: row(id), revision: '"policy-' + btoa(id) + '-r3"' });
 const deletion = (id: string): PolicyChange => ({ kind: "delete", id, before: row(id) });
 const creation = (id: string): PolicyChange => ({ kind: "create", id, after: row(id) });
 const submit = (...items: PolicyChange[]) => submitPolicyChanges(items, scope, () => true);
@@ -66,6 +66,16 @@ describe("serial policy submission", () => {
     expect(JSON.stringify(result)).not.toContain("private diagnostics");
     expect(read).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops serial deletion before using a response tag from a different policy", async () => {
+    read.mockResolvedValueOnce(revision("one")).mockResolvedValueOnce({ ...revision("two"), revision: revision("one").revision });
+    const result = await submit(deletion("one"), deletion("two"), deletion("three"));
+    expect(result?.receipts.map(item => item.state)).toEqual(["submitted", "blocked", "unstarted"]);
+    expect(result?.pending).toEqual([deletion("three")]);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(submissionError(result!.receipts, "zh-CN")).toContain("ETag");
   });
 
   it("distinguishes a failed version read from a lost write acknowledgement", async () => {

@@ -150,7 +150,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
     if (changes.length || saving || bindingBusy) return;
     setBindingBusy(true);
     try {
-      const { data: current, revision } = await readPolicyRevision(row.id);
+      const { data: current, revision } = await readPolicyRevision(row);
       if (current.agent_id !== row.agent_id || current.datasource_id !== row.datasource_id ||
           current.object_type !== "column" || current.action !== "allow" || current.row_filter ||
           current.object_name !== row.object_name || current.columns !== row.columns) {

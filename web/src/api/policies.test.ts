@@ -37,6 +37,24 @@ describe("serial policy writes", () => {
     },
   );
 
+  it.each(['"policy-cDE-r8"', '"policy-cDI-r7"', '"policy-cDE-r07"', '"policy-cDE=-r7"', '"opaque"'])(
+    "blocks an ETag inconsistent with the reviewed policy: %s", async revision => {
+      vi.mocked(requestWithRevision).mockResolvedValue({ data: before, revision });
+      await expect(confirmedPolicyRevision(before, false)).rejects.toThrow("无法核对策略版本");
+      await expect(confirmedPolicyRevision(before, true)).rejects.toThrow("无法核对策略版本");
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it("compares structured grants even if the displayed fields have not changed", async () => {
+    const grant = { column_ordinal: 1, column_name: "id", usage: "output" as const };
+    const bound = { ...before, column_permissions: [grant] };
+    const data = { ...bound, column_permissions: [{ ...grant, usage: "reference" as const }] };
+    vi.mocked(requestWithRevision).mockResolvedValue({ data, revision: etag });
+    await expect(confirmedPolicyRevision(bound, false)).rejects.toThrow("策略已变化");
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("does not replace an absent preview revision with the latest one", async () => {
     await expect(confirmedPolicyRevision({ ...before, revision: undefined }, false)).rejects.toThrow("缺少策略版本");
     expect(requestWithRevision).not.toHaveBeenCalled();
