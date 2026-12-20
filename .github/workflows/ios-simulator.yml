@@ -4,6 +4,10 @@ on:
     branches:
       - 'feature/v7.1[2-9].0'
       - 'feature/v7.20.0'
+      - 'feature/v7.20.[1-9]'
+      - 'feature/v7.20.10'
+      - 'feature/v8.[1-9].0'
+      - 'feature/v8.10.0'
   workflow_dispatch:
 permissions:
   contents: read

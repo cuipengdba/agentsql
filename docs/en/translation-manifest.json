@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "ae0a949a2e3a3dd2755d624c826847638656606fa4614be7c904fab65197932f"
+      "source_sha256": "7a2c241745a365cb28c4590d4f4e21e3ebcb79e3206b2b17bd14073023bc668a"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "0c0b3675f5e788e9e65c9364a40efd7cb9b2a08ba08d3217ae07a251c973c051"
+      "source_sha256": "d1df5fdc8a90abb6ba0fbf53d7e3dee16748f14fa851c7e6dc69fa7588b5e640"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "e860e4d39dbe0212e8f90a3dcfb5f4f34e8a05b564c191f80f60586b21a6c48a"
+      "source_sha256": "a5e54c3fc7e1218465819088f3f9adfb542e3cba5dc2eec069788bcb9bdf97e4"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "84d5ab12f1d22264b12d71c55cd39542ef874a390307259009a948b1da7b14dc"
+      "source_sha256": "d5283ac64066485ca0c4475318111811c4a7f83a8276521f00395d5c0be8ed95"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",

@@ -10,6 +10,33 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## Reliability and enterprise access plan
+
+Patches focus on regression testing. Enterprise access leads the next feature series. This table is a plan. See [release notes](https://github.com/cuipengdba/agentsql/releases) for delivered scope and test limits.
+
+| Version | Work | Acceptance focus |
+| --- | --- | --- |
+| v7.20.1 | Console session confirmation | Check sign-in, MFA, expiry and profile errors with safe retry |
+| v7.20.2 | Q&A sign-in recovery | Workspace startup, expired sessions and sign-in recovery |
+| v7.20.3 | Workbook import checks | Distinguish format, size, sheet and save failures for CSV and XLSX |
+| v7.20.4 | Source selection and previews | Prevent stale table or preview data and fix narrow search controls |
+| v7.20.5 | File deletion status | Distinguish deletion errors, confirmed removal and list refresh failures |
+| v7.20.6 | Single-sheet row counts | Check bounded counts, truncation, empty sheets and grants |
+| v7.20.7 | Q&A error handling | Handle interruption, access denial, service errors and stale answers |
+| v7.20.8 | Model diagnostics | Separate access, parameter, save and provider connectivity issues |
+| v7.20.9 | Grant updates and revocation | Check serial saves, revision conflicts, grant removal and in-flight revocation |
+| v7.20.10 | Report access and core regression | Recheck dashboards, exports, shares, revocation, Q&A, gateway and upgrades |
+| v8.1.0 | Enterprise data access center | Batch access by user, role and department with optional descendants, row filters, preview, revocation and audit |
+| v8.2.0 | Access templates and impact review | Reuse scope templates and review affected people and data before applying changes |
+| v8.3.0 | Knowledge selection for Q&A | Select permitted knowledge bases and recheck access on history and switch |
+| v8.4.0 | Query progress | Show verified stages and where requests failed |
+| v8.5.0 | Executed SQL details | Distinguish proposed and executed SQL with permission-checked audit context |
+| v8.6.0 | Query result cache | Scope cached results to identity and grants and invalidate them on changes |
+| v8.7.0 | Governed cache sources | Read approved metric keys with explicit scope and freshness limits |
+| v8.8.0 | Personal BI from Q&A | Turn permitted results into an editable personal dashboard |
+| v8.9.0 | Share by link and QR code | Authenticate recipients and enforce expiry, current access and revocation |
+| v8.10.0 | Enterprise BI catalog | Submit personal dashboards for approval, publish to menus, withdraw and retest |
+
 ## v7.0.0–v7.20.0 mobile and web onboarding plan
 
 This plan starts with v6.20.0. Each row is a target. The website continues to run only static sample screens. A customer HTTPS endpoint handles identities and audited queries. The phone holds no database password, Agent key or provider key.

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.1]
+
+- The console confirms the user profile before saving a session after sign-in or MFA. The login page gives recovery steps for invalid or expired sessions, profile failures and browser storage errors.
+
 ## [v7.0.0]
 
 - [First connection](docs/en/CHATBI.md#first-connection-and-troubleshooting) · The web editor validates the model token limit and API address before sending the request. Administrators can distinguish login and access errors from provider rejection, network failures and rate limits.
