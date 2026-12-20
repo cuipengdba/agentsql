@@ -389,7 +389,8 @@ func (h *Handler) datasourcePreview(w http.ResponseWriter, r *http.Request, p Pr
 		selected[index] = quote(name)
 	}
 	sql := "SELECT " + strings.Join(selected, ", ") + " FROM " + from + " LIMIT 100"
-	result, err := h.service.query(r.Context(), p, binding, sql)
+	ctx, preview := previewContext(r.Context(), p, binding)
+	result, err := h.service.query(ctx, p, binding, sql)
 	if err != nil {
 		failure(w, err)
 		return
@@ -416,6 +417,11 @@ func (h *Handler) datasourcePreview(w http.ResponseWriter, r *http.Request, p Pr
 		failure(w, err)
 		return
 	}
-	okay(w, map[string]any{"fields": result.Fields, "data": result.Data,
-		"sql": base64.StdEncoding.EncodeToString([]byte(sql))})
+	out := map[string]any{"fields": result.Fields, "data": result.Data,
+		"sql": base64.StdEncoding.EncodeToString([]byte(sql))}
+	if preview != nil && preview.info != nil {
+		out["preview_cache"] = preview.info
+		out["audit_id"] = result.AuditID
+	}
+	okay(w, out)
 }

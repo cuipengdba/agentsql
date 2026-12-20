@@ -53,15 +53,16 @@ type publicSchemaColumn struct {
 }
 
 type pipelineData struct {
-	Result             *model.QueryResult `json:"result,omitempty"`
-	NullBitmap         []byte             `json:"null_bitmap,omitempty"`
-	ExactNumericBitmap []byte             `json:"exact_numeric_bitmap,omitempty"`
-	Hits               []model.RuleHit    `json:"hits,omitempty"`
-	EstScanRows        int64              `json:"est_scan_rows,omitempty"`
-	ApprovalID         string             `json:"approval_id,omitempty"`
-	AuditID            int64              `json:"audit_id,omitempty"`
-	Redact             mask.RedactReport  `json:"redact,omitempty"`
-	Status             string             `json:"status,omitempty"`
+	PreviewCache       *model.PreviewCacheInfo `json:"preview_cache,omitempty"`
+	Result             *model.QueryResult      `json:"result,omitempty"`
+	NullBitmap         []byte                  `json:"null_bitmap,omitempty"`
+	ExactNumericBitmap []byte                  `json:"exact_numeric_bitmap,omitempty"`
+	Hits               []model.RuleHit         `json:"hits,omitempty"`
+	EstScanRows        int64                   `json:"est_scan_rows,omitempty"`
+	ApprovalID         string                  `json:"approval_id,omitempty"`
+	AuditID            int64                   `json:"audit_id,omitempty"`
+	Redact             mask.RedactReport       `json:"redact,omitempty"`
+	Status             string                  `json:"status,omitempty"`
 }
 
 type approvalData struct {
@@ -497,6 +498,7 @@ func (handlers *toolHandlers) process(ctx context.Context, request pipeline.Requ
 	binding, scoped := sqlbotScope(ctx)
 	if scoped {
 		request.DelegatedBindingID = binding.ID
+		request.ManagedPreviewScope, _ = ctx.Value(previewScopeKey{}).(string)
 	}
 	response, err := handlers.runtime.Pipeline.Process(ctx, request)
 	if err != nil {
@@ -529,6 +531,9 @@ func pipelineToolResponse(response pipeline.Response, managedQuery, scopedQuery 
 	}
 	if response.Result != nil && (response.Decision == model.DecisionAllow || response.Decision == model.DecisionWarn) &&
 		len(response.Redact.TouchedColumns) == 0 && response.Redact.MaskedCells == 0 {
+		if managedQuery && response.ColumnAuth != nil {
+			data.PreviewCache = response.ColumnAuth.Preview
+		}
 		if managedQuery || (scopedQuery && len(response.Result.ExactNumericBitmap) != 0) {
 			data.NullBitmap = response.Result.NullBitmap
 		}

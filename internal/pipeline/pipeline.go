@@ -36,6 +36,7 @@ type Pipeline struct {
 	demo              config.DemoConfig
 	column            ColumnAuthorizationController
 	managedFile       ManagedFileAccess
+	preview           *executor.ManagedPreviewCache
 	sharedQueryBudget *store.GatewayRateBudgetRepository
 	queryBudgetNonce  [16]byte
 }
@@ -80,6 +81,7 @@ func New(ports Ports, secret []byte, options ...Option) (*Pipeline, error) {
 		demo:              configuration.demo,
 		column:            configuration.column,
 		managedFile:       configuration.managedFile,
+		preview:           configuration.preview,
 		sharedQueryBudget: configuration.sharedQueryBudget,
 	}, nil
 }

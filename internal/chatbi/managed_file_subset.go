@@ -218,6 +218,10 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 			return QueryData{}, err
 		}
 	}
+	if (snapshot.enterprise != nil || len(rows)+len(columnRules) > 0) && ctx.Value(previewKey{}) != nil {
+		// Local permission filters and variable values are intentionally never cached.
+		ctx = context.WithValue(ctx, previewKey{}, (*managedPreview)(nil))
+	}
 	data, err := service.Gateway.Query(ctx, principal, binding, sql)
 	if err == nil && managed != nil {
 		if _, _, err := service.enterpriseAuthorize(ctx, principal, binding, snapshot.enterprise); err != nil {

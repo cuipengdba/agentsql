@@ -58,3 +58,21 @@ test('an old source response cannot replace the current list or repopulate it af
   requests[2].resolve([{id:'3'}]);await c;
   assert.equal(ctx.sourceList.length,0);
 });
+
+
+test('preview age is displayed only for bounded audited cache evidence',()=>{
+  const start=app.indexOf('function previewFreshness(');
+  const end=app.indexOf('function renderPreview(',start);
+  assert.ok(start>0&&end>start);
+  const label=vm.runInNewContext(app.slice(start,end)+';previewFreshness');
+  const info={state:'hit',age_ms:121,ttl_seconds:8,stored_at:'2026-12-01T08:15:05.11223344Z'};
+  const record={audit_id:4,preview_cache:info};
+  assert.match(label(record,'zh-CN'),/复用预览.*08:15:05 UTC.*121 毫秒.*8 秒/);
+  assert.match(label({...record,preview_cache:{...info,state:'miss',age_ms:0}},'en'),/Fresh preview.*0 ms.*8 s/);
+  for(const data of [{},{...record,audit_id:0},{...record,audit_id:NaN}]){
+    assert.equal(label(data,'en'),'');
+  }
+  for(const bad of [{age_ms:8000},{age_ms:-1},{ttl_seconds:61},{ttl_seconds:0},{state:'unknown'},{stored_at:'invalid'}]){
+    assert.equal(label({...record,preview_cache:{...info,...bad}},'zh-CN'),'');
+  }
+});

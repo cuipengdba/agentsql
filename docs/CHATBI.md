@@ -334,6 +334,12 @@ agentsql chatbi import-history --config chatbi.yaml --from history.private.json
 
 ## 运维与排查记录
 
+### v8.6.0 · 查询结果缓存
+
+托管 CSV 和 XLSX 文件预览可启用短时结果缓存。符合条件的预览显示网关复核时的数据年龄和有效期，每次读取都核验权限并独立审计。
+
+网关配置 managed_files.preview_cache_ttl_seconds 默认为 0，设为 1 至 60 可启用。仅复用符合条件的 PostgreSQL 托管文件预览，限服务端生成的只读投影、无行过滤和脱敏、无截断且不超过 128 KiB。进程内最多保留 32 条，展示时间按网关检查计算。普通问数、企业权限空间和任意 SQL 查询不使用这项缓存。
+
 ### v8.5.0 · 执行 SQL 详情
 
 问数增加 SQL 详情。对有网关回执的受支持查询，区分候选语句和发送到网关的语句，展示脱敏结构和原始审计编号。

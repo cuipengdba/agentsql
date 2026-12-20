@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.6.0]
+
+- Eligible CSV and XLSX file previews can use a short-lived cache. The preview shows the age at gateway review and the expiry interval. Each request rechecks access and records a separate audit event.
+
 ## [v8.5.0]
 
 - SQL details distinguish the proposed query from the statement sent to the gateway. Supported queries with a gateway receipt show redacted structure and the original audit ID.

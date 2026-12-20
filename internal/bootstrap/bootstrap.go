@@ -187,6 +187,9 @@ func assembleWithExecutorProvider(
 	}
 	pipelineOptions := []pipeline.Option{pipeline.WithObserver(metricsHub), pipeline.WithDemoConfig(cfg.Demo),
 		pipeline.WithManagedFileAccess(metadataStore.ManagedFileImports())}
+	if cfg.ManagedFiles.Enabled && cfg.ManagedFiles.PreviewCacheTTLSeconds != 0 {
+		pipelineOptions = append(pipelineOptions, pipeline.WithManagedPreviewCache(cfg.ManagedFiles.TenantID, cfg.ManagedFiles.ReadDatasourceID, cfg.ManagedFiles.PreviewCacheTTLSeconds))
+	}
 	var columnController *columnAuthorizationController
 	var b2Manager *b2Runtime
 	b2HandedOff := false
