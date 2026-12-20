@@ -3,8 +3,6 @@ package chatbi
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
-	"errors"
 	"time"
 )
 
@@ -58,7 +56,7 @@ func (s *Store) screenCommit(ctx context.Context, p Principal, writes []screenWr
 	for _, k := range absent {
 		var exists int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=?`, k.Kind, k.Scope, k.Owner, k.ID).Scan(&exists)
-		if !errors.Is(err, sql.ErrNoRows) {
+		if !controlNoRows(err) {
 			return ErrConflict
 		}
 	}
@@ -68,7 +66,7 @@ func (s *Store) screenCommit(ctx context.Context, p Principal, writes []screenWr
 		if err != nil {
 			return err
 		}
-		var result sql.Result
+		var result interface{ RowsAffected() (int64, error) }
 		if write.expected == 0 {
 			result, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?) ON CONFLICT DO NOTHING`, k.Kind, k.Scope, k.Owner, k.ID, body)
 		} else {

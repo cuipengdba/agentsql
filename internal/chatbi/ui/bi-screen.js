@@ -243,9 +243,14 @@ export function setupBIScreen({api, node, onDenied}) {
       const valid=()=>current(generation)&&pending===targetEpoch&&appending();
       request=new AbortController();
       try {
-        const rows=await api('/agentsql/appendable-dashboards',undefined,'GET',request.signal);
+        const saved=await api('/agentsql/appendable-dashboards',undefined,'GET',request.signal);
         if(!valid())return;
-        if(!Array.isArray(rows)||!rows.every(appendableScreen)||new Set(rows.map(d=>d.id)).size!==rows.length)throw Error('targets');
+        if(!Array.isArray(saved))throw Error('targets');
+        // The dashboard editor allows untitled cards. Label these only in the
+        // picker, without changing the saved layout or sending old cards back.
+        const rows=saved.map(board=>canPresent(board)?{...board,cards:board.cards.map(card=>
+          typeof card.title==='string'&&!card.title.trim()?{...card,title:t(card.kind)}:card)}:board);
+        if(!rows.every(appendableScreen)||new Set(rows.map(d=>d.id)).size!==rows.length)throw Error('targets');
         for(const board of rows){
           targets.set(board.id,board);
           target.append(option(board.id,board.name+' · '+board.cards.length+'/'+maxCards));
