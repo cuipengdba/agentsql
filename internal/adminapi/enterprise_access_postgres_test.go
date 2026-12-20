@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -38,7 +39,7 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 	require.Equal(t, "/fixture", u.Path)
 	port, err := strconv.Atoi(u.Port())
 	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
 	defer cancel()
 	admin, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
@@ -100,6 +101,11 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 		AgentSQLUserID: rbac.BootstrapUserID, AgentID: agent.ID, DatasourceID: reader.ID,
 		SchemaName: "ent_fixture", Enabled: true}, rbac.BootstrapUserID)
 	require.NoError(t, err)
+	root, rootToken, err := runtime.Store.SQLBotBindings().Create(ctx, store.SQLBotBinding{
+		WorkspaceID: "1", DatasourceName: "managed-admin-root", SQLBotUserID: "1",
+		AgentSQLUserID: rbac.BootstrapUserID, AgentID: agent.ID, DatasourceID: reader.ID,
+		SchemaName: "ent_fixture", Enabled: true}, rbac.BootstrapUserID)
+	require.NoError(t, err)
 	verifier := NewSQLBotDelegationVerifier(DeriveTokenKey([]byte(adminTestSecret)), runtime.Store,
 		rbac.NewService(runtime.Store.RBAC()))
 	mcpHandler, err := mcpserver.NewHTTPHandler(runtime, cfg, zerolog.Nop(),
@@ -120,7 +126,23 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 	member.Memberships = []chatbi.Membership{{Workspace: "1", Name: "Default", Weight: 0}}
 	installation.Users = append(installation.Users, member)
 	require.NoError(t, chatStore.ImportSnapshot(ctx, installation))
-	require.NoError(t, chatStore.ConfigureConnections(ctx, chatbi.ConnectionConfig{Bindings: []chatbi.Binding{{
+	// Record the actual OpenAI-compatible request before returning a synthetic
+	// model response. SQL execution and the data authorization path are real.
+	prompts := make(chan string, 4)
+	modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		prompts <- string(raw)
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]string{"content": `{"sql":"SELECT employee, amount FROM ent_fixture.sales"}`}}}})
+	}))
+	defer modelServer.Close()
+	require.NoError(t, chatStore.ConfigureConnections(ctx, chatbi.ConnectionConfig{Models: []chatbi.WorkspaceModel{{Workspace: "1", Model: chatbi.ModelConfig{ID: "20", Model: "test", Endpoint: modelServer.URL + "/v1", AllowHTTP: true}}}, Bindings: []chatbi.Binding{{
+		Datasource: "10", Workspace: "1", User: "1", Name: root.DatasourceName, Dialect: "pg",
+		BindingID: root.ID, ConnectorToken: rootToken, AgentKey: apiKey,
+	}, {
 		Datasource: "10", Workspace: "1", User: "2", Name: base.DatasourceName, Dialect: "pg",
 		BindingID: base.ID, ConnectorToken: baseToken, AgentKey: apiKey,
 	}}}))
@@ -154,6 +176,16 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 		}
 		return reply.Data
 	}
+	manager, err := service.Identity.Verify(ctx, managerToken)
+	require.NoError(t, err)
+	salesTerm, err := service.SaveTerminology(ctx, manager, chatbi.Terminology{Word: "turnover", Description: "salesScopeOnly", Enabled: true})
+	require.NoError(t, err)
+	otherTerm, err := service.SaveTerminology(ctx, manager, chatbi.Terminology{Word: "turnover", Description: "otherScopeOnly", Enabled: true})
+	require.NoError(t, err)
+	post(managerToken, "knowledge/catalog", map[string]any{"revision": 0, "libraries": []any{
+		map[string]any{"id": "sales", "name": "Sales", "datasource_id": "10", "user_ids": []string{"2"}, "term_ids": []int64{salesTerm}, "example_ids": []string{}},
+		map[string]any{"id": "other", "name": "Other", "datasource_id": "10", "user_ids": []string{"1"}, "term_ids": []int64{otherTerm}, "example_ids": []string{}},
+	}}, 200)
 	var policy map[string]any
 	require.NoError(t, json.Unmarshal([]byte(`{
  "departments":[{"id":"east","name":"East","parent_id":""},{"id":"child","name":"Child","parent_id":"east"},{"id":"west","name":"West","parent_id":""}],
@@ -178,6 +210,27 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 		require.Equal(t, 1, preview.Affected)
 		req["confirm_workspace_lock"], req["digest"] = true, preview.Digest
 		post(managerToken, "enterprise/access/commit", req, 200)
+		if index == 0 {
+			var chat chatbi.Chat
+			require.NoError(t, json.Unmarshal(post(userToken, "chat/start", map[string]any{"datasource": "10", "question": "turnover", "knowledge_id": "sales"}, 200), &chat))
+			require.Equal(t, "sales", chat.KnowledgeID)
+			consumer, err := service.Identity.Verify(ctx, userToken)
+			require.NoError(t, err)
+			record, err := service.Ask(ctx, consumer, chat.ID, "turnover", func(c context.Context) error { _, err := service.Identity.Verify(c, userToken); return err }, nil)
+			require.NoError(t, err)
+			require.NotNil(t, record.Data)
+			require.Len(t, record.Data.Data, 1)
+			require.Equal(t, "B", record.Data.Data[0]["employee"])
+			require.Positive(t, record.Data.AuditID)
+			require.Len(t, prompts, 1)
+			raw := <-prompts
+			require.Contains(t, raw, "salesScopeOnly")
+			require.NotContains(t, raw, "otherScopeOnly")
+			post(managerToken, "knowledge/catalog", map[string]any{"revision": 1, "libraries": []any{}}, 200)
+			_, err = service.Record(ctx, consumer, record.ID, true)
+			require.ErrorIs(t, err, chatbi.ErrNotFound)
+			t.Log("selected knowledge reached provider, existing enterprise self filter returned one row, withdrawal denied record")
+		}
 		if tableID == "" {
 			var tables []struct {
 				ID int64 `json:"id"`

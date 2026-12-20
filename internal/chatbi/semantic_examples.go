@@ -39,7 +39,7 @@ func (service *Service) SafeExamples(ctx context.Context, p Principal, datasourc
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	raw, err := service.Store.list(ctx, "sql-example", string(p.Workspace), "workspace")
+	raw, err := service.knowledgeItems(ctx, p, datasource, "sql-example")
 	if err != nil {
 		return nil, err
 	}

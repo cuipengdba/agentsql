@@ -4,19 +4,19 @@ from fleet import plan
 
 class Rollout(unittest.TestCase):
     raw = (b"device_alias,platform,build,group\n"
-           b"a,android,80200,pilot\nb,android,71900,wave\nc,ios,71900,stable\n")
+           b"a,android,80300,pilot\nb,android,71900,wave\nc,ios,71900,stable\n")
     def test_verified_prior_wave(self):
         digest = hashlib.sha256(self.raw).hexdigest()
-        p = plan(self.raw, "wave", digest, 80200, False)
+        p = plan(self.raw, "wave", digest, 80300, False)
         self.assertEqual([x["action"] for x in p["devices"]], ["current","stage_apk","wait"])
         self.assertFalse(p["devices"][1]["meets_floor"])
-        for data in [self.raw, self.raw + b"d,android,80200,wave\n"]:
+        for data in [self.raw, self.raw + b"d,android,80300,wave\n"]:
             with self.assertRaises(ValueError):
-                plan(data, "wave", None, 80200, False)
+                plan(data, "wave", None, 80300, False)
         with self.assertRaises(ValueError):
-            plan(self.raw, "stable", digest, 80200, False)
+            plan(self.raw, "stable", digest, 80300, False)
         with self.assertRaises(ValueError):
-            plan(self.raw+b"d,android,80200,wave\n", "wave", digest, 80200, False)
+            plan(self.raw+b"d,android,80300,wave\n", "wave", digest, 80300, False)
 
     def test_cross_major_inventory(self):
         raw = self.raw + b"d,android,89999,pilot\n"
@@ -26,12 +26,12 @@ class Rollout(unittest.TestCase):
                 plan(raw.replace(b"89999", value), "pilot", None, 70000, False)
 
     def test_halt_and_reject_credentials(self):
-        p = plan(self.raw, "stable", None, 80200, True)
+        p = plan(self.raw, "stable", None, 80300, True)
         self.assertTrue(all(x["action"]=="pause" for x in p["devices"]))
         for bad in [self.raw+b"a,ios,71900,wave\n", self.raw.replace(b"group",b"group,token"),
                     self.raw+b"=bad,ios,71900,wave\n"]:
             with self.assertRaises(ValueError):
-                plan(bad, "pilot", None, 80200, False)
+                plan(bad, "pilot", None, 80300, False)
 
 if __name__ == "__main__":
     unittest.main()

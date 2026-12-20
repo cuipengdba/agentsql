@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.3.0]
+
+- New Q&A conversations can select one authorized knowledge base for glossary terms and SQL examples. History access follows current knowledge permissions.
+
 ## [v8.2.0]
 
 - Reusable templates in the enterprise access center compare per-member and per-table changes before submission, including new, removed and changed scopes.

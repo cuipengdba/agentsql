@@ -91,7 +91,7 @@ func (service *Service) SaveDashboardShare(ctx context.Context, p Principal, id 
 			return DashboardShare{}, ErrInvalidDashboard
 		}
 		record, err := service.Record(ctx, p, card.RecordID, false)
-		if err != nil || !record.Finish || record.Error != "" || record.Action != "" {
+		if err != nil || !record.Finish || record.Error != "" || record.Action != "" || !service.canShareRecord(ctx, p, record) {
 			return DashboardShare{}, ErrInvalidDashboard
 		}
 		if _, err := sharedDashboardProjection(record.SQL); err != nil {
@@ -165,7 +165,7 @@ func (service *Service) SharedDashboard(ctx context.Context, viewer Principal, i
 			return SharedDashboardView{}, ErrInvalidDashboard
 		}
 		record, err := service.Record(ctx, owner, card.RecordID, false)
-		if err != nil || !record.Finish || record.Error != "" || record.Action != "" {
+		if err != nil || !record.Finish || record.Error != "" || record.Action != "" || !service.canShareRecord(ctx, owner, record) {
 			return SharedDashboardView{}, ErrNotFound
 		}
 		query, err := sharedDashboardProjection(record.SQL)

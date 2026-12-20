@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v8.3.0 · Knowledge selection for Q&A
+
+New Q&A conversations can select one authorized knowledge base for glossary terms and SQL examples. History access follows current knowledge permissions.
+
+In Business semantics, administrators select an existing PostgreSQL or MySQL source, materials and members. Choose the source and then a knowledge base in a new personal conversation. Start a new conversation to switch. File sources, embeds, delegated keys, published metrics and cross-user sharing do not support this selection.
+
 ### v8.2.0 · Access templates and impact review
 
 Reusable templates in the enterprise access center compare per-member and per-table changes before submission, including new, removed and changed scopes.
