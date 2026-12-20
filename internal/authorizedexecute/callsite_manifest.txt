@@ -54,6 +54,9 @@ internal/chatbi/http_workspace_catalog.go
 # Workspace-scoped custom variables use fixed, bound statements against the
 # encrypted local control-plane store and commit with management audit only.
 internal/chatbi/system_variable_store.go
+# Screen changes and audit entries share one local SQLite transaction.
+# Only fixed statements with bound keys, revisions and sealed values are used.
+internal/chatbi/screen_store.go
 # Workspace data-permission rule drafts use fixed local SQLite statements;
 # rule changes and management audit are committed in one transaction.
 internal/chatbi/data_permission_rule_store.go

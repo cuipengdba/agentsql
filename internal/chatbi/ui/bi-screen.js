@@ -8,6 +8,11 @@ const isID = field => /(?:^|[_\s-])id$|(?:编号|标识|编码|序号|号码|手
   /(?:ID|Id)$/.test(field.trim());
 const strings = {
   'zh-CN': {
+    cannotCreate:'未创建大屏，请核对结果的可用性与当前访问权限。', destination:'保存到', fresh:'新建个人大屏', existing:'追加到现有大屏', target:'选择个人大屏',
+    targets:'读取可追加的大屏…', emptyTargets:'暂无可追加的大屏。仅列出未分享、无分页且含 1 至 5 张标准卡片的个人大屏。',
+    refreshTargets:'刷新列表', lookupFailed:'读取失败，请刷新列表后重试。', append:'保存并追加',
+    snapshot:'已有卡片', repeat:'已在大屏中', capacity:'请减少选中的卡片，追加后每屏不能超过 6 张。',
+    stale:'大屏已变更或不可用。请刷新列表并重新选择。', addHint:'仅保存新卡片的记录引用和布局。打开大屏时，所有卡片均按当前权限重新查询并审计。',
     heading:'生成 BI 大屏', name:'大屏名称', defaultName:'经营分析大屏', choose:'选择本次对话的结果',
     notice:'选择 1 至 6 项。保存为个人仪表板后，每次打开和刷新都会按当前权限重新查询并记录审计。',
     label:'卡片标题', create:'保存并生成', cancel:'取消', saving:'正在保存…',
@@ -20,6 +25,11 @@ const strings = {
     rows:'行', fields:'列', shown:'展示', item:'结果', metric:'指标版本',
   },
   en: {
+    cannotCreate:'No screen created. Check the result and your access.', destination:'Save to', fresh:'New personal screen', existing:'Append to existing screen', target:'Choose a personal screen',
+    targets:'Loading eligible screens…', emptyTargets:'No eligible screen. Only unshared, single-page personal screens with one to five standard cards are listed.',
+    refreshTargets:'Reload list', lookupFailed:'Could not load screens. Reload to retry.', append:'Save and append',
+    snapshot:'Current cards', repeat:'Already added', capacity:'Select fewer cards. A screen holds up to six.',
+    stale:'Screen changed or unavailable. Reload and select again.', addHint:'Only new card references and layout are saved. Opening the screen reruns and audits every query under current permissions.',
     heading:'Generate BI screen', name:'Screen name', defaultName:'Business overview', choose:'Select results from this conversation',
     notice:'Choose 1 to 6 results. This saves a personal dashboard. Opening or refreshing it reruns and audits each query under current permissions.',
     label:'Card title', create:'Save and generate', cancel:'Cancel', saving:'Saving…',
@@ -35,6 +45,8 @@ const strings = {
 const language = () => document.documentElement.lang === 'en' ? 'en' : 'zh-CN';
 const t = key => strings[language()][key];
 
+const validTitle = text => typeof text==='string' && !!text.trim() && [...text.trim()].length<=120 && !/[\p{Cc}\p{Cf}]/u.test(text);
+
 function validResult(data) {
   return positiveID(data?.audit_id) && Array.isArray(data.fields) && data.fields.length > 0 &&
     data.fields.every(field => typeof field === 'string' && field.trim()) &&
@@ -44,7 +56,7 @@ function validResult(data) {
 
 export function screenSource(record) {
   return positiveID(record?.id) && record.finish === true && !record.error && !record.action &&
-    validResult(record.data) && record.data.data.length > 0;
+    validResult(record.data) && !record.data.truncated && !record.first_chat && record.data.data.length > 0;
 }
 
 export function canPresent(board) {
@@ -87,16 +99,40 @@ export function screenShape(result) {
 // Only the approved dashboard schema crosses the write boundary. Do not
 // serialize the selected records, answer data, query text, or audit history.
 export function screenDraft(name, choices, key) {
-  if (!name.trim() || name.length > 120 || choices.length < 1 || choices.length > maxCards ||
+  if (!validTitle(name) || choices.length < 1 || choices.length > maxCards ||
       new Set(choices.map(item => String(item.id))).size !== choices.length) throw Error('Invalid screen');
   const cards = choices.map(({id, kind, title}) => {
-    if (!positiveID(id) || !title.trim() || title.length > 120 || !['kpi','line','bar','table'].includes(kind)) {
+    if (!positiveID(id) || !validTitle(title) || !['kpi','line','bar','table'].includes(kind)) {
       throw Error('Invalid card');
     }
     return {id:key(), record_id:String(id), kind:kind === 'kpi' ? 'table' : kind,
       title:title.trim(), span:kind === 'table' ? 2 : 1};
   });
   return {name:name.trim(), revision:0, tabs:[], cards};
+}
+
+// Create and append accept record references and presentation choices only.
+// Card IDs are assigned by the server and existing cards never cross the wire.
+export function newScreenDraft(name,choices) {
+  const draft=screenDraft(name,choices,()=>null);
+  return {name:draft.name,cards:draft.cards.map(({record_id,kind,title,span})=>({record_id,kind,title,span}))};
+}
+
+export function appendableScreen(board) {
+  return canPresent(board) && board.cards.length < maxCards &&
+    Number.isSafeInteger(board.revision) && board.revision > 0 && typeof board.name === 'string' && !!board.name.trim() &&
+    new Set(board.cards.map(card=>String(card.id))).size === board.cards.length &&
+    new Set(board.cards.map(card=>String(card.record_id))).size === board.cards.length &&
+    board.cards.every(card=>typeof card.title === 'string' && !!card.title.trim());
+}
+
+// Append never sends existing card definitions or browser-generated IDs.
+export function appendScreenDraft(board,choices) {
+  if (!appendableScreen(board) || board.cards.length+choices.length>maxCards ||
+    choices.some(choice=>board.cards.some(card=>String(card.record_id)===String(choice.id)))) {
+    throw Error('Invalid target or duplicate card');
+  }
+  return {revision:board.revision,cards:newScreenDraft('append',choices).cards};
 }
 
 export function screenPanels(view, id) {
@@ -174,6 +210,17 @@ export function setupBIScreen({api, node, onDenied}) {
     const name = make('input','bi-title');
     name.required = true; name.maxLength = 120; name.value = t('defaultName');
     const nameLabel = node('label',t('name')); nameLabel.htmlFor = name.id;
+    const mode=make('select','bi-mode');
+    const option=(value,label)=>{ const el=node('option',label);el.value=value;return el; };
+    mode.append(option('new',t('fresh')),option('append',t('existing')));
+    const modeLabel=node('label',t('destination'));modeLabel.htmlFor=mode.id;
+    const target=make('select','bi-target');
+    const targetLabel=node('label',t('target'));targetLabel.htmlFor=target.id;
+    const reload=button('bi-reload',t('refreshTargets'),()=>void loadTargets());
+    const controls=node('div',undefined,'bi-target-controls');
+    const selectedCards=make('div','bi-existing');
+    const destination=make('section','bi-destination');
+    controls.append(target,reload);destination.append(targetLabel,controls,selectedCards);
     const list = node('fieldset');
     list.append(node('legend',t('choose')));
     const count = node('output');
@@ -181,22 +228,75 @@ export function setupBIScreen({api, node, onDenied}) {
     const cancel = button('bi-cancel',t('cancel'),close);
     const info = node('p', t('notice')); info.setAttribute('role','status');
     const picked = () => [...options.values()].filter(item => item.picked);
-    let saving = false;
+    let saving = false, loading=false, targets=new Map(), targetEpoch=0;
+    const appending=()=>mode.value==='append';
+    function resetTargets(){
+      ++targetEpoch;
+      request?.abort();request=undefined;loading=false;
+      targets.clear();selectedCards.replaceChildren();
+      target.replaceChildren(option('',t('target')));
+    }
+    async function loadTargets(){
+      if (!current(generation)||saving||!appending()) return;
+      resetTargets();loading=true;info.textContent=t('targets');update();
+      const pending=targetEpoch;
+      const valid=()=>current(generation)&&pending===targetEpoch&&appending();
+      request=new AbortController();
+      try {
+        const rows=await api('/agentsql/appendable-dashboards',undefined,'GET',request.signal);
+        if(!valid())return;
+        if(!Array.isArray(rows)||!rows.every(appendableScreen)||new Set(rows.map(d=>d.id)).size!==rows.length)throw Error('targets');
+        for(const board of rows){
+          targets.set(board.id,board);
+          target.append(option(board.id,board.name+' · '+board.cards.length+'/'+maxCards));
+        }
+        info.textContent=t(rows.length?'addHint':'emptyTargets');
+      } catch { if(valid())info.textContent=t('lookupFailed'); }
+      finally { if(valid()){loading=false;update();} }
+    }
+    mode.onchange=()=>{
+      if(!current(generation)||saving)return;
+      if(appending())void loadTargets();
+      else{resetTargets();info.textContent=t('notice');update();}
+    };
+    target.onchange=()=>{
+      if(!current(generation)||saving)return;
+      info.textContent=t('addHint');update();
+    };
     function update() {
+      const append=appending(),board=append?targets.get(target.value):null;
+      destination.hidden=!append;name.hidden=append;nameLabel.hidden=append;name.required=!append;
+      name.disabled=saving||append;mode.disabled=saving;target.disabled=loading||saving||!targets.size;
+      reload.disabled=loading||saving;submit.textContent=t(append?'append':'create');
+      selectedCards.replaceChildren();
+      if(board){
+        const titles=node('ol');
+        for(const card of board.cards)titles.append(node('li',card.title));
+        selectedCards.append(node('strong',t('snapshot')),titles);
+      }
+      const included=new Set(board?.cards.map(card=>String(card.record_id))||[]);
+      for(const item of options.values()){
+        const repeat=included.has(String(item.id));
+        item.hint.textContent=t(repeat?'repeat':item.kind);
+        if(repeat){item.picked=false;item.check.checked=false;}
+      }
       const selected = picked();
-      count.textContent = selected.length + ' / ' + maxCards;
+      const total=included.size+selected.length;
+      count.textContent = total + ' / ' + maxCards;
+      if(append&&board&&!saving)info.textContent=t(total>maxCards?'capacity':'addHint');
       for (const item of options.values()) {
-        item.check.disabled = saving || (!item.picked && selected.length >= maxCards);
+        item.check.disabled = saving || included.has(String(item.id)) || (!item.picked && total >= maxCards);
         item.input.hidden = !item.picked;
         item.input.disabled = !item.picked || saving;
       }
-      submit.disabled = saving || !name.value.trim() || !selected.length || selected.some(item => !item.title.trim());
+      submit.disabled = saving || loading || total>maxCards || (append?!board:!validTitle(name.value)) || !selected.length || selected.some(item => !validTitle(item.title));
     }
     for (const item of options.values()) {
       const row = node('div',undefined,'bi-choice');
       const check = node('input'); check.type = 'checkbox'; check.checked = item.picked; check.value = item.id;
       const label = node('label');
-      label.append(check, node('span',item.question || item.title), node('small', t(item.kind)));
+      item.hint=node('small',t(item.kind));
+      label.append(check, node('span',item.question || item.title), item.hint);
       const input = node('input'); input.maxLength = 120; input.value = item.title;
       input.setAttribute('aria-label',t('label')+' · '+(item.question || item.id));
       item.check = check; item.input = input;
@@ -207,21 +307,26 @@ export function setupBIScreen({api, node, onDenied}) {
     name.oninput = update;
     const footer = node('div',undefined,'bi-controls');
     footer.append(count, cancel, submit);
-    form.append(heading,nameLabel,name,list,info,footer);
+    form.append(heading,modeLabel,mode,nameLabel,name,destination,list,info,footer);
     form.onsubmit = async event => {
       event.preventDefault();
       if (!current(generation) || saving || submit.disabled) return;
-      const draft = screenDraft(name.value,picked(),() => crypto.randomUUID().replaceAll('-',''));
+      const board=appending()?targets.get(target.value):null;
+      if(appending()&&!board)return;
+      const draft = board ? appendScreenDraft(board,picked()) : newScreenDraft(name.value,picked());
       saving = true; name.disabled = true; update();
       info.textContent = t('saving');
       request = new AbortController();
       try {
-        const saved = await api(endpoint,draft,'POST',request.signal);
+        const saved = await api(board?endpoint+'/'+encodeURIComponent(board.id)+'/append':'/agentsql/appendable-dashboards',draft,'POST',request.signal);
         if (!current(generation)) return;
-        if (!dashboardID(saved?.id)) throw Error('Unknown save outcome');
+        if (!dashboardID(saved?.id)||(board&&(saved.id!==board.id||saved.revision!==board.revision+1))) throw Error('Unknown save outcome');
         fromDashboard(saved.id);
-      } catch {
-        if (current(generation)) info.textContent = t('uncertain');
+      } catch(error) {
+        if(!current(generation))return;
+        if([403,404,409,422].includes(error.status)){
+          saving=false;resetTargets();info.textContent=t(board?'stale':'cannotCreate');update();
+        }else info.textContent=t('uncertain');
       }
     };
     builder.append(form);

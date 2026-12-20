@@ -149,3 +149,65 @@ test('refresh removes old data synchronously, ignores late results and clears on
   assert.equal(find('#bi-screen').open,false);
   assert.equal(find('.bi-grid'),undefined);
 });
+
+test('screen creation and append submit only layout and authorized answer references',async()=>{
+  const {newScreenDraft,appendScreenDraft,screenSource}=await helper;
+  assert.ok(!screenSource({...record,data:{...amount('2'),truncated:true}}));
+  assert.ok(!screenSource({...record,first_chat:true}));
+  const privateAnswer={id:'9007199254740994',kind:'kpi',title:'  Revenue  ',question:'private',
+    data:amount('55'),sql:'secret',audit_id:73,chart_selection:{field:'restricted'}};
+  const first=newScreenDraft('  Personal  ',[privateAnswer]);
+  assert.throws(()=>newScreenDraft('East\u202eWest',[privateAnswer]));
+  const expected=[{record_id:'9007199254740994',kind:'table',title:'Revenue',span:1}];
+  assert.deepEqual(first,{name:'Personal',cards:expected});
+  const existing={...board(),revision:17};
+  assert.deepEqual(appendScreenDraft(existing,[privateAnswer]),{revision:17,cards:expected});
+  assert.deepEqual(existing,{...board(),revision:17});
+});
+
+test('ineligible boards, duplicate records and capacity overflow cannot produce an append payload',async()=>{
+  const {appendScreenDraft,appendableScreen}=await helper;
+  const current={...board(),revision:4};
+  const next={id:'42',title:'New',kind:'bar'};
+  for(const malformed of [{id:'bad'},{revision:0},{revision:3.2},{tabs:[{}]},{cards:[]},
+    {cards:[{...current.cards[0],kind:'text'}]},{cards:[{...current.cards[0],chart_selection:{}}]},
+    {cards:[...current.cards,...current.cards]}])assert.ok(!appendableScreen({...current,...malformed}));
+  assert.throws(()=>appendScreenDraft(current,[{...next,id:record.id}]));
+  assert.throws(()=>appendScreenDraft(current,[next,next]));
+  assert.throws(()=>appendScreenDraft(current,Array.from({length:6},(_,i)=>({...next,id:String(10+i)}))));
+  assert.equal(appendScreenDraft(current,Array.from({length:5},(_,i)=>({...next,id:String(10+i)}))).cards.length,5);
+});
+
+test('append selection resets on stale revisions and closed dialogs ignore late reloads',async t=>{
+  const {setupBIScreen}=await helper;
+  const body=node('body'),pending=[];
+  global.window={addEventListener(){}};
+  global.document={body,documentElement:{lang:'en'},addEventListener(){}};
+  t.after(()=>{delete global.window;delete global.document;});
+  const make=(...args)=>({...node(...args),focus(){},select(){}});
+  const api=(url,data,method,signal)=>new Promise((resolve,reject)=>pending.push({resolve,reject,url,data,method,signal}));
+  const screen=setupBIScreen({node:make,api}),find=s=>body.querySelector(s);
+  const next={...record,id:'42'};
+  screen.fromChat([record,next],next.id);
+  const form=find('#bi-builder').children[0],mode=find('#bi-mode'),target=find('#bi-target'),submit=find('#bi-create');
+  mode.value='append';mode.onchange();
+  assert.equal(submit.disabled,true);
+  const req=pending.shift();
+  assert.equal(req.url,'/agentsql/appendable-dashboards');
+  req.resolve([{...board(),revision:7}]);await new Promise(resolve=>setImmediate(resolve));
+  target.value=id;target.onchange();
+  assert.equal(submit.disabled,false);
+  const saving=form.onsubmit({preventDefault(){}});
+  assert.equal(submit.disabled,true);
+  const write=pending.shift();
+  assert.equal(write.url,'/agentsql/dashboards/'+id+'/append');
+  assert.deepEqual(write.data,{revision:7,cards:[{record_id:'42',kind:'table',title:'paid',span:1}]});
+  write.reject({status:409});await saving;
+  assert.equal(submit.disabled,true);
+  assert.equal(target.children.length,1);
+  find('#bi-reload').onclick();
+  const retry=pending.shift();
+  screen.close();assert.equal(retry.signal.aborted,true);
+  retry.resolve([{...board(),revision:8}]);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(find('#bi-target'),undefined);
+});
