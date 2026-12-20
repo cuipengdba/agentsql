@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.2]
+
+- Q&A sign-in identifies initial password changes, invalid sessions, expired credentials, workspace loading failures and blocked storage. New conversations remain available when history fails to load.
+
 ## [v7.20.1]
 
 - The console confirms the user profile before saving a session after sign-in or MFA. The login page gives recovery steps for invalid or expired sessions, profile failures and browser storage errors.

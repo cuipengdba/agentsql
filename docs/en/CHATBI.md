@@ -332,6 +332,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.2 · Q&A sign-in recovery
+
+Q&A sign-in identifies initial password changes, invalid sessions, expired credentials, workspace loading failures and blocked storage. New conversations remain available when history fails to load.
+
+If prompted to change an initial password, ask the administrator for a reset. For workspace errors, check membership and the data source service. Allow session storage for this site. Sign-in can proceed without persistent display preferences.
+
 ### v7.20.1 · Console session confirmation
 
 The console confirms the user profile before saving a session after sign-in or MFA. The login page gives recovery steps for invalid or expired sessions, profile failures and browser storage errors.

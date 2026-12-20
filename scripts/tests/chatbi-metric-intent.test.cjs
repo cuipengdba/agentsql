@@ -71,7 +71,7 @@ async function fixture({catalog=[item], current=null, start, ask}={}) {
     "const dashboard={setRecords(){}},history=async()=>{},show=()=>{};"+
     section('function clearConversation(){', 'const assistants=setupAssistants(')+
     section('let metricEpoch=0;', 'async function loadSuggestions(){')+
-    section("$('question-form').onsubmit=", 'if(token)enter()')+
+    section("$('question-form').onsubmit=", 'if(token)void startWorkspace(true)')+
     "return {loadMetrics,clearConversation,changeToken(){token='replaced';},changeHistory(){conversationEpoch++;current='22';}};");
   const state=mount(setupMetricIntent,$,node,api,fetch,current);
   await state.loadMetrics();

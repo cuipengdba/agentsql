@@ -1,3 +1,4 @@
+import { loginIssue, workspaceIssue, readSession, saveSession, preference } from './login-session.js';
 import { tokenLimitValid, modelAddressValid, modelIssue } from './model-form.js';
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
@@ -133,8 +134,8 @@ Object.assign(copy.en, {metricPicker:'Managed metric',metricNone:'Generate SQL f
   metricPublishConfirm:'Publish this draft as the active metric?',metricRestoreConfirm:'Restore this historical version as the active metric?'});
 addMetricReviewLabels(copy);
 const requestedLang=new URLSearchParams(location.search).get('lang');
-let lang=(requestedLang==='en'||requestedLang==='zh-CN'?requestedLang:localStorage.getItem('agentsql-chatbi-language'))==='en'?'en':'zh-CN';
-let token=sessionStorage.getItem('agentsql-chatbi-token')||'';
+let lang=(requestedLang==='en'||requestedLang==='zh-CN'?requestedLang:preference('agentsql-chatbi-language'))==='en'?'en':'zh-CN';
+let token=readSession();
 let current=null,controller=null,sourceList=[],sourceVisible=false,sourceEpoch=0,sourceRelationEpoch=0,selectedSource=null,semanticVisible=false,semanticKind='terms',semanticPage=1,semanticTotalPages=0,semanticEditing=null,suggestionEpoch=0,recommendationEpoch=0,recommendationRevision=null,recommendationItems=[],historyItems=[],historyEpoch=0,importStage=null,isAdmin=false;
 let usersVisible=false,usersEpoch=0,userPage=1,userTotalPages=1,userImportReportKey='';
 let userVariableDefinitions=null,userCreateVariableEditor=null,userCreateVariableWorkspace='';
@@ -210,13 +211,31 @@ Object.assign(copy.en,{
   deviceSignOut:'Revoke session',deviceNone:'No registered mobile sessions.',deviceConfirm:'Revoke this session?',deviceOther:'Switch to your default workspace to view devices.',deviceRetry:'Status unconfirmed. Reload to check.',deviceLoad:'Load devices',deviceCurrent:'Current device',
   readyCheck:'Personal access',readyAction:'Check access',readyBound:'Visible fields are available. Permissions will be checked again for each query.',readyMissing:'No personal binding found. Ask an administrator to bind this workspace and account.',readyDenied:'Access denied. Ask an administrator to check the mapping and table or column grants.',readyRetry:'Unable to confirm access. Retry or contact the gateway administrator.'
 });
+Object.assign(copy['zh-CN'],{
+  initialPassword:'当前账号需要更换初始密码。请联系管理员完成重置，再用新密码登录。',
+  invalidSession:'登录返回的响应缺少有效会话。请检查问数服务版本和代理配置。',
+  sessionExpired:'问数会话已失效，请重新登录。',loginBusy:'尝试次数过多，请稍后再登录。',
+  workspaceDenied:'当前账号没有所需的工作空间权限，请联系管理员核对成员关系。',
+  workspaceFailed:'未能加载问数工作空间，请稍后重试。若仍失败，请管理员检查用户信息、工作空间和数据源服务。',
+  sessionBlocked:'无法保存会话，请允许本站使用浏览器会话存储后重试。',
+  historyFailed:'历史记录暂未加载。可先发起新对话，稍后刷新页面重试。'
+});
+Object.assign(copy.en,{
+  initialPassword:'Your initial password must be changed. Contact the administrator for a reset, then sign in with the new password.',
+  invalidSession:'The sign-in response contained no valid session. Check the Q&A service version and proxy.',
+  sessionExpired:'Your Q&A session expired. Sign in again.',loginBusy:'Too many attempts. Try signing in later.',
+  workspaceDenied:'This account lacks workspace access. Ask the administrator to check membership.',
+  workspaceFailed:'The Q&A workspace could not load. Retry or ask the administrator to check the user, workspace and data source services.',
+  sessionBlocked:'Allow session storage for this site before signing in again.',
+  historyFailed:'History could not load. Start a new conversation or refresh later to retry.'
+});
 addMetricIntentLabels(copy);
 const t=key=>copy[lang][key];
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
 function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll('.history-action').forEach(el=>{el.title=t(el.dataset.i18n)});document.querySelectorAll('[data-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.placeholder)});$('language').textContent=lang==='en'?'简体中文':'English';$('login-language').textContent=$('language').textContent;}
-function theme(value){document.documentElement.dataset.theme=value;localStorage.setItem('agentsql-chatbi-theme',value);}
-theme(localStorage.getItem('agentsql-chatbi-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));translate();
+function theme(value){document.documentElement.dataset.theme=value;preference('agentsql-chatbi-theme',value);}
+theme(preference('agentsql-chatbi-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));translate();
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
 async function api(path,body,method=body===undefined?'GET':'POST',signal){
@@ -225,10 +244,10 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(response.status===401&&token===requestToken){
     if($('account-dialog').open)$('account-dialog').close();
     clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
-    sessionStorage.removeItem('agentsql-chatbi-token');if($('key-dialog').open)$('key-dialog').close();
+    saveSession('');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
-    if(path.startsWith('/agentsql/model'))$('login-error').textContent=t('modelsLoginAgain');
+    $('login-error').textContent=t(path.startsWith('/agentsql/model')?'modelsLoginAgain':'sessionExpired');
   }
   if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
@@ -339,8 +358,10 @@ async function history(){
   historyItems=items.sort((a,b)=>new Date(b.latest_record_time)-new Date(a.latest_record_time));
   renderHistory();
 }
-async function enter(){
+async function enter(signingIn=false){
+  const requestToken=token;
   const user=await api('/user/info');
+  if(!user?.id||!user.oid)throw new Error('profile');
   isAdmin=Boolean(user.isAdmin);
   const parameters=await api('/system/parameter/chat');
   const visible=Object.fromEntries((Array.isArray(parameters)?parameters:[]).map(item=>[item.pkey,item.pval]));
@@ -348,6 +369,7 @@ async function enter(){
   if(!isAdmin){hideUsers();$('users-list').replaceChildren();}
   $('account-name').textContent=user.name||user.account;
   const workspaces=await api('/user/ws');
+  if(!Array.isArray(workspaces)||!workspaces.some(ws=>String(ws.id)===String(user.oid)))throw new Error('membership');
   $('account-workspace').replaceChildren();
   for(const workspace of workspaces){
     const option=node('option',workspace.name);option.value=String(workspace.id);$('account-workspace').append(option);
@@ -357,16 +379,18 @@ async function enter(){
   $('account-workspace').parentElement.querySelector('label[for="account-workspace"]').hidden=workspaces.length<2;
   $('account-workspace').hidden=workspaces.length<2;
   if(!requestedLang){
-    const saved=localStorage.getItem('agentsql-chatbi-language');
+    const saved=preference('agentsql-chatbi-language');
     const server=user.language==='en'||user.language==='en-US'?'en':user.language==='zh-CN'?'zh-CN':null;
     if(saved==='en'||saved==='zh-CN'){
       lang=saved;
       if(server&&server!==saved)try{await api('/user/language',{language:saved},'PUT');}catch{ /* Keep the local display preference if account persistence fails. */ }
-    }else if(server){lang=server;localStorage.setItem('agentsql-chatbi-language',lang);}
+    }else if(server){lang=server;preference('agentsql-chatbi-language',lang);}
     translate();
     assistants.language();
   }
-  sourceList=await api('/datasource/list');
+  const sources=await api('/datasource/list');
+  if(!Array.isArray(sources)||!token||token!==requestToken)throw new Error('sources');
+  sourceList=sources;
   $('datasource').replaceChildren();$('term-sources').replaceChildren();$('example-source').replaceChildren();$('recommendation-source').replaceChildren();
   for(const source of sourceList){
     const label=source.name+' · '+source.type;
@@ -384,9 +408,14 @@ async function enter(){
   assistants.setSources(sourceList);
   $('source-import').hidden=!isAdmin;
   $('db-setup-steps').hidden=!isAdmin;
+  if(signingIn&&!saveSession(requestToken))throw new Error('session-storage');
   $('login').hidden=true;$('login-tools').hidden=true;$('workspace').hidden=false;
-  if(!sourceList.length)status(t('empty'),true);
-  await history();
+  status(sourceList.length?'':t('empty'),!sourceList.length);
+  try{await history();}catch(err){
+    if(!token||token!==requestToken)throw err;
+    historyItems=[];renderHistory();status(t('historyFailed'),true);
+  }
+  if(!token||token!==requestToken)return;
   const sharedDashboard = new URLSearchParams(location.search).get('shared_dashboard');
   if (/^[a-f0-9]{32}$/.test(sharedDashboard || '')) {
     await showDashboards();
@@ -500,7 +529,7 @@ async function downloadExport(id,chatID,format,button){
       headers:{'X-SQLBOT-TOKEN':'Bearer '+requestToken}
     });
     if(!active())return;
-    if(response.status===401){clearConversation();token='';sessionStorage.removeItem('agentsql-chatbi-token');$('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;}
+    if(response.status===401){clearConversation();token='';saveSession('');$('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;}
     if(!response.ok||!response.headers.get('X-AgentSQL-Audit-ID')||!response.headers.get('Content-Type')?.includes(format==='xlsx'?'spreadsheetml.sheet':'text/csv'))throw new Error('export');
     const blob=await response.blob();
     if(!active())return;
@@ -1438,8 +1467,35 @@ async function open(id){
     if(epoch===conversationEpoch)status('');
   }catch{if(epoch===conversationEpoch){clearConversation();status(t('failed'),true);}}
 }
-$('login-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;$('login-error').textContent='';try{const data=await api('/agentsql/login',{username:$('username').value,password:$('password').value});token=data.access_token;sessionStorage.setItem('agentsql-chatbi-token',token);$('password').value='';await enter();}catch{$('login-error').textContent=t('loginFailed');}finally{button.disabled=false;}};
-$('logout').onclick=async()=>{controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';sessionStorage.removeItem('agentsql-chatbi-token');location.reload();}};
+function loginFailure(reason){
+  token='';saveSession('');isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
+  $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
+  $('login-error').textContent=t(reason);
+}
+async function startWorkspace(restored){
+  const button=$('login-form').querySelector('button');
+  if(button.disabled)return;
+  button.disabled=true;$('login-error').textContent='';
+  try{
+    if(!restored){
+      let reply;
+      try{
+        reply=await api('/agentsql/login',{username:$('username').value,password:$('password').value});
+      }catch(err){
+        return loginFailure(err?.status===429?'loginBusy':'loginFailed');
+      }
+      const problem=loginIssue(reply);
+      if(problem)return loginFailure(problem);
+      token=reply.access_token;
+    }
+    await enter(true);
+  }catch(err){
+    if(!$('workspace').hidden&&token){status(t('failed'),true);return;}
+    loginFailure(err?.message==='session-storage'?'sessionBlocked':workspaceIssue(err));
+  }finally{button.disabled=false;$('password').value='';}
+}
+$('login-form').onsubmit=event=>{event.preventDefault();void startWorkspace(false);};
+$('logout').onclick=async()=>{controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
 $('account-settings').onclick=()=>{$('account-form').reset();$('account-status').textContent='';$('account-dialog').showModal();};
 $('account-keys').onclick=()=>{keyStatus('');$('key-dialog').showModal();void loadAPIKeys();};
 $('key-close').onclick=()=>$('key-dialog').close();
@@ -1462,7 +1518,7 @@ $('account-form').onsubmit=async event=>{
   $('account-status').textContent='';
   try{
     await api('/user/pwd',{pwd:$('current-password').value,new_pwd:$('new-password').value},'PUT');
-    $('account-dialog').close();clearConversation();token='';sessionStorage.removeItem('agentsql-chatbi-token');
+    $('account-dialog').close();clearConversation();token='';saveSession('');
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;$('login-error').textContent=t('passwordChanged');
   }catch{$('account-status').textContent=t('failed');}finally{submit.disabled=false;$('account-form').reset();}
 };
@@ -1721,7 +1777,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;localStorage.setItem('agentsql-chatbi-language',lang);translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
@@ -1785,4 +1841,4 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     $('datasource').disabled=Boolean(current);$('question-metric').disabled=false;
   }
 }
-if(token)enter().catch(()=>{status(t('failed'),true);$('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;});
+if(token)void startWorkspace(true);
