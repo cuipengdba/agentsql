@@ -332,6 +332,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.5 · File deletion status
+
+Removal now shows the target name and blocks duplicate submissions. Confirmed removals clear stale choices and report list refresh failures separately.
+
+Check the name before removal. If the operation was confirmed but the list could not be verified, reopen Data sources. If the outcome is unknown, check the list and gateway audit log before submitting again.
+
 ### v7.20.4 · Source selection and previews
 
 Personal access checks remain available after selecting a source or table. The workspace discards stale lists and distinguishes access denial, missing resources and unavailable preview services.
