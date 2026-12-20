@@ -14,7 +14,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
 function node(tag,textContent='',className='') {
   return {tag,textContent,className,value:'',children:[],dataset:{},classList:{toggle(){},add(){},remove(){}},
-    setAttribute(){},removeAttribute(){},before(){},after(){},focus(){},querySelector(){return node('button');},append(...items){this.children.push(...items);},
+    setAttribute(){},removeAttribute(){},before(){},after(item){this.afterItem=item;},focus(){},querySelector(){return node('button');},append(...items){this.children.push(...items);},
     replaceChildren(...items){this.children=items;}};
 }
 
@@ -80,4 +80,31 @@ test('clearing a session also invalidates pending lists and cached dashboard dat
   assert.equal(get('dashboard-list').children.length,0);
   assert.equal(get('dashboard-name').value,'');
   assert.equal(requests.length,0);
+});
+
+test('named links use the recipient endpoint, display audited rows and clear on refresh or logout',async t=>{
+  const {dashboard,get,requests}=await fixture(t);
+  const link=a+b,panel=get('dashboard-editor').afterItem;
+  const view=board(a);
+  view.results[1]={fields:['team','paid'],data:[{team:'East',paid:'31.20'}],audit_id:57};
+  const open=dashboard.openShared(link,'link');
+  const first=requests.shift();
+  assert.equal(first.url,'/agentsql/shared-links/'+link);
+  first.resolve(view);await open;
+  assert.equal(panel.hidden,false);
+  assert.equal(panel.children[2].children.at(-1).textContent,'audit #57');
+  panel.children[1].onclick();
+  assert.equal(panel.children.length,0);
+  const denied=requests.shift();
+  assert.equal(denied.url,first.url);
+  denied.reject({status:404});await flush();
+  assert.equal(panel.hidden,true);
+  assert.equal(panel.children.length,0);
+  await dashboard.openShared(link+'?token=x','link');
+  assert.equal(requests.length,0);
+  const stale=dashboard.openShared(link,'link');
+  dashboard.setRecords(null);
+  requests.shift().resolve(view);await stale;
+  assert.equal(panel.hidden,true);
+  assert.equal(panel.children.length,0);
 });

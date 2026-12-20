@@ -268,6 +268,10 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/agentsql/dashboards/{id}", h.boundedHistory(h.dashboardRead))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/dashboards/{id}", h.auth(h.dashboardSave))
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/dashboards/{id}", h.auth(h.dashboardDelete))
+	h.mux.HandleFunc("GET /api/v1/agentsql/dashboards/{id}/link", h.auth(h.dashboardLink))
+	h.mux.HandleFunc("POST /api/v1/agentsql/dashboards/{id}/link", h.boundedHistory(h.dashboardLink))
+	h.mux.HandleFunc("DELETE /api/v1/agentsql/dashboards/{id}/link", h.auth(h.dashboardLink))
+	h.mux.HandleFunc("GET /api/v1/agentsql/shared-links/{link}", h.boundedHistory(h.readScreenLink))
 	h.mux.HandleFunc("GET /api/v1/agentsql/dashboards/{id}/share", h.auth(h.dashboardShareRead))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/dashboards/{id}/share", h.auth(h.dashboardShareSave))
 	h.mux.HandleFunc("GET /api/v1/agentsql/shared-dashboards/{id}", h.boundedHistory(h.sharedDashboardRead))
@@ -310,7 +314,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "app.css", "mark.svg":
+		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)

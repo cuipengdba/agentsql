@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.9.0]
+
+- Share a personal BI screen with named members through a time-limited link or a locally generated QR code. Each recipient must sign in. Every view runs and audits queries with the recipient’s current permissions.
+
 ## [v8.8.0]
 
 - Create a personal BI screen from a Q&A result or add a card to an eligible screen. A screen can hold up to six cards. Reopening it runs queries with current permissions.

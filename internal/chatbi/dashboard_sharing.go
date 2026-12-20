@@ -174,7 +174,7 @@ func (service *Service) SharedDashboard(ctx context.Context, viewer Principal, i
 		}
 		visible := DashboardCard{ID: card.ID, Kind: card.Kind, Title: card.Title, Span: card.Span, ChartSelection: card.ChartSelection}
 		entry := evaluatedCard{card: visible}
-		data, valid, err := service.querySharedDashboardCard(ctx, gateway, owner, viewer, record, query, variables)
+		data, valid, err := service.querySharedDashboardCard(ctx, gateway, owner, viewer, record, query, variables, nil)
 		if err == nil && data.AuditID > 0 && card.ChartSelection.matches(data, card.Kind) {
 			entry.result, entry.valid = data, valid
 		}
@@ -213,7 +213,7 @@ func (service *Service) SharedDashboard(ctx context.Context, viewer Principal, i
 	return view, nil
 }
 
-func (service *Service) querySharedDashboardCard(ctx context.Context, gateway *ControlledGateway, owner, viewer Principal, record Record, query string, variables *rowVariableSnapshot) (QueryData, func() bool, error) {
+func (service *Service) querySharedDashboardCard(ctx context.Context, gateway *ControlledGateway, owner, viewer Principal, record Record, query string, variables *rowVariableSnapshot, pins []enterprisePin) (QueryData, func() bool, error) {
 	ownerBinding, ownerRevision, ownerDigest, err := service.bindingSnapshot(ctx, owner, record.Datasource)
 	if err != nil || ownerBinding.Dialect != "pg" || ownerBinding.ManagedFileID != "" {
 		return QueryData{}, nil, ErrGateway
@@ -229,6 +229,27 @@ func (service *Service) querySharedDashboardCard(ctx context.Context, gateway *C
 	// Enforce the owner-approved source at the actual query resolution point.
 	// The query executes only as the viewer with current row and column policy.
 	scoped := context.WithValue(ctx, sharedGatewayScopeKey{}, expected.sharedScope())
+	if pins != nil {
+		// Expiring links also bind both identities to their exact native and
+		// delegated binding revisions. Recheck the recipient's target at the
+		// real gateway call, including when enterprise rules pin a target.
+		var source, recipient enterpriseTarget
+		for _, pin := range pins {
+			if pin.Source != record.Datasource {
+				continue
+			}
+			if pin.User == owner.User.ID && pin.Local == ownerDigest {
+				source = pin.Target
+			}
+			if pin.User == viewer.User.ID && pin.Local == digest {
+				recipient = pin.Target
+			}
+		}
+		if source != expected.enterpriseTarget() || recipient.Binding == "" {
+			return QueryData{}, nil, ErrGateway
+		}
+		scoped = context.WithValue(scoped, executionObservationKey{}, &recipient)
+	}
 	data, err := service.queryWithVariables(scoped, viewer, binding, query, variables)
 	if err != nil {
 		return QueryData{}, nil, err

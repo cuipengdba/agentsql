@@ -2,6 +2,7 @@ import { loginIssue, workspaceIssue, readSession, saveSession, preference } from
 import { tokenLimitValid, modelAddressValid, modelIssue, modelSupplierRules, discoveryIssue, isModelRequest } from './model-form.js';
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
+import { setupScreenLinks } from './screen-links.js';
 import { setupDashboard } from './dashboard.js';
 import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
@@ -328,7 +329,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
-const dashboard=setupDashboard({api,t,node,get:$});
+const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks});
 let keyMetricSessionReady=false;
 const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
   workspace:()=>$('account-workspace').value,
@@ -528,9 +529,15 @@ async function enter(signingIn=false){
     historyItems=[];renderHistory();status(t('historyFailed'),true);
   }
   if(!token||token!==requestToken)return;
-  const sharedDashboard = new URLSearchParams(location.search).get('shared_dashboard');
-  if (/^[a-f0-9]{32}$/.test(sharedDashboard || '')) {
+  const params = new URLSearchParams(location.search);
+  const sharedDashboard = params.get('shared_dashboard'),links=params.getAll('screen_link');
+  if(links.length){
     await showDashboards();
+    if(!token||token!==requestToken)return;
+    await dashboard.openShared(links.length===1&&!params.has('shared_dashboard')?links[0]:'','link');
+  } else if (/^[a-f0-9]{32}$/.test(sharedDashboard || '')) {
+    await showDashboards();
+    if(!token||token!==requestToken)return;
     await dashboard.openShared(sharedDashboard);
   } else {
     void loadSuggestions();
