@@ -976,6 +976,10 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		if !prior.Finish || prior.Action != "" || prior.Error != "" || prior.Datasource != chat.Datasource || prior.Question == "" || prior.SQL == "" {
 			continue
 		}
+		// Do not supply an internal row-marker projection as a model example.
+		if strings.HasPrefix(prior.SQL, managedCountPrefix) {
+			continue
+		}
 		length := len(prior.Question) + len(prior.SQL)
 		if length > 4000 || historyBytes+length > 10000 {
 			continue
@@ -1068,6 +1072,8 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 			if err != nil {
 				return err
 			}
+		} else if countSQL := firstManagedCount(binding, columns, question); len(chat.Records) == 1 && countSQL != "" {
+			generated.SQL = countSQL
 		} else {
 			remarks, err := managedFileRemarkHints(binding, columns)
 			if databaseBinding(binding) {
@@ -1258,7 +1264,10 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	if runErr != nil {
 		record.Data = nil
 		record.Error = "request did not complete; no result was released"
-		if errors.Is(runErr, errGatewayQueryShape) {
+		if errors.Is(runErr, errManagedCountIncomplete) {
+			record.Error = managedCountIncompleteMessage
+			record.ErrorCode = managedCountIncompleteCode
+		} else if errors.Is(runErr, errGatewayQueryShape) {
 			record.Error = gatewayQueryShapeMessage
 			record.ErrorCode = gatewayQueryShapeCode
 		}

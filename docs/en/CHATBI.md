@@ -318,6 +318,8 @@ The exporter creates a new file with `0600` permissions. A batch supports at mos
 
 Administrators can upload CSV/XLSX files in AgentSQL's own Q&A page, preview sheets, select field types and publish into a preconfigured isolated PostgreSQL managed datasource. The original SQLBot v1.10.2 browser was also checked locally with synthetic CSV/XLSX import, sheet selection, controlled preview and deletion. Original file bytes are staged encrypted for the current user. The server reparses the original file and publishes through a separate child binding, exact table/column policies and durable audit. Browser-supplied connections, table names or SQL do not broaden authorization. When only some sheets are selected, unselected tables cannot be queried through that datasource.
 
+With a workspace model configured and a single visible sheet selected in a managed CSV/XLSX source, start a new conversation and ask “How many rows are there?” For this exact first question, the gateway returns one constant per visible row under the current permissions and row filters. AgentSQL verifies completeness before counting and sends no prompt to the model. The audit retains the actual query. The maximum is 999 visible rows or the lower gateway row limit. A truncated result or a full 1,000-row probe produces a warning and no total. History and exports run a fresh query. Multiple sheets, follow-ups and questions with extra filters use the usual Q&A flow.
+
 The three-turn Q&A context uses only successful questions and SQL, never historical result rows. Terms, examples and recommended questions are retrieved only for the currently authorized datasource; SQL examples are model references, while final queries still pass through the controlled gateway. Historical results and CSV/XLSX exports requery and audit under the current identity, binding and policies. PostgreSQL row rules admit only the verified narrow single-table predicates; queries that cannot be proved are rejected. See the [v4.2.0 release notes](release-notes-v4.2.0.md) for details and open items.
 
 ## Upgrade, recovery and boundaries
@@ -331,6 +333,10 @@ Historical data requests reexecute read-only SQL under current authorization so 
 The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, analysis, dashboard, data-permission, and client integration paths. Check the generated SQL and result against the intended business definition before using an answer.
 
 ## Operations and troubleshooting notes
+
+### v7.20.6 · Single-sheet row counts
+
+Start a new Q&A conversation on a managed file with one selected sheet to count visible rows. Counts require complete results under current grants. The limit is 999 visible rows or the lower gateway limit.
 
 ### v7.20.5 · File deletion status
 

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.6]
+
+- Start a new Q&A conversation on a managed file with one selected sheet to count visible rows. Counts require complete results under current grants. The limit is 999 visible rows or the lower gateway limit.
+
 ## [v7.20.5]
 
 - Removal now shows the target name and blocks duplicate submissions. Confirmed removals clear stale choices and report list refresh failures separately.

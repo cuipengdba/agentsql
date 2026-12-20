@@ -463,6 +463,8 @@ func failure(w http.ResponseWriter, err error) {
 		status, message = 409, "Workspace still contains resources or members"
 	case errors.Is(err, ErrConflict), errors.Is(err, ErrBusy):
 		status, message = 409, "Conversation changed or is busy"
+	case errors.Is(err, errManagedCountIncomplete):
+		status, message = http.StatusUnprocessableEntity, managedCountIncompleteMessage
 	case errors.Is(err, errGatewayQueryShape):
 		status, message = http.StatusForbidden, gatewayQueryShapeMessage
 	case errors.Is(err, ErrGateway):
@@ -1152,7 +1154,10 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 			failure(w, err)
 		} else {
 			eventData := map[string]any{"type": "error", "content": "Request did not complete; no result was released"}
-			if errors.Is(err, errGatewayQueryShape) {
+			if errors.Is(err, errManagedCountIncomplete) {
+				eventData["content"] = managedCountIncompleteMessage
+				eventData["code"] = managedCountIncompleteCode
+			} else if errors.Is(err, errGatewayQueryShape) {
 				eventData["content"] = gatewayQueryShapeMessage
 				eventData["code"] = gatewayQueryShapeCode
 			}
