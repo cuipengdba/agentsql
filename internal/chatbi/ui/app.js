@@ -359,6 +359,7 @@ async function history(){
   renderHistory();
 }
 async function enter(signingIn=false){
+  clearImportStage();$('source-import-form').reset();
   const requestToken=token;
   const user=await api('/user/info');
   if(!user?.id||!user.oid)throw new Error('profile');
@@ -992,34 +993,113 @@ function renderImportStage(sheets){
   }
   $('import-save').hidden=false;
 }
+const fileImportCopy={
+  'zh-CN':{
+    choose:'请先选择非空的 CSV 或 XLSX 文件，大小不超过 4 MiB。文件名过长时请缩短后重试。',
+    invalid:'无法解析工作表。请检查文件格式和首行列名，列名不能为空或重复。每张表最多 32 列、1,000 行数据。',
+    stage:'请重新预览当前文件，确认工作表、列名和字段类型。暂存有效期为 1 小时。',
+    identity:'请以有权限的问数管理员账号重新登录后再导入。',
+    gateway:'网关未能确认本次导入。请管理员核查当前账号的文件库绑定、读写授权和审计服务。',
+    setup:'请管理员检查问数服务的 managed_file_datasource_id、托管 PostgreSQL 和网关状态。',
+    details:'请填写有效的数据源名称（最多 50 字，不能含斜杠），说明最多 512 字。',
+    duplicate:'名称或导入状态冲突。请先核对数据源列表，重名时可修改名称后再确认。',
+    expired:'这次导入的暂存已失效或已领取。请先核对数据源列表，确认未创建后再预览。',
+    refresh:'已创建文件数据源，但刷新失败。请刷新列表核对，无需重复导入。',
+    previewNetwork:'预览未完成，请检查网络和问数服务后重试。',
+    saveNetwork:'未能确认保存结果。请先刷新数据源列表核对，避免重复导入。'
+  },
+  en:{
+    choose:'Choose a nonempty CSV or XLSX file up to 4 MiB. Shorten long filenames before trying again.',
+    invalid:'Check the file format and the first row. Column names must be unique and nonempty. Each sheet supports up to 32 columns and 1,000 data rows.',
+    stage:'Preview the file again and check the sheets, column names and types. Previews expire after one hour.',
+    identity:'Sign in again with a Q&A administrator account before importing.',
+    gateway:'The gateway could not confirm the import. Ask your administrator to check the file binding, read and write permissions, and audit service.',
+    setup:'Ask your administrator to check managed_file_datasource_id, managed PostgreSQL and the gateway.',
+    details:'Enter a name with up to 50 characters and no slashes. Limit the description to 512 characters.',
+    duplicate:'The name or import state conflicts with an existing entry. Check the datasource list and change the name if needed.',
+    expired:'This import expired or has been claimed. Check the datasource list before previewing the file again.',
+    refresh:'The file datasource was created. Refresh the list to confirm it without importing again.',
+    previewNetwork:'Preview failed. Check the network and Q&A service and try again.',
+    saveNetwork:'The save result could not be confirmed. Refresh the datasource list before importing again.'
+  }
+};
+function fileImportHint(code){return (fileImportCopy[lang]||fileImportCopy.en)[code];}
+function fileImportIssue(step,code){
+  if(step==='refresh')return 'refresh';
+  if(code===401)return 'identity';
+  if(code===403)return 'gateway';
+  if(step==='preview')return [400,413,422].includes(code)?'invalid':'previewNetwork';
+  if(code===404)return 'expired';
+  if(code===409)return step==='claim'?'duplicate':'stage';
+  if(code===422)return step==='claim'?'details':'stage';
+  if(code===503&&step==='publish')return 'setup';
+  return 'saveNetwork';
+}
+function importFailure(step,error){
+  const message=fileImportHint(fileImportIssue(step,error.status));
+  if(error.status===401&&!token)$('login-error').textContent=message;
+  else sourceStatus(message,true);
+}
 async function previewImport(){
   const file=$('import-file').files?.[0],button=$('import-preview');
-  if(!file||file.size>4*1024*1024){sourceStatus(t('failed'),true);return;}
-  clearImportStage();button.disabled=true;sourceStatus(t('sourceLoading'));
+  if(button.disabled||!sourceVisible||!isAdmin)return;
+  clearImportStage();
+  if(!file?.size||file.size>4*1024*1024||!/\.(csv|xlsx)$/i.test(file.name)||new TextEncoder().encode(file.name).length>128){
+    sourceStatus(fileImportHint('choose'),true);return;
+  }
+  const owner=token,epoch=sourceEpoch;
+  const current=()=>owner===token&&sourceVisible&&epoch===sourceEpoch&&file===$('import-file').files?.[0];
+  button.disabled=true;sourceStatus(t('sourceLoading'));
   try{
     const form=new FormData();form.append('file',file);
-    const response=await fetch(apiRoot+'/datasource/parseExcel',{method:'POST',headers:{'X-SQLBOT-TOKEN':'Bearer '+token},body:form});
-    if(!response.ok)throw new Error('preview');
-    const envelope=await response.json();if(envelope.code!==0||!envelope.data?.filePath||!Array.isArray(envelope.data.data))throw new Error('preview');
-    importStage=envelope.data;renderImportStage(importStage.data);
-    if(!$('import-name').value.trim())$('import-name').value=file.name.replace(/\.(csv|xlsx)$/i,'').slice(0,50);
+    const preview=await api('/datasource/parseExcel',form,'POST');
+    if(!current())return;
+    if(!preview?.filePath||!Array.isArray(preview.data)||!preview.data.length)throw new Error('preview');
+    importStage={...preview,file,epoch};renderImportStage(importStage.data);
+    if(!$('import-name').value.trim())$('import-name').value=file.name.replace(/\.(csv|xlsx)$/i,'').trim().slice(0,50).replace(/[\uD800-\uDBFF]$/,'');
     sourceStatus(t('importReady'));
-  }catch{sourceStatus(t('failed'),true);}finally{button.disabled=false;}
+  }catch(error){
+    if(current()||(!token&&error.status===401))importFailure('preview',error);
+  }finally{button.disabled=false;}
 }
 async function saveImport(event){
-  event.preventDefault();if(!importStage){sourceStatus(t('importFileChanged'),true);return;}
+  event.preventDefault();
+  const owner=token,stage=importStage,button=$('import-save'),preview=$('import-preview');
+  if(button.disabled||preview.disabled||!sourceVisible||!isAdmin)return;
+  if(!stage||stage.epoch!==sourceEpoch||stage.file!==$('import-file').files?.[0]){
+    clearImportStage();sourceStatus(t('importFileChanged'),true);return;
+  }
+  const name=$('import-name').value.trim(),description=$('import-description').value.trim();
+  if(!name||name.length>50||description.length>512||/[/\\\r\n\x00]/.test(name)||description.includes('\x00')){
+    sourceStatus(fileImportHint('details'),true);return;
+  }
   const sections=[...$('import-sheets').querySelectorAll('.import-sheet')];
-  const sheets=sections.map((section,index)=>({section,sheet:importStage.data[index]})).filter(item=>item.section.querySelector('.import-sheet-choice').checked).map(({section,sheet})=>({sheetName:sheet.sheetName,fields:[...section.querySelectorAll('select')].map(select=>({fieldName:select.dataset.fieldName,fieldType:select.value}))}));
+  const sheets=sections.map((section,index)=>({section,sheet:stage.data[index]})).filter(item=>item.section.querySelector('.import-sheet-choice').checked).map(({section,sheet})=>({sheetName:sheet.sheetName,fields:[...section.querySelectorAll('select')].map(select=>({fieldName:select.dataset.fieldName,fieldType:select.value}))}));
   if(!sheets.length){sourceStatus(t('importNoSheets'),true);return;}
-  const button=$('import-save');button.disabled=true;sourceStatus(t('importWorking'));
+  const inputs=[...$('source-import-form').querySelectorAll('button,input,select')].filter(input=>!input.disabled);
+  for(const input of inputs)input.disabled=true;
+  sourceStatus(t('importWorking'));
+  let step='publish';
   try{
-    const filePath=importStage.filePath;
+    const filePath=stage.filePath;
     await api('/datasource/importToDb',{filePath,sheets});
-    await api('/agentsql/datasource/claim-import',{filePath,name:$('import-name').value.trim(),description:$('import-description').value.trim()});
+    // Never claim a previous workspace's receipt under a new identity.
+    if(owner!==token||!isAdmin||stage!==importStage)return;
+    step='claim';
+    await api('/agentsql/datasource/claim-import',{filePath,name,description});
+    if(owner!==token||stage!==importStage)return;
+    step='refresh';
     clearImportStage();$('source-import-form').reset();$('source-import').open=false;
-    await enter();await showSources();sourceStatus(t('importDone'));
-  }catch{sourceStatus(t('failed'),true);}finally{button.disabled=false;}
+    if(!sourceVisible)return;
+    await enter();
+    if(owner!==token||!sourceVisible)return;
+    $('source-search').value='';renderSourceList();renderAccessCheck();
+    sourceStatus(t('importDone'));
+  }catch(error){
+    if((owner===token&&sourceVisible)||(!token&&error.status===401))importFailure(step,error);
+  }finally{for(const input of inputs)input.disabled=false;}
 }
+
 function renderSourceList(){
   const list=$('source-list');list.replaceChildren();
   const query=$('source-search').value.trim().toLocaleLowerCase();

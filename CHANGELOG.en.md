@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.3]
+
+- CSV and XLSX source names and descriptions now use character limits. Import feedback distinguishes invalid sheets, unavailable managed storage, name conflicts and refresh failures after creation.
+
 ## [v7.20.2]
 
 - Q&A sign-in identifies initial password changes, invalid sessions, expired credentials, workspace loading failures and blocked storage. New conversations remain available when history fails to load.

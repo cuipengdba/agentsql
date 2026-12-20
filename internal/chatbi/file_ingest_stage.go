@@ -191,6 +191,10 @@ func (h *Handler) importToDb(w http.ResponseWriter, r *http.Request, p Principal
 
 func (h *Handler) publishManagedFile(w http.ResponseWriter, r *http.Request, p Principal, token string, request FileImportRequest) {
 	stage, plan, err := h.service.prepareFileImportWithStage(r.Context(), p, request)
+	if errors.Is(err, errFileImport) {
+		writeJSON(w, http.StatusUnprocessableEntity, "Check the selected sheets and field types or preview the file again")
+		return
+	}
 	if err != nil {
 		failure(w, err)
 		return

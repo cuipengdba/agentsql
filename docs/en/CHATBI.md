@@ -332,6 +332,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.3 · Workbook import checks
+
+CSV and XLSX source names and descriptions now use character limits. Import feedback distinguishes invalid sheets, unavailable managed storage, name conflicts and refresh failures after creation.
+
+Preview a CSV or XLSX file up to 4 MiB and check the headers, column types and sheet selection before submitting. Use up to 50 characters for the name and 512 for the description. If creation was confirmed or the save result is uncertain, refresh the list before retrying.
+
 ### v7.20.2 · Q&A sign-in recovery
 
 Q&A sign-in identifies initial password changes, invalid sessions, expired credentials, workspace loading failures and blocked storage. New conversations remain available when history fails to load.

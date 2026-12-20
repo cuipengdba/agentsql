@@ -22,9 +22,12 @@ func (h *Handler) updateDatasourceMetadata(w http.ResponseWriter, r *http.Reques
 	if !readBody(w, r, &input) {
 		return
 	}
+	tooLong := len(input.Name) > 50 || len(input.Description) > 512
+	if input.Type == "excel" {
+		tooLong = !fileMetadataFits(input.Name, input.Description)
+	}
 	if !input.ID.Valid() || (input.Type != "excel" && input.Type != "pg" && input.Type != "mysql") || input.Name == "" ||
-		strings.TrimSpace(input.Name) != input.Name || len(input.Name) > 50 ||
-		len(input.Description) > 512 || strings.ContainsAny(input.Name, "/\\\r\n\x00") ||
+		strings.TrimSpace(input.Name) != input.Name || tooLong || strings.ContainsAny(input.Name, "/\\\r\n\x00") ||
 		strings.ContainsAny(input.Description, "\x00") {
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid datasource metadata")
 		return

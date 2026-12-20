@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func newSQLBotDatasourceID() (ID, error) {
@@ -90,9 +91,16 @@ func (h *Handler) claimNativeFileDatasource(w http.ResponseWriter, r *http.Reque
 	h.createExcelDatasource(w, r, p, token, input)
 }
 
+// File names and descriptions are user-visible Unicode text. Limit their
+// character counts without changing the stricter database connection checks.
+func fileMetadataFits(name, description string) bool {
+	return utf8.ValidString(name) && utf8.ValidString(description) && utf8.RuneCountInString(name) <= 50 &&
+		utf8.RuneCountInString(description) <= 512 && !strings.ContainsRune(description, 0)
+}
+
 func (h *Handler) createExcelDatasource(w http.ResponseWriter, r *http.Request, p Principal, token string, input excelDatasourceInput) {
 	if input.Type != "excel" || input.Name == "" || strings.TrimSpace(input.Name) != input.Name ||
-		len(input.Name) > 50 || len(input.Description) > 512 || strings.ContainsAny(input.Name, "/\\\r\n\x00") {
+		!fileMetadataFits(input.Name, input.Description) || strings.ContainsAny(input.Name, "/\\\r\n\x00") {
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid Excel datasource")
 		return
 	}
