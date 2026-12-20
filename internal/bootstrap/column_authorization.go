@@ -54,7 +54,7 @@ func (controller *columnAuthorizationController) Begin(ctx context.Context, agen
 		metadataUsername, metadataPassword = account.Username, password
 	}
 	return &columnAuthorizationSnapshot{snapshot: snapshot, policies: state.Policies, redactor: redactor,
-		revisionDigest: state.RevisionDigest, runtime: controller.runtime, datasource: datasource,
+		previewRules: state.MaskRules, revisionDigest: state.RevisionDigest, runtime: controller.runtime, datasource: datasource,
 		mysqlMetadataUsername: metadataUsername, mysqlMetadataPassword: metadataPassword}, nil
 }
 
@@ -66,7 +66,12 @@ func (controller *columnAuthorizationController) ColumnAuthorizationConfigured()
 	return controller != nil && controller.runtime != nil && controller.runtime.enabled
 }
 
+func (snapshot *columnAuthorizationSnapshot) PreviewFenceDigest() string {
+	return snapshot.snapshot.PreviewFenceDigest(snapshot.policies, snapshot.previewRules)
+}
+
 type columnAuthorizationSnapshot struct {
+	previewRules          []model.MaskRule
 	snapshot              *store.ControlSnapshot
 	policies              []model.Policy
 	redactor              mask.Redactor

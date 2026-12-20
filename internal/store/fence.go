@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -96,6 +97,24 @@ type ColumnAuthorizationState struct {
 	Policies       []model.Policy
 	MaskRules      []model.MaskRule
 	RevisionDigest string
+}
+
+// PreviewFenceDigest binds a short-lived managed projection to this control
+// plane. Runtime leases advance on healthy heartbeats, even when no grant has
+// changed. Their revision is deliberately checked live by FinalCheck on *every*
+// request (including hits), not used as a substitute for authorization.
+func (snapshot *ControlSnapshot) PreviewFenceDigest(policies []model.Policy, rules []model.MaskRule) string {
+	if snapshot == nil || snapshot.closed {
+		return ""
+	}
+	instance := snapshot.instance
+	payload, err := json.Marshal([]any{snapshot.fence, instance.InstanceID, instance.ProtocolVersion,
+		instance.ArtifactDigest, instance.Status, policies, rules})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
 }
 
 func (snapshot *ControlSnapshot) ColumnAuthorizationState(ctx context.Context, agentID, datasourceID string) (ColumnAuthorizationState, error) {

@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +22,25 @@ import (
 )
 
 type sqlbotScopeContextKey struct{}
+type previewScopeKey struct{}
+
+// The extra discriminator can only narrow reuse. Identity and current authority
+// come from the verified delegation, never from a browser-supplied value.
+func previewScope(req *http.Request, b store.SQLBotBinding) string {
+	values := req.Header.Values("X-AgentSQL-Managed-Preview")
+	if len(values) != 1 || len(values[0]) != 64 || b.ParentBindingID == "" || b.ParentRevision < 1 || b.Revision < 1 || b.SchemaName != "agentsql_files" || b.WorkspaceID == "" || b.SQLBotUserID == "" {
+		return ""
+	}
+	if _, err := hex.DecodeString(values[0]); err != nil {
+		return ""
+	}
+	buf, err := json.Marshal([]any{values[0], b.TenantID, b.WorkspaceID, b.SQLBotUserID, b.AgentSQLUserID, b.AgentID, b.DatasourceID, b.ID, b.Revision, b.ParentBindingID, b.ParentRevision, b.CreatedAt, b.UpdatedAt})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(buf)
+	return hex.EncodeToString(sum[:])
+}
 
 type SQLBotDelegationVerifier interface {
 	VerifySQLBot(context.Context, string, string) (rbac.Principal, store.SQLBotBinding, error)
@@ -63,6 +84,9 @@ func (gate sqlbotHTTPGate) serve(writer http.ResponseWriter, request *http.Reque
 	}
 	ctx := context.WithValue(request.Context(), delegatedHumanContextKey{}, delegatedHuman{userID: principal.UserID, tenantID: principal.TenantID})
 	ctx = context.WithValue(ctx, sqlbotScopeContextKey{}, b)
+	if scope := previewScope(request, b); scope != "" {
+		ctx = context.WithValue(ctx, previewScopeKey{}, scope)
+	}
 	request = request.WithContext(ctx)
 	if !gate.allowed(request, b) {
 		gate.deny(writer, request, b)

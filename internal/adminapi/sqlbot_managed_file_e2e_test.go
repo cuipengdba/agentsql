@@ -71,6 +71,14 @@ func TestManagedFileImportHTTPReplayPostgres(t *testing.T) {
 	}()
 
 	cfg := adminTestConfig(filepath.Join(t.TempDir(), "managed-http.db"))
+	cfg.Server.ConsoleEnabled = true
+	cfg.ManagedFiles.Enabled = true
+	cfg.ManagedFiles.ProvisionerUsername = "file_writer"
+	cfg.ManagedFiles.ProvisionerPasswordEnv = "AGENTSQL_TEST_PROVISIONER"
+	t.Setenv("AGENTSQL_TEST_PROVISIONER", "writer-password")
+	cfg.ManagedFiles.TenantID = store.DefaultTenantID
+	cfg.ManagedFiles.ReadDatasourceID = "managed-http-read"
+	cfg.ManagedFiles.PreviewCacheTTLSeconds = 60
 	cfg.ColumnAuthorization = config.ColumnAuthorizationConfig{Enabled: true, InstanceID: "managed-http-test"}
 	runtime, err := bootstrap.Assemble(ctx, cfg, []byte(adminTestSecret))
 	require.NoError(t, err)
@@ -386,6 +394,38 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 	preview := call(http.MethodPost, "/api/v1/datasource/previewData/"+id, previewBody, "application/json")
 	require.Equal(t, http.StatusOK, preview.Code, preview.Body.String())
 	require.Contains(t, preview.Body.String(), `"`+previewValue+`"`)
+	var first, second struct {
+		Data struct {
+			Cache struct {
+				State string `json:"state"`
+			} `json:"preview_cache"`
+			AuditID int64 `json:"audit_id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(preview.Body.Bytes(), &first))
+	require.Equal(t, "miss", first.Data.Cache.State)
+	again := call(http.MethodPost, "/api/v1/datasource/previewData/"+id, previewBody, "application/json")
+	require.Equal(t, http.StatusOK, again.Code)
+	require.NoError(t, json.Unmarshal(again.Body.Bytes(), &second))
+	require.Equal(t, "hit", second.Data.Cache.State)
+	require.Positive(t, first.Data.AuditID)
+	require.Greater(t, second.Data.AuditID, first.Data.AuditID)
+	require.Contains(t, again.Body.String(), previewValue)
+	page, err := runtime.Store.AuditLogs().Page(ctx, 1, 100)
+	require.NoError(t, err)
+	states := map[int64]string{first.Data.AuditID: "miss", second.Data.AuditID: "hit"}
+	for _, row := range page.List {
+		if expected, ok := states[row.ID]; ok {
+			require.Equal(t, "allow", row.Decision)
+			require.NotNil(t, row.DetailsJSON)
+			require.Contains(t, *row.DetailsJSON, `"preview_cache"`)
+			require.Contains(t, *row.DetailsJSON, `"state":"`+expected+`"`)
+			delete(states, row.ID)
+		}
+	}
+	require.Empty(t, states)
+	t.Logf("managed preview miss=%d hit=%d", first.Data.AuditID, second.Data.AuditID)
+
 	// Use the native Ask endpoint and the same streaming endpoint as the
 	// browser. A first exact count must not depend on model-generated SQL.
 	const question = "总计多少条数据"
@@ -463,6 +503,10 @@ func runOriginalSQLBotFileLifecycle(t *testing.T, ctx context.Context, runtime *
 	require.NotContains(t, after.Body.String(), record.SQL)
 	t.Logf("%s Ask after deleting=%d", filename, after.Code)
 
+	afterDelete := call(http.MethodPost, "/api/v1/datasource/previewData/"+id, previewBody, "application/json")
+	require.NotEqual(t, http.StatusOK, afterDelete.Code)
+	require.NotContains(t, afterDelete.Body.String(), previewValue)
+	require.NotContains(t, afterDelete.Body.String(), "preview_cache")
 	var remaining int
 	require.NoError(t, admin.QueryRow(ctx, `SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname='agentsql_files'`).Scan(&remaining))
 	require.Equal(t, 1, remaining, "deleting the SQLBot datasource must drop only its own physical table")

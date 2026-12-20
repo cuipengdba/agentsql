@@ -42,20 +42,21 @@ var (
 
 // Request is one protected SQL operation.
 type Request struct {
-	APIKey             string
-	DatasourceID       string
-	SQL                string
-	Reason             string
-	SessionID          string
-	ConversationID     *string
-	MCPTool            string
-	ClientIP           *string
-	ModelName          *string
-	DelegatedUserID    string
-	DelegatedBindingID string
-	DelegatedTenantID  string
-	ExplainOnly        bool
-	RequireApproval    bool
+	APIKey              string
+	DatasourceID        string
+	SQL                 string
+	Reason              string
+	SessionID           string
+	ConversationID      *string
+	MCPTool             string
+	ClientIP            *string
+	ModelName           *string
+	DelegatedUserID     string
+	DelegatedBindingID  string
+	ManagedPreviewScope string
+	DelegatedTenantID   string
+	ExplainOnly         bool
+	RequireApproval     bool
 }
 
 // Response is the complete guarded SQL outcome.
@@ -191,7 +192,20 @@ type pipelineOptions struct {
 	demo              config.DemoConfig
 	column            ColumnAuthorizationController
 	managedFile       ManagedFileAccess
+	preview           *executor.ManagedPreviewCache
 	sharedQueryBudget *store.GatewayRateBudgetRepository
+}
+
+// WithManagedPreviewCache enables short-lived reuse only for the designated managed file target.
+func WithManagedPreviewCache(tenant, datasource string, seconds int) Option {
+	return func(options *pipelineOptions) error {
+		cache := executor.NewManagedPreviewCache(tenant, datasource, seconds)
+		if cache == nil {
+			return ErrInvalidOption
+		}
+		options.preview = cache
+		return nil
+	}
 }
 
 func WithManagedFileAccess(access ManagedFileAccess) Option {

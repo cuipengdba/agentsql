@@ -3,8 +3,11 @@ package chatbi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/cuipengdba/agentsql/internal/model"
 	"io"
 	"net/http"
 	"net/url"
@@ -153,7 +156,27 @@ func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b
 	return r, nil
 }
 
+type previewKey struct{}
+type managedPreview struct {
+	scope string
+	info  *model.PreviewCacheInfo
+}
+
+func previewContext(ctx context.Context, p Principal, b Binding) (context.Context, *managedPreview) {
+	if b.Type != "excel" || b.ManagedFileID == "" || b.Dialect != "pg" || p.EmbeddedApp != "" || p.mobileProof != "" || p.CatalogBridgeKey != "" {
+		return ctx, nil
+	}
+	buf, err := json.Marshal([]any{p.User.ID, p.User.AuthRevision, p.Workspace, b.Datasource, b.User, b.Workspace, b.BindingID, b.ManagedFileID, b.Configuration, b.SelectedTables, b.DisabledFields, b.DisabledTables, b.Created})
+	if err != nil {
+		return ctx, nil
+	}
+	sum := sha256.Sum256(buf)
+	out := &managedPreview{scope: hex.EncodeToString(sum[:])}
+	return context.WithValue(ctx, previewKey{}, out), out
+}
+
 type gatewayTransport struct {
+	previewScope    string
 	gateway         *ControlledGateway
 	endpoint        *url.URL
 	agentKey, token string
@@ -183,6 +206,9 @@ func (transport gatewayTransport) RoundTrip(request *http.Request) (*http.Respon
 	clone.Header = request.Header.Clone()
 	clone.Header.Set("Authorization", "Bearer "+transport.agentKey)
 	clone.Header.Set("X-AgentSQL-User-Authorization", "Bearer "+transport.token)
+	if transport.previewScope != "" {
+		clone.Header.Set("X-AgentSQL-Managed-Preview", transport.previewScope)
+	}
 	base := transport.gateway.Transport
 	if base == nil {
 		base = http.DefaultTransport
@@ -212,7 +238,11 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	}
 	u, _ := url.Parse(gateway.Endpoint)
 	client := mcp.NewClient(&mcp.Implementation{Name: "agentsql-chatbi", Version: "1"}, nil)
-	httpClient := &http.Client{Transport: gatewayTransport{gateway, u, b.AgentKey, r.Token}, Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	transport := gatewayTransport{gateway: gateway, endpoint: u, agentKey: b.AgentKey, token: r.Token}
+	if opt, ok := ctx.Value(previewKey{}).(*managedPreview); ok && opt != nil && name == "query" {
+		transport.previewScope = opt.scope
+	}
+	httpClient := &http.Client{Transport: transport, Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: gateway.Endpoint, HTTPClient: httpClient, DisableStandaloneSSE: true, MaxRetries: -1, MaxEventSize: 8 << 20}, nil)
 	if err != nil {
 		return nil, r, ErrGateway
@@ -285,9 +315,10 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 		return QueryData{}, err
 	}
 	var result struct {
-		AuditID            int64  `json:"audit_id"`
-		NullBitmap         []byte `json:"null_bitmap"`
-		ExactNumericBitmap []byte `json:"exact_numeric_bitmap"`
+		PreviewCache       *model.PreviewCacheInfo `json:"preview_cache,omitempty"`
+		AuditID            int64                   `json:"audit_id"`
+		NullBitmap         []byte                  `json:"null_bitmap"`
+		ExactNumericBitmap []byte                  `json:"exact_numeric_bitmap"`
 		Result             *struct {
 			Columns   []string
 			Rows      [][]string
@@ -353,6 +384,17 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 	}
 	if receipt, ok := ctx.Value(executionReceiptKey{}).(*executionSubmission); ok {
 		receipt.actual, receipt.target, receipt.audit = query, resolved.enterpriseTarget(), data.AuditID
+	}
+	if info := result.PreviewCache; info != nil {
+		opt, ok := ctx.Value(previewKey{}).(*managedPreview)
+		if !ok || opt == nil || info.TTLSeconds < 1 || info.TTLSeconds > 60 || info.AgeMS < 0 || info.AgeMS >= int64(info.TTLSeconds)*1000 || info.StoredAt.IsZero() || (info.State != "hit" && info.State != "miss") {
+			return QueryData{}, ErrGateway
+		}
+		current, err := gateway.resolve(ctx, p, b)
+		if err != nil || current.ID != resolved.ID || current.Revision != resolved.Revision || current.sharedScope() != resolved.sharedScope() {
+			return QueryData{}, ErrGateway
+		}
+		opt.info = info
 	}
 	return data, nil
 }

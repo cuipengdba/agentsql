@@ -247,17 +247,18 @@ func (executor *PostgresExecutor) DiscoverClosedCatalog(ctx context.Context, ref
 }
 
 type PostgresClosedPrepared struct {
-	mu           sync.Mutex
-	executor     *PostgresExecutor
-	connection   *pgxpool.Conn
-	tx           pgx.Tx
-	name         string
-	refs         []ClosedRelationRef
-	fpre         PostgresCatalogFrame
-	preseal      PreSeal
-	closed       bool
-	executed     bool
-	businessRank *lockrank.Lease
+	mu              sync.Mutex
+	executor        *PostgresExecutor
+	connection      *pgxpool.Conn
+	tx              pgx.Tx
+	name            string
+	refs            []ClosedRelationRef
+	fpre            PostgresCatalogFrame
+	preseal         PreSeal
+	closed          bool
+	executed        bool
+	previewConsumed bool
+	businessRank    *lockrank.Lease
 }
 
 func (prepared *PostgresClosedPrepared) Program() BoundProgram {
@@ -277,7 +278,7 @@ func (prepared *PostgresClosedPrepared) Fpre() PostgresCatalogFrame {
 func (prepared *PostgresClosedPrepared) Execute(ctx context.Context, rowLimit int) (model.QueryResult, error) {
 	prepared.mu.Lock()
 	defer prepared.mu.Unlock()
-	if prepared.closed || prepared.executed || prepared.tx == nil || rowLimit <= 0 {
+	if prepared.closed || prepared.executed || prepared.previewConsumed || prepared.tx == nil || rowLimit <= 0 {
 		return model.QueryResult{}, catalogAuthError("AUTH_PREPARED_STATE_INVALID")
 	}
 	result, err := prepared.executor.queryWithRunner(ctx, prepared.tx, `EXECUTE `+quoteInternalPreparedName(prepared.name), rowLimit)
@@ -452,6 +453,25 @@ func (prepared *PostgresClosedPrepared) VerifyPost(ctx context.Context, budget P
 	if prepared.closed || (requiresExecution && !prepared.executed) || prepared.tx == nil || budget == nil {
 		return BinderProof{}, catalogAuthError("AUTH_PREPARED_STATE_INVALID")
 	}
+	return prepared.verifyCatalogLocked(ctx, budget)
+}
+
+// VerifyManagedPreview verifies the locked catalog for reuse of a previously
+// authorized managed projection. This consumes the capability without ever
+// marking a business statement executed. Ordinary VerifyPost still rejects it.
+func (prepared *PostgresClosedPrepared) VerifyManagedPreview(ctx context.Context, budget PostgresCatalogBudget) (BinderProof, error) {
+	prepared.mu.Lock()
+	defer prepared.mu.Unlock()
+	if prepared.closed || prepared.executed || prepared.previewConsumed || prepared.tx == nil || budget == nil ||
+		prepared.preseal.Program.Facts.StatementClass != BinderStatementSelect || len(prepared.refs) != 1 ||
+		prepared.refs[0].Schema != "agentsql_files" || !managedFileTableName.MatchString(prepared.refs[0].Name) {
+		return BinderProof{}, catalogAuthError("AUTH_PREPARED_STATE_INVALID")
+	}
+	prepared.previewConsumed = true
+	return prepared.verifyCatalogLocked(ctx, budget)
+}
+
+func (prepared *PostgresClosedPrepared) verifyCatalogLocked(ctx context.Context, budget PostgresCatalogBudget) (BinderProof, error) {
 	fpost, err := scanClosedCatalog(ctx, prepared.tx, prepared.refs, budget)
 	if err != nil {
 		return BinderProof{}, err

@@ -8,6 +8,7 @@ import (
 // ManagedFileConfig selects one dedicated PostgreSQL import target. The
 // provisioner login is never stored as an ordinary Agent datasource.
 type ManagedFileConfig struct {
+	PreviewCacheTTLSeconds int    `yaml:"preview_cache_ttl_seconds"`
 	Enabled                bool   `yaml:"enabled"`
 	TenantID               string `yaml:"tenant_id"`
 	ReadDatasourceID       string `yaml:"read_datasource_id"`
@@ -16,6 +17,9 @@ type ManagedFileConfig struct {
 }
 
 func (value ManagedFileConfig) Validate(root Config) error {
+	if value.PreviewCacheTTLSeconds < 0 || value.PreviewCacheTTLSeconds > 60 || (!value.Enabled && value.PreviewCacheTTLSeconds != 0) {
+		return errors.New("managed preview cache requires managed files and a TTL of 0..60 seconds")
+	}
 	if !value.Enabled {
 		if value.TenantID != "" || value.ReadDatasourceID != "" || value.ProvisionerUsername != "" || value.ProvisionerPasswordEnv != "" {
 			return errors.New("disabled managed files must not carry a partial target")

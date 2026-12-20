@@ -43,6 +43,9 @@ type ColumnAuthorizationRequest struct {
 	// successfully bound statement is still denied before execution.
 	BindBeforePreliminaryDeny bool
 	ControlRevisionDigest     string
+	PreviewCache              *ManagedPreviewCache
+	PreviewScope              string
+	PreviewRevision           string
 	Limits                    Limits
 	DurableAudit              func(context.Context, ColumnAuthorizationAudit, *model.QueryResult, mask.RedactReport) error
 	FinalFence                func(context.Context) error
@@ -83,17 +86,18 @@ type ColumnAuditDetail struct {
 }
 
 type ColumnAuthorizationAudit struct {
-	Version         int                 `json:"version"`
-	Decision        string              `json:"decision"`
-	Reason          string              `json:"reason"`
-	PlanDigest      string              `json:"plan_digest"`
-	BinderDigest    string              `json:"binder_digest"`
-	FpreDigest      string              `json:"fpre_digest"`
-	RowFilterDigest string              `json:"row_filter_digest,omitempty"`
-	FpostDigest     string              `json:"fpost_digest,omitempty"`
-	Details         []ColumnAuditDetail `json:"details,omitempty"`
-	Truncated       bool                `json:"truncated,omitempty"`
-	CompleteDigest  string              `json:"complete_digest,omitempty"`
+	Preview         *model.PreviewCacheInfo `json:"preview_cache,omitempty"`
+	Version         int                     `json:"version"`
+	Decision        string                  `json:"decision"`
+	Reason          string                  `json:"reason"`
+	PlanDigest      string                  `json:"plan_digest"`
+	BinderDigest    string                  `json:"binder_digest"`
+	FpreDigest      string                  `json:"fpre_digest"`
+	RowFilterDigest string                  `json:"row_filter_digest,omitempty"`
+	FpostDigest     string                  `json:"fpost_digest,omitempty"`
+	Details         []ColumnAuditDetail     `json:"details,omitempty"`
+	Truncated       bool                    `json:"truncated,omitempty"`
+	CompleteDigest  string                  `json:"complete_digest,omitempty"`
 }
 
 // DeliverySeal has no exported constructor or fields. It binds the exact
@@ -197,6 +201,7 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonBinderCapability}
 	}
 	var facts businessdb.SemanticFacts
+	var closed *businessdb.PostgresClosedPrepared
 	var executePrepared func(context.Context, int) (model.QueryResult, error)
 	var verifyPrepared func(context.Context, businessdb.PostgresCatalogBudget) (string, error)
 	var closePrepared func(context.Context, bool) error
@@ -226,6 +231,7 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 			return AuthorizedSelectResult{}, fixedExecutionError(prepareErr)
 		}
 		facts = prepared.Program().Facts
+		closed = prepared
 		executePrepared = prepared.Execute
 		verifyPrepared = func(verifyContext context.Context, verifyBudget businessdb.PostgresCatalogBudget) (string, error) {
 			proof, verifyErr := prepared.VerifyPost(verifyContext, verifyBudget)
@@ -284,7 +290,20 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 	}
 
 	observe(request.Observe, PhaseExecute)
-	raw, err := executePrepared(ctx, rowLimit)
+	var reuse *managedReuse
+	if closed != nil && len(maskPlans) == 0 && audit.RowFilterDigest == "" && request.PreviewCache != nil {
+		reuse = request.PreviewCache.lookup(request, effectiveSQL, rowLimit, audit.FpreDigest, time.Now())
+	}
+	var raw model.QueryResult
+	if reuse != nil && reuse.hit {
+		raw = reuse.result
+		verifyPrepared = func(ctx context.Context, budget businessdb.PostgresCatalogBudget) (string, error) {
+			proof, err := closed.VerifyManagedPreview(ctx, budget)
+			return proof.CatalogPostDigest, err
+		}
+	} else {
+		raw, err = executePrepared(ctx, rowLimit)
+	}
 	if err != nil {
 		return AuthorizedSelectResult{}, fixedExecutionError(err)
 	}
@@ -321,6 +340,14 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 		return AuthorizedSelectResult{}, StableError(err)
 	}
 	audit.FpostDigest = fpostDigest
+	if reuse != nil && !masked.Truncated && len(report.TouchedColumns) == 0 && report.MaskedCells == 0 && len(encoded) <= maxPreviewBytes && len(masked.Rows) <= 100 {
+		now := time.Now()
+		if reuse.alive(now) {
+			audit.Preview = reuse.info(now)
+		} else if reuse.hit {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonFinalFenceFailed}
+		}
+	}
 	if err := closePrepared(ctx, true); err != nil {
 		return AuthorizedSelectResult{}, fixedExecutionError(err)
 	}
@@ -342,6 +369,14 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 	seal := newDeliverySeal(encoded)
 	if !seal.Verify(encoded) {
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonDeliverySealFailed}
+	}
+	if audit.Preview != nil {
+		if ctx.Err() != nil || (reuse.hit && !reuse.alive(time.Now())) {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonFinalFenceFailed}
+		}
+		if !reuse.hit {
+			reuse.cache.store(reuse, masked)
+		}
 	}
 	return AuthorizedSelectResult{Allowed: true, Reason: Reason("ALLOW"), Result: masked, Redact: report, Audit: audit, Encoded: encoded, Seal: seal}, nil
 }

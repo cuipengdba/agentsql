@@ -1619,8 +1619,24 @@ async function deleteSelectedSource(){
     sourceStatus(t(removed?'sourceRemovalRefresh':failure||'sourceRemovalUnknown'),true);
   }finally{button.disabled=false;}
 }
+function previewFreshness(result,language){
+  const info=result?.preview_cache;
+  if(!info||!Number.isSafeInteger(result.audit_id)||result.audit_id<=0)return '';
+  const {state,stored_at:at,age_ms:age,ttl_seconds:ttl}=info;
+  if(!['miss','hit'].includes(state)||!Number.isInteger(ttl)||ttl<1||ttl>60||
+    !Number.isInteger(age)||age<0||age>=ttl*1000||typeof at!=='string'||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(at)||!Number.isFinite(Date.parse(at)))return '';
+  const utc=new Date(at).toISOString().slice(0,19).replace('T',' ')+' UTC';
+  if(language==='en'){
+    const label=state==='hit'?'Cached preview':'Fresh preview';
+    return label+' · '+utc+' · Age at gateway check '+age+' ms · Cache lifetime '+ttl+' s';
+  }
+  return (state==='hit'?'复用预览':'新查预览')+' · '+utc+' · 网关复核时已缓存 '+age+' 毫秒 · 有效期 '+ttl+' 秒';
+}
 function renderPreview(result){
   const target=$('source-preview');target.replaceChildren();target.append(node('h3',t('previewTitle')));
+  const note=previewFreshness(result,lang);
+  if(note)target.append(node('p',note,'preview-freshness'));
   if(!result.data?.length){target.append(node('p',t('previewEmpty'),'semantic-empty'));return;}
   const wrap=node('div',undefined,'table-wrap'),table=node('table'),head=node('thead'),heading=node('tr');
   for(const field of result.fields||[])heading.append(node('th',field));head.append(heading);table.append(head);

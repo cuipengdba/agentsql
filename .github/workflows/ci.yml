@@ -257,6 +257,10 @@ jobs:
           export AGENTSQL_ENTERPRISE_PG_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$PGPORT/fixture?sslmode=disable"
           go test -timeout 4m -count=1 -v -run '^TestEnterpriseAccessPostgres$' ./internal/adminapi | tee "$RUNNER_TEMP/enterprise-access.log"
           grep -q '^--- PASS: TestEnterpriseAccessPostgres ' "$RUNNER_TEMP/enterprise-access.log"
+          docker exec "$id" createdb -U postgres managed_preview
+          export AGENTSQL_MANAGED_FILE_PG_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$PGPORT/managed_preview?sslmode=disable"
+          go test -timeout 5m -count=1 -v -run '^TestManagedFileImportHTTPReplayPostgres$' ./internal/adminapi | tee "$RUNNER_TEMP/managed-preview.log"
+          grep -q '^--- PASS: TestManagedFileImportHTTPReplayPostgres ' "$RUNNER_TEMP/managed-preview.log"
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'

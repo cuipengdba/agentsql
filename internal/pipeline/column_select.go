@@ -75,6 +75,17 @@ func (run *pipelineRun) processColumnAuthorizedSelect(
 		},
 		Observe: observePhase,
 	}
+	if run.pipeline.preview != nil && run.request.ManagedPreviewScope != "" &&
+		run.request.MCPTool == "query" && run.request.DelegatedBindingID != "" && run.request.DelegatedUserID != "" &&
+		run.request.DelegatedTenantID == run.agent.TenantID && run.agent.TaskGrantID == "" && run.agent.Level == "readonly" &&
+		len(run.ast.Tables) == 1 && run.ast.Tables[0].Schema == "agentsql_files" &&
+		strings.HasPrefix(run.ast.Tables[0].Table, "agentsql_file_") && !run.isDemo() {
+		if binding, ok := snapshot.(interface{ PreviewFenceDigest() string }); ok {
+			columnRequest.PreviewCache = run.pipeline.preview
+			columnRequest.PreviewRevision = binding.PreviewFenceDigest()
+		}
+		columnRequest.PreviewScope = run.request.ManagedPreviewScope + ":" + datasourceFingerprint(*run.datasource)
+	}
 	if run.datasource.DBType == "mysql" {
 		credentials, ok := snapshot.(interface{ MySQLMetadataCredentials() (string, string) })
 		if !ok {
