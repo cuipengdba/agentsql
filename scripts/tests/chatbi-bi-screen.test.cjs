@@ -162,6 +162,10 @@ test('screen creation and append submit only layout and authorized answer refere
   assert.deepEqual(first,{name:'Personal',cards:expected});
   const existing={...board(),revision:17};
   assert.deepEqual(appendScreenDraft(existing,[privateAnswer]),{revision:17,cards:expected});
+  for(const title of ['','  ','\u202e']){
+    assert.throws(()=>newScreenDraft('Personal',[{...privateAnswer,title}]));
+    assert.throws(()=>appendScreenDraft(existing,[{...privateAnswer,title}]));
+  }
   assert.deepEqual(existing,{...board(),revision:17});
 });
 
@@ -194,8 +198,12 @@ test('append selection resets on stale revisions and closed dialogs ignore late 
   assert.equal(submit.disabled,true);
   const req=pending.shift();
   assert.equal(req.url,'/agentsql/appendable-dashboards');
-  req.resolve([{...board(),revision:7}]);await new Promise(resolve=>setImmediate(resolve));
+  const legacy={...board(),revision:7,cards:[{...board().cards[0],title:''}]};
+  req.resolve([legacy,{...board(),revision:4,id:'b'.repeat(32)}]);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(target.children.length,3);
   target.value=id;target.onchange();
+  assert.equal(find('#bi-existing').children[1].children[0].textContent,'Details');
+  assert.equal(legacy.cards[0].title,'');
   assert.equal(submit.disabled,false);
   const saving=form.onsubmit({preventDefault(){}});
   assert.equal(submit.disabled,true);
