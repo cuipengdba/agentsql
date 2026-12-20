@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.0]
+
+- The enterprise BI catalog adds publication requests, independent review, recipient-scoped access and withdrawal. Taking a published screen offline revokes the named link bound to that publication.
+
 ## [v8.9.0]
 
 - Share a personal BI screen with named members through a time-limited link or a locally generated QR code. Each recipient must sign in. Every view runs and audits queries with the recipient’s current permissions.

@@ -372,7 +372,19 @@ Open a saved personal screen in **Dashboards** and select **Private link and QR*
 
 Recipients must sign in and have their own datasource binding and read permission. Each view runs and audits a new query using the recipient's current permissions. Only standard single-page screens with direct PostgreSQL projections of two to eight columns from one table are supported. The limit is 100 rows. Queries with their own filters, aggregates and knowledge-library records are excluded. Editing the saved screen, rotating the link, revoking access or reaching expiry invalidates the previous link. Manage existing member shares separately.
 
+## v8.10 Request publication, review and take a screen offline
+
+Open a saved screen in **Dashboards** and create an active private link for its current revision. Open **Publication**, enter a reason and select **Request publication**. Another workspace administrator approves or rejects it under **Publication reviews**. Every action requires a reason of 1 to 200 characters. Administrators cannot approve their own requests.
+
+Only the existing named recipients who still have access can see the entry under **Published screens**. Opening it executes the query with the viewer's current permissions. After editing a screen or rotating a link, withdraw the previous request and submit the new revision. Withdrawing a pending request keeps its link. Withdrawing a published screen or taking it offline revokes the matching link in the same transaction. A newly rotated link and separate member shares remain independent.
+
 ## Operations and troubleshooting notes
+
+### v8.10.0 · Enterprise BI catalog
+
+The enterprise BI catalog adds publication requests, independent review, recipient-scoped access and withdrawal. Taking a published screen offline revokes the named link bound to that publication.
+
+Request publication for a screen with a named link. A different workspace administrator reviews the request. Only eligible recipients of the approved link can view it. Withdrawal leaves separately issued links and independent member shares intact.
 
 ### v8.9.0 · Share by link and QR code
 

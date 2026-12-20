@@ -354,4 +354,15 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 	t.Log("shared screen executed with recipient's own identity and row filter")
 	getView("DELETE", userToken, path+"/link?revision=1", 200)
 	getView("GET", managerToken, linkPath, 404)
+	require.NoError(t, json.Unmarshal(post(userToken, path+"/link", map[string]any{"revision": 2, "dashboard_revision": 1, "ttl_hours": 1, "viewers": []string{"1"}}, 200), &issued))
+	post(userToken, path+"/publication", map[string]any{"action": "submit", "reason": "Reviewed dashboard", "revision": 0, "dashboard_revision": 1, "link_revision": 3}, 200)
+	reviewPath := "agentsql/screen-reviews/" + board.ID
+	post(managerToken, reviewPath, map[string]any{"action": "approve", "reason": "Confirmed", "revision": 1}, 200)
+	require.Contains(t, string(getView("GET", managerToken, "agentsql/screen-menu", 200)), board.ID)
+	menuPath := "agentsql/screen-menu/" + board.ID
+	verifyRecipient(getView("GET", managerToken, menuPath, 200))
+	post(managerToken, reviewPath, map[string]any{"action": "offline", "reason": "Retired", "revision": 2}, 200)
+	getView("GET", managerToken, "agentsql/shared-links/"+issued.ID, 404)
+	getView("GET", managerToken, menuPath, 404)
+	t.Log("published recipient menu used row-filtered live data, offline invalidated both link and menu")
 }
