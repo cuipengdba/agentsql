@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v8.2.0 · Access templates and impact review
+
+Reusable templates in the enterprise access center compare per-member and per-table changes before submission, including new, removed and changed scopes.
+
+A template holds registered tables and one row scope. Assign it to recipients and review the impact list. Editing a template rechecks every reference. Reload and preview again after a revision conflict.
+
 ### v8.1.0 · Enterprise data access center
 
 The Q&A enterprise access center assigns approved tables in a dedicated PostgreSQL workspace to users, roles, departments and their descendants. Preview personal, department or subtree row scopes before applying, revoking and auditing grants.

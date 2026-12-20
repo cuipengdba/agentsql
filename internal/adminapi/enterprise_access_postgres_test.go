@@ -166,13 +166,16 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 	} {
 		policy["grants"] = []any{}
 		if tc.subject != "" {
-			policy["grants"] = []any{map[string]any{"subject_type": tc.subject, "subject_id": tc.id, "scope": tc.scope, "resource_ids": []string{"sales"}}}
+			policy["templates"] = []any{map[string]any{"id": "sales-scope", "name": "Sales scope", "scope": tc.scope, "resource_ids": []string{"sales"}}}
+			policy["grants"] = []any{map[string]any{"subject_type": tc.subject, "subject_id": tc.id, "template_id": "sales-scope"}}
 		}
 		req := map[string]any{"revision": index, "policy": policy}
 		var preview struct {
-			Digest string `json:"digest"`
+			Digest   string `json:"digest"`
+			Affected int    `json:"affected_users"`
 		}
 		require.NoError(t, json.Unmarshal(post(managerToken, "enterprise/access/preview", req, 200), &preview))
+		require.Equal(t, 1, preview.Affected)
 		req["confirm_workspace_lock"], req["digest"] = true, preview.Digest
 		post(managerToken, "enterprise/access/commit", req, 200)
 		if tableID == "" {

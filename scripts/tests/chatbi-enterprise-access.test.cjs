@@ -14,7 +14,8 @@ const policy=()=>({
   grants:[{subject_type:'subtree',subject_id:'sale',scope:'subtree',resource_ids:['orders','lines']}]
 });
 const initial=()=>({revision:12,policy:policy()});
-const preview=()=>({revision:12,digest:'test-only-proof',removed:1,
+const preview=()=>({revision:12,digest:'test-only-proof',removed:1,affected_users:1,
+  changes:[{user_id:'7',resource_id:'legacy',change:'removed',before_scope:'self',before_count:1,after_scope:'',after_count:0}],
   decisions:[uid,'8'].flatMap(user_id=>['orders','lines'].map(resource_id=>({user_id,resource_id,scope:'subtree',value_count:user_id===uid?2:1})))});
 
 test('admin navigation and assets are local, hidden by default and cleared at identity changes',()=>{
@@ -187,4 +188,52 @@ test('conflict and unknown commit results require reload, never retry a write au
     assert.doesNotMatch(f.text(),/private detail/);
     assert.equal(f.button('Review').disabled,true);
   }
+});
+
+test('templates resolve for every referenced grant and reject mixed or dangling assignments',async()=>{
+  const {reviewDraft,policyIssue}=await mod;
+  const state=initial(),p=state.policy;
+  p.templates=[{id:'sales',name:'Sales',scope:'subtree',resource_ids:['orders','lines']}];
+  p.grants=[{subject_type:'role',subject_id:'lead',template_id:'sales'}];
+  assert.equal(policyIssue(p),'');
+  assert.equal(reviewDraft(state).expected.size,2);
+  assert.equal(reviewDraft(state).expected.get(uid+'/orders').count,2);
+  p.templates[0].scope='self';
+  assert.deepEqual(reviewDraft(state).expected.get(uid+'/orders'),{scope:'self',count:1});
+  for(const extra of [{scope:'self'},{resource_ids:[]},{template_id:'missing'}]) {
+    assert.equal(policyIssue({...p,grants:[{...p.grants[0],...extra}]}),'templateReference');
+  }
+  assert.equal(policyIssue({...p,templates:[]}),'templateReference');
+  assert.equal(policyIssue({...p,templates:[...p.templates,...p.templates]}),'duplicate');
+  p.resources[0].owner_column='';
+  assert.equal(policyIssue(p),'column');
+  assert.equal(policyIssue({...p,templates:new Array(129)}),'templateLimit');
+  assert.equal(policyIssue(policy()),'');
+});
+
+test('impact uses server changes, including moves with identical scope and number of keys',async()=>{
+  const {reviewDraft,impactMatches}=await mod;
+  const {expected}=reviewDraft(initial());
+  const change={user_id:uid,resource_id:'orders',change:'changed',before_scope:'subtree',before_count:2,after_scope:'subtree',after_count:2};
+  const added={...change,resource_id:'lines',change:'added',before_scope:'',before_count:0};
+  const removed=preview().changes[0];
+  const valid={changes:[change,added,removed],affected_users:2};
+  assert.equal(impactMatches(valid,expected),true);
+  assert.equal(impactMatches({...valid,affected_users:1},expected),false);
+  assert.equal(impactMatches({...valid,changes:[...valid.changes,added]},expected),false);
+  for(const field of [{after_count:1},{after_scope:'self'},{before_count:0},{user_id:8},{change:'unexpected'}]) {
+    assert.equal(impactMatches({changes:[{...change,...field}],affected_users:1},expected),false);
+  }
+});
+
+test('missing impact cannot be submitted, and a template reference cannot be partially revoked',async()=>{
+  const f=await form();
+  f.onPreview=()=>({...preview(),changes:undefined});
+  await f.button('Review').onclick();
+  assert.equal(f.button('Apply policy'),undefined);
+  assert.equal(f.button('Review').disabled,true);
+  assert.match(f.text(),/Incomplete/);
+  const js=read('enterprise-access.js');
+  assert.match(js,/remove\.disabled=count>0/);
+  assert.match(js,/if \(g\.template_id\) \{ targets\.append\(node\('span',text\)\); continue; \}/);
 });
