@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v8.5.0 · Executed SQL details
+
+SQL details distinguish the proposed query from the statement sent to the gateway. Supported queries with a gateway receipt show redacted structure and the original audit ID.
+
+Enable SQL display in Q&A settings and open SQL details on a new answer. Coverage is limited to single-table PostgreSQL and MySQL projections of currently authorized fields. A history refresh retains the original audit ID. Revocation hides details. Later gateway rewrites, physical execution plans and isolation values are excluded.
+
 ### v8.4.0 · Query progress
 
 With logging enabled and permissions current, expand a Q&A record to see recorded processing stages, durations and failures.

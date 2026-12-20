@@ -155,6 +155,7 @@ func (h *Handler) mcpAssistant(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	h.service.applySQLDisplay(r.Context(), &record)
 	result := map[string]any{"success": true, "record_id": json.Number(record.ID), "sql": record.SQL}
 	if record.Data != nil {
 		catalogID := any(string(selected.CatalogID))

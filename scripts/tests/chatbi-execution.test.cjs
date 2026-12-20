@@ -74,3 +74,33 @@ test('stream error UI references only the persisted ID without replaying a query
   assert.match(app,/if\(qaDisplay\.log\)showFailedExecution\(error\.failedID\)/);
   assert.doesNotMatch(source('execution.js'),/innerHTML|outerHTML|localStorage|sessionStorage|console\.|\/with_data|\.error\b/);
 });
+
+const comparison=()=>({record_id:id,audit_id:'9007199254740995',origin:'model',rewritten:true,
+  submitted_sql:'SELECT amount FROM sales',gateway_sql:'SELECT amount FROM sales WHERE region = ?'});
+test('SQL is loaded only on demand with a matching authorized record and exact audit ID',async()=>{
+  const {sqlData}=await mod;
+  assert.ok(sqlData(comparison(),id));
+  for(const patch of [{record_id:'22'},{audit_id:4},{audit_id:'0'},{origin:'unknown'},{rewritten:'false'},
+    {submitted_sql:''},{gateway_sql:null},{gateway_sql:'\n'}])assert.ok(!sqlData({...comparison(),...patch},id));
+  const f=await mount();f.result=async()=>({...comparison(),private_sql:'never render this'});
+  const el=f.details.sql(id);assert.equal(f.calls.length,0);
+  await toggle(el,true);
+  assert.equal(f.calls[0].path,'/agentsql/record/'+id+'/execution-sql');
+  assert.match(text(el),/模型建议/);assert.match(text(el),/提交网关/);
+  assert.match(text(el),/9007199254740995/);assert.doesNotMatch(text(el),/never render/);
+  f.details.clear();assert.doesNotMatch(text(el),/SELECT|9007199254740995/);
+});
+
+test('SQL close, toggled-off visibility, old replies and access revocation cannot repopulate the drawer',async()=>{
+  const f=await mount();f.lang='en';
+  let release;
+  f.result=()=>new Promise(resolve=>{release=resolve;});
+  const el=f.details.sql(id),first=toggle(el,true);
+  await toggle(el,false);
+  f.result=async()=>{throw Object.assign(new Error('private SQL'),{status:403});};
+  await toggle(el,true);release(comparison());await first;
+  assert.match(text(el),/No SQL available/);assert.doesNotMatch(text(el),/SELECT|private/);
+  f.flags.sql=false;await toggle(el,true);
+  assert.equal(f.calls.length,2);assert.equal(el.open,false);
+  assert.doesNotMatch(source('app.js'),/node\('pre',record\.sql\)/);
+});

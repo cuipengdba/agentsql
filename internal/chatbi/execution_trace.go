@@ -28,6 +28,7 @@ type executionSummary struct {
 }
 
 type executionEvidence struct {
+	SQL              *executionSQL
 	Summary          executionSummary
 	Chat, Datasource ID
 	Fingerprint      string
@@ -116,7 +117,7 @@ func (h *Handler) recordExecution(w http.ResponseWriter, r *http.Request, p Prin
 		failure(w, ErrNotFound)
 		return
 	}
-	result, err := h.authorizedExecution(r.Context(), p, token, id)
+	result, err := h.authorizedExecution(r.Context(), p, token, id, strings.HasSuffix(r.URL.Path, "/execution-sql"))
 	if err != nil {
 		failure(w, ErrNotFound)
 		return
@@ -126,11 +127,11 @@ func (h *Handler) recordExecution(w http.ResponseWriter, r *http.Request, p Prin
 
 // No historical data replay. Re-read the owner, current encrypted binding,
 // policy fingerprint, visible schema and profile before releasing evidence.
-func (h *Handler) authorizedExecution(ctx context.Context, p Principal, token string, id ID) (executionSummary, error) {
+func (h *Handler) authorizedExecution(ctx context.Context, p Principal, token string, id ID, showSQL bool) (any, error) {
 	denied := executionSummary{}
 	s := h.service
 	settings, err := s.Store.ChatSettings(ctx)
-	if err != nil || !settings.ShowLog {
+	if err != nil || showSQL && !settings.ShowSQL || !showSQL && !settings.ShowLog {
 		return denied, ErrNotFound
 	}
 	var evidence executionEvidence
@@ -176,13 +177,19 @@ func (h *Handler) authorizedExecution(ctx context.Context, p Principal, token st
 			return denied, ErrNotFound
 		}
 	}
+	if showSQL && !evidence.verifiedSQL(record, b.Dialect, columns) {
+		return denied, ErrNotFound
+	}
 	if s.modelContextUnchanged(ctx, p, digest, rules, evidence.Fingerprint) != nil || s.bindingUnchanged(ctx, p, b, revision, digest) != nil ||
 		s.dataPermissionUnchanged(ctx, p.Workspace, rules) != nil || s.chatUnchanged(ctx, p, chatID, chatRevision) != nil {
 		return denied, ErrNotFound
 	}
 	settings, err = s.Store.ChatSettings(ctx)
-	if err != nil || !settings.ShowLog || h.currentIdentity(ctx, p, token) != nil {
+	if err != nil || showSQL && !settings.ShowSQL || !showSQL && !settings.ShowLog || h.currentIdentity(ctx, p, token) != nil {
 		return denied, ErrNotFound
+	}
+	if showSQL {
+		return evidence.SQL, nil
 	}
 	return evidence.Summary, nil
 }

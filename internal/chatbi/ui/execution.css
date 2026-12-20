@@ -19,3 +19,17 @@
   .trace-time {min-width:48px}
   .trace-badge {font-size:11px}
 }
+.sql-comparison {padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.sql-overview {display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.sql-overview strong,.sql-comparison h4 {color:var(--text)}
+.sql-comparison h4 {margin:14px 0 5px;font-size:13px}
+.sql-comparison p {margin:7px 0;line-height:1.6;color:var(--muted)}
+.sql-comparison pre {
+  display:block;max-height:19rem;padding:12px;margin:0;overflow:auto;white-space:pre-wrap;
+  overflow-wrap:anywhere;word-break:break-word;background:var(--aside);color:var(--text);
+  font:13px/1.55 Consolas,"Courier New",monospace
+}
+@media(max-width:520px) {
+  .sql-comparison {padding:10px}
+  .sql-comparison pre {padding:8px;font-size:12px}
+}
