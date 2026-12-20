@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.10 · Report access and core regression
+
+Dashboard switches and closure clear old cards. Failed reads clear prior content. Screen configuration exports recheck saved revisions and current permissions.
+
+Save changes before export. If a grant or revision changes, reopen the dashboard for review. Exports contain screen settings and still require current access to reload.
+
 ### v7.20.9 · Grant updates and revocation
 
 Policy edits and removals compare the policy identity, revision, column grants and server version tag before writing. A mismatch stops submission and prompts a fresh review.

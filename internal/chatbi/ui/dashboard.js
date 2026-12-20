@@ -5,7 +5,11 @@ export function setupDashboard({ api, t, node, get }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
   let metricVersions = {};
   const $ = get;
-  const screen = setupBIScreen({api, node});
+  let viewEpoch = 0, suspended = null;
+  const current = epoch => active && epoch === viewEpoch;
+  const screen = setupBIScreen({api, node, onDenied: id => {
+    if (active && selected?.id === id) forgetBoard(id);
+  }});
   const key = () => crypto.randomUUID().replaceAll('-', '');
   const listSearch = node('input'); listSearch.type = 'search'; listSearch.maxLength = 120;
   const sidebar = node('div', undefined, 'dashboard-sidebar');
@@ -44,7 +48,10 @@ export function setupDashboard({ api, t, node, get }) {
   present.id = 'bi-present'; present.type = 'button';
   present.onclick = () => {
     // Open the saved version separately. Do not replace edits in this form.
-    if (active && selected?.id) screen.fromDashboard(selected.id);
+    if (!active || !selected?.id) return;
+    // Never reveal a previous query behind a denied or newer full-screen refresh.
+    results = {}; metricVersions = {}; renderCards();
+    screen.fromDashboard(selected.id);
   };
   toolbar.append(present, shareButton);
   toolbar.after(sharePanel);
@@ -55,7 +62,8 @@ export function setupDashboard({ api, t, node, get }) {
   function closeSharing() {
     shareEpoch++;
     sharePanel.hidden = true;
-    shareLink.hidden = true;
+    shareLink.hidden = true; shareLink.removeAttribute('href');
+    saveShare.onclick = null; saveShare.disabled = false;
     sharedPanel.hidden = true;
     sharedPanel.replaceChildren();
     viewerInput.value = '';
@@ -100,21 +108,21 @@ export function setupDashboard({ api, t, node, get }) {
           status(t('dashboardSaved'));
         } catch {
           if (active && epoch === shareEpoch) status(t('failed'), true);
-        } finally { saveShare.disabled = false; }
+        } finally { if (epoch === shareEpoch) saveShare.disabled = false; }
       };
     } catch { if (active && epoch === shareEpoch) status(t('failed'), true); }
   };
   async function openShared(id) {
-    if (!/^[a-f0-9]{32}$/.test(id)) return;
-    closeSharing();
+    if (!active) return;
+    clearEditor();
+    if (!/^[a-f0-9]{32}$/.test(id)) { status(label('shareUnavailable'), true); return; }
     const epoch = shareEpoch;
-    selected = null; results = {};
-    $('dashboard-editor').hidden = true;
     sharedPanel.hidden = false;
     status(t('reading'));
     try {
       const view = await api('/agentsql/shared-dashboards/' + id);
       if (!active || epoch !== shareEpoch) return;
+      if (view.id !== id) throw Error('dashboard');
       const title = node('h2', view.name);
       const refresh = node('button', label('sharedRefresh')); refresh.type = 'button';
       refresh.onclick = () => { void openShared(id); };
@@ -131,15 +139,35 @@ export function setupDashboard({ api, t, node, get }) {
         sharedPanel.append(shell);
       }
       status('');
-    } catch { if (active && epoch === shareEpoch) status(label('shareUnavailable'), true); }
+    } catch {
+      if (active && epoch === shareEpoch) {
+        closeSharing(); status(label('shareUnavailable'), true);
+      }
+    }
+  }
+  function clearEditor() {
+    ++viewEpoch;
+    closeSharing();
+    selected = null; results = {}; metricVersions = {}; activeTab = ''; preview = false;
+    $('dashboard-editor').hidden = true; $('dashboard-name').value = '';
+    $('dashboard-cards').replaceChildren(); tabs.replaceChildren();
+  }
+  function forgetBoard(id) {
+    clearEditor();
+    items = items.filter(item => item.id !== id);
+    renderList(); status(t('failed'), true);
   }
   const hidden = () => {
-    closeSharing();
-    screen.close();
+    // Preserve editable layout only. Recheck a saved board before restoring it.
+    if (active && selected) suspended = {board:selected, name:$('dashboard-name').value, tab:activeTab};
+    clearEditor(); screen.close();
+    items = []; $('dashboard-list').replaceChildren();
+    $('dashboard-record').replaceChildren(); status('');
     active = false;
     $('dashboards').hidden = true;
     $('dashboards-nav').classList.remove('active');
   };
+  window.addEventListener('pagehide', () => { hidden(); suspended = null; });
   function renderRecordChoices() {
     const select = $('dashboard-record');
     select.replaceChildren();
@@ -228,37 +256,56 @@ export function setupDashboard({ api, t, node, get }) {
     }
     if (!items.length) list.append(node('p', t('dashboardEmpty'), 'dashboard-note'));
   }
-  async function refreshList() {
-    items = await api('/agentsql/dashboards');
-    if (active) renderList();
+  async function refreshList(epoch) {
+    const next = await api('/agentsql/dashboards');
+    if (!current(epoch)) return false;
+    if (!Array.isArray(next)) throw Error('dashboards');
+    items = next; renderList(); return true;
   }
-  async function load(id) {
-    closeSharing();
+  function edit(view, draft) {
+    const restore = draft && draft.board.revision === view.revision;
+    selected = restore ? draft.board : {id:view.id, name:view.name, tabs:view.tabs || [], cards:view.cards || [], revision:view.revision};
+    if (restore) activeTab = draft.tab;
+    if (activeTab && !selected.tabs.some(tab => tab.id === activeTab)) activeTab = '';
+    if (!activeTab && !selected.cards.some(card => !card.tab_id) && selected.tabs.length) activeTab = selected.tabs[0].id;
+    results = view.results || {}; metricVersions = view.metrics || {};
+    $('dashboard-name').value = restore ? draft.name : selected.name;
+    $('dashboard-editor').hidden = false;
+    renderList(); renderTabs(); renderCards(); status('');
+  }
+  async function load(id, draft) {
+    const tab = selected?.id === id ? activeTab : '';
+    clearEditor();
+    const epoch = viewEpoch;
     status(t('reading'));
-    selected = null; results = {}; metricVersions = {}; preview = false; $('dashboard-editor').hidden = true;
     try {
       const view = await api('/agentsql/dashboards/' + encodeURIComponent(id));
-      if (!active) return;
-      selected = { id: view.id, name: view.name, tabs: view.tabs || [], cards: view.cards || [], revision: view.revision };
-      if (activeTab && !selected.tabs.some(tab => tab.id === activeTab)) activeTab = '';
-      if (!activeTab && !selected.cards.some(card => !card.tab_id) && selected.tabs.length) activeTab = selected.tabs[0].id;
-      results = view.results || {};
-      metricVersions = view.metrics || {};
-      $('dashboard-name').value = selected.name;
-      $('dashboard-editor').hidden = false;
-      renderList(); renderTabs(); renderCards(); status('');
-    } catch { if (active) status(t('failed'), true); }
+      if (!current(epoch)) return false;
+      if (view.id !== id) throw Error('dashboard');
+      activeTab = tab;
+      edit(view, draft);
+      return true;
+    } catch {
+      if (current(epoch)) forgetBoard(id);
+      return false;
+    }
   }
   async function show() {
     if (active) return;
     sharingLabels();
+    const draft = suspended; suspended = null;
     active = true; $('dashboards').hidden = false; $('dashboards-nav').classList.add('active');
     renderRecordChoices(); listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); status(t('reading'));
-    try { await refreshList(); status(''); }
-    catch { if (active) status(t('failed'), true); }
+    const epoch = ++viewEpoch;
+    try {
+      if (!await refreshList(epoch) || !current(epoch)) return;
+      status('');
+      if (draft?.board.id && items.some(item => item.id === draft.board.id)) await load(draft.board.id, draft);
+      else if (draft && !draft.board.id) edit(draft.board, draft);
+    } catch { if (current(epoch)) status(t('failed'), true); }
   }
   $('dashboard-new').onclick = () => {
-    closeSharing();
+    clearEditor();
     selected = { name: '', tabs: [], cards: [], revision: 0 }; results = {}; activeTab = ''; preview = false;
     $('dashboard-name').value = ''; $('dashboard-editor').hidden = false;
     renderList(); renderTabs(); renderCards(); status(''); $('dashboard-name').focus();
@@ -277,19 +324,24 @@ export function setupDashboard({ api, t, node, get }) {
     event.preventDefault(); if (!selected) return;
     const item = { ...selected, name: $('dashboard-name').value.trim() };
     if (!item.name) return;
+    const epoch = viewEpoch;
     status(t('dashboardSaving'));
     try {
       const saved = await api('/agentsql/dashboards' + (item.id ? '/' + item.id : ''), item, item.id ? 'PUT' : 'POST');
-      await refreshList(); await load(saved.id); status(t('dashboardSaved'));
-    } catch { status(t('failed'), true); }
+      if (!current(epoch) || !await refreshList(epoch) || !current(epoch)) return;
+      if (await load(saved.id)) status(t('dashboardSaved'));
+    } catch { if (current(epoch)) status(t('failed'), true); }
   };
   $('dashboard-delete').onclick = async () => {
     if (!selected?.id || !confirm(t('dashboardConfirmDelete'))) return;
+    let epoch = viewEpoch;
     try {
       await api('/agentsql/dashboards/' + selected.id + '?revision=' + selected.revision, undefined, 'DELETE');
-      selected = null; results = {}; $('dashboard-editor').hidden = true;
-      await refreshList(); status(t('dashboardDeleted'));
-    } catch { status(t('failed'), true); }
+      if (!current(epoch)) return;
+      clearEditor(); epoch = viewEpoch;
+      items = []; renderList();
+      if (await refreshList(epoch) && current(epoch)) status(t('dashboardDeleted'));
+    } catch { if (current(epoch)) status(t('failed'), true); }
   };
   function renderTabs() {
     tabs.replaceChildren();
@@ -326,11 +378,22 @@ export function setupDashboard({ api, t, node, get }) {
   };
   previewButton.onclick = async () => {
     if (!selected?.id) { status(label('saveFirst'), true); return; }
-    if (!preview) { await load(selected.id); if (!selected) return; }
+    if (!preview && !await load(selected.id)) return;
     preview = !preview; renderTabs(); renderCards();
   };
-  exportButton.onclick = () => {
-    if (!selected) return;
+  exportButton.onclick = async () => {
+    if (!active || !selected) return;
+    if (selected.id) {
+      const epoch = viewEpoch, {id, revision} = selected;
+      try {
+        const checked = await api('/agentsql/dashboards/' + encodeURIComponent(id) + '?check_configuration=true');
+        if (!current(epoch)) return;
+        if (checked.id !== id || checked.revision !== revision) throw Error('revision');
+      } catch {
+        if (current(epoch)) forgetBoard(id);
+        return;
+      }
+    }
     const config = {format:'agentsql-dashboard-v1', name:selected.name, tabs:selected.tabs, cards:selected.cards};
     const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], {type:'application/json'}));
     const link = node('a'); link.href = url; link.download = 'agentsql-dashboard.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -338,13 +401,16 @@ export function setupDashboard({ api, t, node, get }) {
   importButton.onclick = () => { importFile.value = ''; importFile.click(); };
   importFile.onchange = async () => {
     const file = importFile.files?.[0]; if (!file || file.size > 65536) { status(label('importError'), true); return; }
+    const epoch = viewEpoch;
     try {
       const config = JSON.parse(await file.text());
+      if (!current(epoch)) return;
       if (config.format !== 'agentsql-dashboard-v1' || typeof config.name !== 'string' || !Array.isArray(config.tabs) || !Array.isArray(config.cards) || config.tabs.length > 8 || config.cards.length > 32 || config.tabs.some(tab => !tab || typeof tab.id !== 'string' || typeof tab.name !== 'string') || config.cards.some(card => !card || typeof card.id !== 'string' || typeof card.kind !== 'string')) throw Error('invalid');
+      clearEditor();
       selected = {name:config.name, tabs:config.tabs, cards:config.cards, revision:0}; results = {}; activeTab = ''; preview = false;
       $('dashboard-name').value = config.name; $('dashboard-editor').hidden = false;
       renderList(); renderTabs(); renderCards(); status(label('importReady'));
-    } catch { status(label('importError'), true); }
+    } catch { if (current(epoch)) status(label('importError'), true); }
   };
   listSearch.oninput = renderList;
   return {
@@ -359,7 +425,9 @@ export function setupDashboard({ api, t, node, get }) {
     },
     generate: (answers, id) => screen.fromChat(answers, id),
     setRecords(chat) {
-      screen.close();
+      if (!chat) {
+        hidden(); suspended = null; listSearch.value = '';
+      } else screen.close();
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();
     },

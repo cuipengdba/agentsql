@@ -33,7 +33,18 @@ func TestDashboardRequeriesAndFailsClosedAfterRevocation(t *testing.T) {
 	if item.Revision != 1 {
 		t.Fatalf("revision = %d", item.Revision)
 	}
+	handler, err := NewHandler(service, "test")
+	require.NoError(t, err)
+	configPath := "/api/v1/agentsql/dashboards/" + item.ID + "?check_configuration=true"
 	before := gateway.queries
+	checked := accountRequest(t, handler, http.MethodGet, configPath, "", token)
+	require.Equal(t, http.StatusOK, checked.Code)
+	var envelope struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(checked.Body.Bytes(), &envelope))
+	require.Equal(t, map[string]any{"id": item.ID, "revision": float64(item.Revision)}, envelope.Data)
+	require.Equal(t, before, gateway.queries)
 	view, err := service.Dashboard(ctx, principal, item.ID, true)
 	if err != nil || gateway.queries != before+1 || view.Results[card.ID].AuditID != gateway.audit || len(view.Tabs) != 1 || view.Cards[0].Span != 2 || view.Cards[0].TabID != tab.ID {
 		t.Fatalf("dashboard did not requery with audit: view=%#v, err=%v", view, err)
@@ -63,6 +74,11 @@ func TestDashboardRequeriesAndFailsClosedAfterRevocation(t *testing.T) {
 		t.Fatal("could not revoke source")
 	}
 	before = gateway.queries
+	denied := accountRequest(t, handler, http.MethodGet, configPath, "", token)
+	require.NotEqual(t, http.StatusOK, denied.Code)
+	require.NotContains(t, denied.Body.String(), item.Name)
+	require.NotContains(t, denied.Body.String(), item.ID)
+	require.Equal(t, before, gateway.queries)
 	if _, err := service.Dashboard(ctx, principal, item.ID, true); err == nil || gateway.queries != before {
 		t.Fatalf("revoked dashboard returned data or reached gateway: %v", err)
 	}
