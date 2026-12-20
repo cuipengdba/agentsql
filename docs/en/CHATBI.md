@@ -360,7 +360,19 @@ Each alias must be unique per user and workspace. Up to 64 mappings are supporte
 
 Each request reads the source afresh. ChatBI and the gateway do not reuse results. `read_at` is the UTC time when ChatBI initiated the read. It says nothing about when the producer last wrote the source key. `expires_at` bounds the approval independently of the source key's own TTL. Authorization is checked before reading and before returning the value. For urgent revocation, remove the gateway's exact key grant or disable the dedicated Agent, then update the mapping and restart ChatBI. The gateway audits the read. ChatBI management audit records associate the user, workspace and alias with the successful `audit_id` without recording the value.
 
+## v8.8 Create or extend a personal BI screen
+
+Select **Generate BI screen** below a completed personal answer with an audit ID and nonempty, untruncated results. Choose **New personal screen** for your first screen. To add cards to an existing screen, select **Append to existing screen**, choose a destination and select **Save and append**.
+
+Each screen holds up to six cards. The picker lists up to 50 unshared, single-page personal screens with one to five standard tables, bar charts or line charts. Custom chart selections and duplicate records are ineligible. Saving sends record references, titles and layout settings. The server rechecks access. Opening or refreshing the screen runs and audits the queries again under current permissions. Reload the list and make a fresh selection after a revision conflict.
+
 ## Operations and troubleshooting notes
+
+### v8.8.0 · Personal BI from Q&A
+
+Create a personal BI screen from a Q&A result or add a card to an eligible screen. A screen can hold up to six cards. Reopening it runs queries with current permissions.
+
+Choose Generate BI screen on an audited personal answer with complete results. Only unshared standard single-page personal screens accept new cards. Duplicate records and stale revisions are rejected.
 
 ### v8.7.0 · Governed cache sources
 

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.8.0]
+
+- Create a personal BI screen from a Q&A result or add a card to an eligible screen. A screen can hold up to six cards. Reopening it runs queries with current permissions.
+
 ## [v8.7.0]
 
 - Q&A users can read approved Redis or Valkey metrics mapped to their identity and workspace. The gateway authorizes and audits each read. The feature is off by default.
