@@ -49,6 +49,10 @@ func (handlers *toolHandlers) readKey(ctx context.Context, input keyReadInput) T
 	if !policy.KeyScopeGranted(decision.AllowedKeys, decision.DeniedKeys, database, input.Key) {
 		return handlers.keyDeny(ctx, datasource, "当前 Agent 没有此键的授权")
 	}
+	metric, permitted := handlers.metricGrant(ctx, input, current, datasource, database, policies, decision.AllowedKeys)
+	if !permitted {
+		return handlers.keyDeny(ctx, datasource, "不符合实时指标审批要求")
+	}
 	var object string
 	if handlers.keyAuditIdentity != nil {
 		object, err = handlers.keyAuditIdentity(datasource.ID, database, input.Key)
@@ -67,6 +71,9 @@ func (handlers *toolHandlers) readKey(ctx context.Context, input keyReadInput) T
 	}
 	timed, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
+	if !metric.live(timed, handlers) {
+		return handlers.keyDeny(ctx, datasource, "指标授权已变更")
+	}
 	request := executor.RedisReadRequest{Key: input.Key}
 	var result model.QueryResult
 	if handlers.keyRead != nil {
@@ -109,11 +116,27 @@ func (handlers *toolHandlers) readKey(ctx context.Context, input keyReadInput) T
 		}
 		return errorToolResponse("受控键读取已取消", "请重新发起请求并核对审计记录")
 	}
-	final, err := handlers.keyTerminalAudit(datasource, object, "allow", "key_read_complete", result.RowCount, report.MaskedCells)
+	phase, status := "key_read_complete", ""
+	if metric != nil {
+		if _, ok := model.KeyMetricValue(result); !ok || report.MaskedCells != 0 || len(report.TouchedColumns) != 0 || !metric.live(timed, handlers) {
+			if _, err := handlers.keyTerminalAudit(datasource, object, "deny", "key_metric_withheld", 0, report.MaskedCells); err != nil {
+				return handlers.keyAuditUnavailable()
+			}
+			return denyToolResponse("指标不可用", "请检查指标值、有效期、脱敏和精确键授权")
+		}
+		phase, status = "key_metric_complete", "key_metric_verified"
+	}
+	final, err := handlers.keyTerminalAudit(datasource, object, "allow", phase, result.RowCount, report.MaskedCells)
 	if err != nil {
 		return handlers.keyAuditUnavailable()
 	}
-	return allowToolResponse("已返回授权键的脱敏结果", pipelineData{Result: &result, AuditID: final.ID, Redact: report})
+	if !metric.live(timed, handlers) {
+		if _, err := handlers.keyTerminalAudit(datasource, object, "deny", "key_metric_authority_changed", 0, 0); err != nil {
+			return handlers.keyAuditUnavailable()
+		}
+		return denyToolResponse("指标授权已变更", "请重新检查指标权限")
+	}
+	return allowToolResponse("已返回授权键的脱敏结果", pipelineData{Result: &result, AuditID: final.ID, Redact: report, Status: status})
 }
 
 func keyResultMatches(result model.QueryResult) bool {

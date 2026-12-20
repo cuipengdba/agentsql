@@ -332,7 +332,41 @@ Historical data requests reexecute read-only SQL under current authorization so 
 
 The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, analysis, dashboard, data-permission, and client integration paths. Check the generated SQL and result against the intended business definition before using an answer.
 
+## Live key metrics in the question workspace
+
+This entry is unavailable in workspaces with enterprise access controls enabled. If the policy state cannot be confirmed, the service hides the metrics and refuses reads.
+
+An administrator can assign one existing numeric Redis 8.2.9 or Valkey 8.1.10 metric to a user and workspace. The feature is off by default. When a user selects a metric, ChatBI calls the gateway's controlled `read_key` tool. The browser submits an alias only. No commands, database keys, SQL, or model prompts are accepted.
+
+1. Configure an existing gateway datasource with strict server-verified TLS and a dedicated read-only Agent. For example, grant the exact key `db0:metrics:orders` for the synthetic key `metrics:orders` in database 0. Give the database account a corresponding read-only ACL. A prefix grant alone is insufficient and a deny rule takes precedence.
+2. Add the following example to the private ChatBI YAML configuration. Replace the IDs and expiry for your installation. Use an HTTPS gateway, keep `allow_gateway_http` disabled, and supply a private CA through `gateway_ca_file` if needed.
+3. Set the two environment variables to the approved exact key name and matching Agent credential, respectively. Inject them into ChatBI through your deployment's secret manager. Keep credentials out of browsers, documentation, and source control. Restart ChatBI to apply the mapping.
+
+```yaml
+key_metrics:
+  - id: order-count
+    name: "今日订单数"
+    user_id: "2"
+    workspace_id: "1"
+    datasource_id: "approved-redis"
+    key_env: AGENTSQL_METRIC_ORDERS_KEY
+    agent_key_env: AGENTSQL_METRIC_ORDERS_AGENT
+    expires_at: "2027-01-31T12:00:00Z"
+```
+
+Each alias must be unique per user and workspace. Up to 64 mappings are supported. Only regular ChatBI login sessions are eligible. Administrators need an explicit mapping too. Mobile federated login, guest and embedded sessions are excluded.
+
+`GET /api/v1/agentsql/key-metrics` lists configured aliases available to the current identity. The gateway checks its own authorization when queried. Send `{}` to `POST /api/v1/agentsql/key-metrics/order-count/query`. The response's `value` is a decimal string to preserve precision, with up to 38 integral and 18 fractional digits. Missing, non-numeric, masked, expired or unauthorized values are withheld.
+
+Each request reads the source afresh. ChatBI and the gateway do not reuse results. `read_at` is the UTC time when ChatBI initiated the read. It says nothing about when the producer last wrote the source key. `expires_at` bounds the approval independently of the source key's own TTL. Authorization is checked before reading and before returning the value. For urgent revocation, remove the gateway's exact key grant or disable the dedicated Agent, then update the mapping and restart ChatBI. The gateway audits the read. ChatBI management audit records associate the user, workspace and alias with the successful `audit_id` without recording the value.
+
 ## Operations and troubleshooting notes
+
+### v8.7.0 · Governed cache sources
+
+Q&A users can read approved Redis or Valkey metrics mapped to their identity and workspace. The gateway authorizes and audits each read. The feature is off by default.
+
+In a new chat, select an authorized live metric and choose Read metric. Only individually mapped interactive sessions are supported. Workspaces with enterprise data access controls enabled are excluded.
 
 ### v8.6.0 · Query result cache
 

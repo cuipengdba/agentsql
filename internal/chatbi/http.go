@@ -80,6 +80,8 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/system/parameter/login", h.sqlbotLoginParameters)
 	h.mux.HandleFunc("GET /api/v1/system/parameter", h.auth(h.sqlbotAllParameters))
 	h.mux.HandleFunc("POST /api/v1/system/parameter", h.auth(h.sqlbotSaveParameters))
+	h.mux.HandleFunc("GET /api/v1/agentsql/key-metrics", h.auth(h.keyMetricList))
+	h.mux.HandleFunc("POST /api/v1/agentsql/key-metrics/{id}/query", h.bounded(h.auth(h.keyMetricQuery)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/chat-parameters", h.auth(h.nativeChatParameters))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/chat-parameters", h.auth(h.nativeSaveChatParameters))
 	h.mux.HandleFunc("GET /api/v1/system/aimodel/default", h.auth(h.sqlbotDefaultModel))
@@ -305,7 +307,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "execution.js", "execution.css", "app.css", "mark.svg":
+		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)

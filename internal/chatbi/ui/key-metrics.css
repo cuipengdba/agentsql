@@ -1,0 +1,20 @@
+.welcome .key-metrics{
+  width:100%;max-width:640px;margin:22px auto 0;padding:18px 20px;
+  text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+}
+.key-metrics header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;height:auto;padding:0;border:0}
+.key-metrics h2{font-size:17px;margin:0}
+.key-metrics small,.key-metrics label{font-size:12px;color:var(--muted);line-height:1.6}
+.key-metric-controls{display:flex;gap:10px;margin:8px 0;align-items:center}
+.key-metric-controls select{min-width:0;flex:1;width:auto;text-overflow:ellipsis}
+.key-metric-controls button{flex:none}
+.key-metric-result{display:grid;gap:4px;margin:12px 0 8px;padding:14px;background:var(--hover);border-radius:10px;overflow-wrap:anywhere}
+.key-metric-result output{font-size:26px;line-height:1.15;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+#key-metric-message:not(:empty){font-size:14px;margin:8px 0}
+@media(max-width:580px){
+  .welcome .key-metrics{padding:14px;margin-top:16px}
+  .key-metric-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .key-metric-controls label{grid-column:1/-1}
+  .key-metric-controls select{width:100%}
+  .key-metric-result output{font-size:22px}
+}

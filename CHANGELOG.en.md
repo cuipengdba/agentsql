@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.7.0]
+
+- Q&A users can read approved Redis or Valkey metrics mapped to their identity and workspace. The gateway authorizes and audits each read. The feature is off by default.
+
 ## [v8.6.0]
 
 - Eligible CSV and XLSX file previews can use a short-lived cache. The preview shows the age at gateway review and the expiry interval. Each request rechecks access and records a separate audit event.
