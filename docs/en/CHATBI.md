@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v7.20.8 · Model diagnostics
+
+Model settings now distinguish access, provider connectivity, parameters and save status. Bailian and Spark options are available, and late test responses no longer overwrite a new form.
+
+Use a Q&A system administrator account with access to this workspace. Save before testing the connection. Reload on a conflict or an uncertain save. Model connection tests do not run a database query. See Data sources for database setup.
+
 ### v7.20.7 · Q&A error handling
 
 Q&A distinguishes model, gateway, session, conversation and stream failures. Incomplete responses preserve the draft and do not appear as completed answers.

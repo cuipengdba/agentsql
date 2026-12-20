@@ -1,8 +1,15 @@
 // Rules for the providers offered in the native form. Keep in sync with validateModelConfig.
-export function tokenLimitValid(raw) {
+export function modelSupplierRules(supplier) {
+  const id = String(supplier);
+  return {maxTemperature:['1','4','5','7'].includes(id) ? 2 : 1,
+    minTokens:id === '5' ? 1 : 128, maxTokens:id === '5' ? 32768 : 16384};
+}
+
+export function tokenLimitValid(raw, supplier) {
+  const {minTokens, maxTokens} = modelSupplierRules(supplier);
   const value = Number(raw);
   return String(raw).trim() !== '' && Number.isInteger(value) &&
-    (value === 0 || (value >= 128 && value <= 16384));
+    (value === 0 || (value >= minTokens && value <= maxTokens));
 }
 
 // A hint for the editor only. The server independently validates the endpoint.
@@ -19,12 +26,28 @@ export function modelAddressValid(raw, allowHTTP = false) {
   }
 }
 
+export function isModelRequest(path) {
+  return /^\/(?:agentsql\/models?(?:\/|$)|system\/aimodel(?:\/|$)|system\/workspace\/[0-9]+\/model$)/.test(path);
+}
+
+export function discoveryIssue(code) {
+  switch (code) {
+    case 'address': return 'modelsDiscoverAddress';
+    case 'credentials': return 'modelsDiscoverCredentials';
+    case 'unsupported': return 'modelsDiscoverUnsupported';
+    case 'timeout': return 'modelsDiscoverTimeout';
+    case 'invalid': return 'modelsDiscoverInvalid';
+    default: return 'modelsDiscoveryFailed';
+  }
+}
+
 export function modelIssue(error, operation) {
   const status = error?.status;
   if (status === 401) return 'modelsLoginAgain';
   if (status === 403) return 'modelsForbidden';
   if (status === 409) return 'modelsConflict';
-  if (status === 422) return 'modelsInvalid';
+  if (status === 400 || status === 422) return 'modelsInvalid';
+  if (status === 404) return 'modelsGone';
   if (status === 429) return 'modelsBusy';
   if (operation === 'check' && status === 502) {
     switch (error.reason) {
@@ -37,8 +60,7 @@ export function modelIssue(error, operation) {
       default: return 'modelsProbeFailed';
     }
   }
-  if (!status || status === 502 || status === 504) {
-    return operation === 'save' ? 'modelsSaveUnknown' : 'modelsNetwork';
-  }
+  if (operation === 'save' && (!status || status === 408 || status >= 500)) return 'modelsSaveUnknown';
+  if (!status || status === 408 || status === 502 || status === 504) return 'modelsNetwork';
   return 'modelsServiceFailed';
 }

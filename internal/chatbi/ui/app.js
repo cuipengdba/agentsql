@@ -1,5 +1,5 @@
 import { loginIssue, workspaceIssue, readSession, saveSession, preference } from './login-session.js';
-import { tokenLimitValid, modelAddressValid, modelIssue } from './model-form.js';
+import { tokenLimitValid, modelAddressValid, modelIssue, modelSupplierRules, discoveryIssue, isModelRequest } from './model-form.js';
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
 import { setupDashboard } from './dashboard.js';
@@ -142,6 +142,14 @@ let userVariableDefinitions=null,userCreateVariableEditor=null,userCreateVariabl
 let variablesVisible=false,variablesEpoch=0,variablePage=1,variableTotalPages=1,variableEditingID=null;
 let modelsVisible=false,modelsEpoch=0,modelRevision=null,modelSelected='default',modelCatalog=[],modelCatalogActive=false;
 Object.assign(copy['zh-CN'], {
+  supplierBailian:"阿里云百炼", supplierSpark:"讯飞星火",
+  modelsIntro:"请使用有当前工作空间访问权的问数系统管理员账号。先保存配置，再测试连接。连接测试只验证已保存的模型，不执行 SQL。获取模型列表仅使用本次输入的密钥。",
+  modelsSparkHint:"填 0 使用默认值 2048，或输入 1 到 32768 的整数。首次保存后可测试连接。",
+  modelsSparkInvalid:"讯飞星火的最大输出 Token 请填 0 或 1 到 32768 的整数。",
+  modelsDiscoveryFailed:"未能获取供应商模型列表。请检查网络与服务状态，也可以手工填写模型标识。",
+  modelsGone:"模型或工作空间已不可用。请重新读取，检查所选模型和工作空间授权。",
+  modelsSavedReadFailed:"服务已确认保存，但重新读取失败。请核对连接与权限后重新读取，不要重复创建。",
+  modelsSaving:"正在保存模型配置…",
   modelsTokenHint:"填 0 使用默认值 2048，或输入 128 到 16384 的整数。首次保存后可测试连接。",
   modelsTokenInvalid:"最大输出 Token 请填 0 或 128 到 16384 的整数，例如 2048。",
   modelsLoginAgain:"请使用有当前工作空间访问权的问数系统管理员账号重新登录。",
@@ -171,6 +179,14 @@ Object.assign(copy['zh-CN'], {
   dbSetupHint:"请勿把数据库密码、连接凭据或 Agent Key 填入问数对话或上传文件。",
 });
 Object.assign(copy['en'], {
+  supplierBailian:"Alibaba Cloud Model Studio", supplierSpark:"iFlytek Spark",
+  modelsIntro:"Use a Q&A system administrator account with access to this workspace. Save before testing. The connection check only tests the saved model and runs no SQL. Model discovery uses only the key you enter here.",
+  modelsSparkHint:"Use 0 for the default (2048) or an integer from 1 to 32768. Save before testing.",
+  modelsSparkInvalid:"For Spark, enter 0 or a whole number from 1 to 32768.",
+  modelsDiscoveryFailed:"Could not retrieve the provider model list. Check connectivity and service availability or enter the model ID manually.",
+  modelsGone:"The model or workspace is unavailable. Reload and check your model and workspace permissions.",
+  modelsSavedReadFailed:"Save confirmed, but reloading failed. Check connectivity and permissions, then reload before creating another model.",
+  modelsSaving:"Saving model settings…",
   modelsTokenHint:"Use 0 for the default (2048) or an integer from 128 to 16384. Save before testing.",
   modelsTokenInvalid:"Enter 0 or an integer from 128 to 16384 for the output token limit, for example 2048.",
   modelsLoginAgain:"Sign in again as a Q&A system administrator with access to this workspace.",
@@ -291,12 +307,13 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   const requestToken=token,multipart=body instanceof FormData;
   const response=await fetch(apiRoot+path,{method,headers:{...(multipart?{}:{'Content-Type':'application/json'}),...(requestToken?{'X-SQLBOT-TOKEN':'Bearer '+requestToken}:{})},body:body===undefined?undefined:multipart?body:JSON.stringify(body),signal});
   if(response.status===401&&token===requestToken){
+    const fromModelSettings=isModelRequest(path)||(modelsVisible&&path==='/system/workspace');
     if($('account-dialog').open)$('account-dialog').close();
     clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
     saveSession('');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
-    $('login-error').textContent=t(path.startsWith('/agentsql/model')?'modelsLoginAgain':'sessionExpired');
+    $('login-error').textContent=t(fromModelSettings?'modelsLoginAgain':'sessionExpired');
   }
   if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
@@ -595,14 +612,20 @@ function semanticStatus(value,error=false){$('semantic-status').textContent=valu
 function hideSemanticForm(){$('semantic-form').hidden=true;semanticEditing=null;}
 function hideUsers(){usersVisible=false;usersEpoch++;userVariableDefinitions=null;userCreateVariableEditor=null;userImportReportKey='';$('users-import-errors').hidden=true;$('user-create-variables').replaceChildren();$('users').hidden=true;$('users-nav').classList.remove('active');}
 function hideVariables(){variablesVisible=false;variablesEpoch++;$('variables').hidden=true;$('variables-nav').classList.remove('active');}
-function hideModels(){permissions.hide();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+function clearModelView(){
+  $('model-form').reset();$('model-key').value='';$('model-key-state').textContent='';
+  $('model-mapping-options').replaceChildren();$('model-setting-choice').replaceChildren();
+  $('model-setting-workspace').replaceChildren();
+}
+function hideModels(){permissions.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+let modelWrite=null,modelProbe=null;
 function modelStatus(message,error=false){$('model-status').textContent=message;$('model-status').classList.toggle('error',error);}
 function clearModelDiscovery(){
   modelDiscoveryRequest?.abort();modelDiscoveryRequest=null;
   $('model-discovered').replaceChildren();$('model-discover').disabled=false;
 }
 async function discoverModels(){
-  if(!modelsVisible||modelRevision===null||modelDiscoveryRequest)return;
+  if(!modelsVisible||modelRevision===null||modelWrite||modelDiscoveryRequest)return;
   const endpoint=$('model-endpoint').value.trim(),key=$('model-key').value;
   if(!endpoint){modelStatus(t('modelsDiscoverAddress'),true);return;}
   if(!modelAddressValid(endpoint)){modelStatus(t('modelsAddressInvalid'),true);return;}
@@ -614,20 +637,18 @@ async function discoverModels(){
     const result=await api('/system/aimodel/models',{api_domain:endpoint,api_key:key},'POST',request.signal);
     if(!active())return;
     if(result.error_code){
-      const labels={address:'modelsDiscoverAddress',credentials:'modelsDiscoverCredentials',unsupported:'modelsDiscoverUnsupported',
-        timeout:'modelsDiscoverTimeout',invalid:'modelsDiscoverInvalid'};
-      modelStatus(t(labels[result.error_code]||'failed'),true);return;
+      modelStatus(t(discoveryIssue(result.error_code)),true);return;
     }
     for(const id of result.models){const option=node('option');option.value=id;$('model-discovered').append(option);}
     modelStatus(t(result.models.length?'modelsDiscovered':'modelsDiscoverEmpty'));
     if(result.models.length)$('model-base').focus();
-  }catch{if(active())modelStatus(t('failed'),true);}
+  }catch(error){if(active())modelStatus(t(modelIssue(error,'read')),true);}
   finally{if(active()){modelDiscoveryRequest=null;$('model-discover').disabled=false;}}
 }
 function checkModelTokens(){
-  const input=$('model-max-tokens'),valid=tokenLimitValid(input.value);
+  const input=$('model-max-tokens'),supplier=$('model-supplier').value,valid=tokenLimitValid(input.value,supplier);
   input.setAttribute('aria-invalid',String(!valid));
-  $('model-token-error').textContent=valid?'':t('modelsTokenInvalid');
+  $('model-token-error').textContent=valid?'':t(supplier==='5'?'modelsSparkInvalid':'modelsTokenInvalid');
   return valid;
 }
 $('model-form').addEventListener('input',event=>{
@@ -635,18 +656,26 @@ $('model-form').addEventListener('input',event=>{
   if(event.target===$('model-max-tokens'))checkModelTokens();
 });
 function modelTemperatureRange(){
-  const supplier=$('model-supplier').value,extended=['4','7'].includes(supplier);
-  $('model-temperature').max=extended?'2':'1';
+  const supplier=$('model-supplier').value,rules=modelSupplierRules(supplier),extended=rules.maxTemperature===2;
+  $('model-max-tokens').max=String(rules.maxTokens);
+  $('model-token-hint').textContent=t(supplier==='5'?'modelsSparkHint':'modelsTokenHint');
+  $('model-temperature').max=String(rules.maxTemperature);
   document.querySelector('label[for="model-temperature"]').textContent=t(extended?'modelsTemperatureExtended':'modelsTemperature');
   if(Number($('model-temperature').value)>Number($('model-temperature').max))$('model-temperature').value=$('model-temperature').max;
   $('model-thinking').hidden=!['1','3'].includes(supplier);$('model-thinking-label').hidden=$('model-thinking').hidden;
 }
 function modelCatalogControls(){
-  const secondary=modelSelected!=='default'&&modelSelected!=='new'&&modelRevision>0;
-  $('model-add').disabled=!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101;
+  const busy=!!modelWrite,blocked=busy||modelRevision===null;
+  for(const input of $('model-form').querySelectorAll('input,select'))input.disabled=blocked;
+  $('model-save').disabled=blocked;
+  $('model-discover').disabled=blocked||!!modelDiscoveryRequest;
+  $('model-select').disabled=busy;
+  $('model-reload').disabled=busy;
+  const secondary=!blocked&&modelSelected!=='default'&&modelSelected!=='new'&&modelRevision>0;
+  $('model-add').disabled=blocked||!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101;
   $('model-set-default').disabled=!secondary;$('model-delete').disabled=!secondary;
-  $('model-check').disabled=modelRevision===null||modelRevision===0;
-  $('model-mapping-save').disabled=!modelCatalogActive||modelRevision===null||modelRevision===0||modelSelected==='new';
+  $('model-check').disabled=blocked||!!modelProbe||modelRevision===0;
+  $('model-mapping-save').disabled=blocked||!modelCatalogActive||modelRevision===0||modelSelected==='new';
 }
 function workspaceModelStatus(message,error=false){
   const status=$('model-setting-status');status.textContent=message;status.classList.toggle('error',error);
@@ -670,7 +699,7 @@ async function readWorkspaceModelSettings(){
     }else picker.value=state.enable_custom_model?String(state.custom_model||'disabled'):'inherit';
     workspaceModelStatus(picker.value==='unavailable'?t('modelsWorkspaceUnavailable'):'',picker.value==='unavailable');
     picker.disabled=false;button.disabled=picker.value==='unavailable';
-  }catch{if(active())workspaceModelStatus(t('failed'),true);}
+  }catch(error){if(active())workspaceModelStatus(t(modelIssue(error,'read')),true);}
 }
 async function confirmModelImpact(id,removed){
   const impacts=await api('/system/aimodel/'+encodeURIComponent(id)+'/workspace_impact',removed,'POST');
@@ -703,13 +732,14 @@ async function loadModelMappings(epoch,model){
     if(spaces.some(space=>String(space.id)===previous))workspacePicker.value=previous;
     $('workspace-model-settings').hidden=!spaces.length;
     if(spaces.length)await readWorkspaceModelSettings();
-  }catch{if(modelsVisible&&epoch===modelsEpoch){panel.hidden=true;modelStatus(t('failed'),true);}}
+  }catch(error){if(modelsVisible&&epoch===modelsEpoch){panel.hidden=true;modelStatus(t(modelIssue(error,'read')),true);}return false;}
 }
 async function loadModel(selected=modelSelected){
   if(!modelsVisible)return;
   clearModelDiscovery();
   workspaceModelEpoch++;
-  let defaultRequest=false;
+  let defaultRequest=false;modelProbe=null;
+  clearModelView();
   const epoch=++modelsEpoch;modelRevision=null;modelDirty=false;modelAllowHTTP=false;modelCatalogControls();$('model-key').value='';$('model-token-error').textContent='';$('model-max-tokens').removeAttribute('aria-invalid');$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;modelStatus(t('reading'));
   try{
     const [catalog,state]=await Promise.all([api('/agentsql/models'),api('/agentsql/model/catalog-status')]);
@@ -733,9 +763,9 @@ async function loadModel(selected=modelSelected){
 	$('model-endpoint').value=model.api_domain||'';$('model-max-tokens').value=String(model.max_tokens||0);$('model-temperature').value=model.temperature==null?'':String(model.temperature);
     $('model-thinking').value=model.enable_thinking==null?'default':model.enable_thinking?'enabled':'disabled';
     $('model-key').value='';$('model-key-state').textContent=t(model.has_api_key?'modelsKeySet':'modelsKeyEmpty');modelStatus('');
-    await loadModelMappings(epoch,model);
+    return (await loadModelMappings(epoch,model))!==false;
   }catch(error){if(modelsVisible&&epoch===modelsEpoch){
-    if(error.status===404&&defaultRequest&&modelSelected==='default'){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
+    if(error.status===404&&defaultRequest&&modelSelected==='default'&&!modelCatalog.some(item=>item.default_model)){modelRevision=0;modelCatalogControls();$('model-form').reset();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');modelStatus(t('modelsMissing'));}
     else modelStatus(t(modelIssue(error,'read')),true);
   }}
 }
@@ -1868,12 +1898,13 @@ $('model-setting-save').onclick=async()=>{
     await api('/system/workspace/'+encodeURIComponent(workspace)+'/model',{
       enable_custom_model:choice!=='inherit',custom_model:choice==='inherit'||choice==='disabled'?null:choice},'PUT');
     if(modelsVisible&&epoch===workspaceModelEpoch)workspaceModelStatus(t('modelsWorkspaceSaved'));
-  }catch{if(modelsVisible&&epoch===workspaceModelEpoch)workspaceModelStatus(t('failed'),true);}
+  }catch(error){if(modelsVisible&&epoch===workspaceModelEpoch)workspaceModelStatus(t(modelIssue(error,'save')),true);}
   finally{if(modelsVisible&&epoch===workspaceModelEpoch)button.disabled=false;}
 };
-$('model-supplier').onchange=modelTemperatureRange;
+$('model-supplier').onchange=()=>{modelTemperatureRange();checkModelTokens();};
 $('model-add').onclick=()=>{
-  if(!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101)return;
+  if(!modelsVisible||modelWrite||modelRevision===null||!modelCatalog.some(item=>item.default_model)||modelCatalog.length>=101)return;
+  modelsEpoch++;modelProbe=null;
   clearModelDiscovery();
   $('workspace-model-settings').hidden=true;workspaceModelEpoch++;
   modelSelected='new';modelRevision=0;modelDirty=false;modelAllowHTTP=false;$('model-form').reset();checkModelTokens();modelTemperatureRange();$('model-key-state').textContent=t('modelsKeyEmpty');
@@ -1886,25 +1917,30 @@ $('model-mapping-save').onclick=async()=>{
   const id=modelSelected==='default'?modelCatalog.find(item=>item.default_model)?.id:modelSelected;
   if(!id)return;
   const button=$('model-mapping-save');button.disabled=true;
-  const epoch=modelsEpoch;
+  const epoch=modelsEpoch;let writing=false;
   try{
     const spaces=[...$('model-mapping-options').querySelectorAll('input:checked')].map(input=>input.value);
     const path='/system/aimodel/'+encodeURIComponent(id)+'/ws_mapping';
     const current=await api(path),removed=current.map(String).filter(space=>!spaces.includes(space));
+    if(!modelsVisible||epoch!==modelsEpoch)return;
     const resolutions=removed.length?await confirmModelImpact(id,removed):[];
     if(resolutions===null||!modelsVisible||epoch!==modelsEpoch)return;
-    await api(path,{ws_ids:spaces,resolutions},'PUT');
-    await loadModel(modelSelected);
-    if(!modelsVisible||$('model-mapping').hidden)throw new Error(t('failed'));
+    writing=true;await api(path,{ws_ids:spaces,resolutions},'PUT');
+    if(!modelsVisible||epoch!==modelsEpoch)return;
+    const reloaded=await loadModel(modelSelected);
+    if(!reloaded||!modelsVisible||modelsEpoch!==epoch+1||$('model-mapping').hidden)return;
     $('model-mapping-status').textContent=t('modelsMappingsSaved');$('model-mapping-status').classList.remove('error');
-  }catch{$('model-mapping-status').textContent=t('failed');$('model-mapping-status').classList.add('error');}
+  }catch(error){if(modelsVisible&&epoch===modelsEpoch){$('model-mapping-status').textContent=t(modelIssue(error,writing?'save':'read'));$('model-mapping-status').classList.add('error');}}
   finally{modelCatalogControls();}
 };
 $('model-set-default').onclick=async()=>{
   if(modelSelected==='default'||modelSelected==='new'||modelRevision<1)return;
-  const button=$('model-set-default');button.disabled=true;
-  try{await api('/agentsql/models/'+encodeURIComponent(modelSelected)+'/default',undefined,'PUT');await loadModel('default');modelStatus(t('modelsSwitched'));}
-  catch{modelStatus(t('failed'),true);}finally{modelCatalogControls();}
+  const button=$('model-set-default'),epoch=modelsEpoch;button.disabled=true;
+  try{
+    await api('/agentsql/models/'+encodeURIComponent(modelSelected)+'/default',undefined,'PUT');
+    if(modelsVisible&&epoch===modelsEpoch&&await loadModel('default')&&epoch+1===modelsEpoch)modelStatus(t('modelsSwitched'));
+  }
+  catch(error){if(modelsVisible&&epoch===modelsEpoch)modelStatus(t(modelIssue(error,'save')),true);}finally{modelCatalogControls();}
 };
 $('model-delete').onclick=async()=>{
   if(modelSelected==='default'||modelSelected==='new'||modelRevision<1||!confirm(t('modelsDeleteConfirm')))return;
@@ -1916,25 +1952,28 @@ $('model-delete').onclick=async()=>{
       if(resolutions===null||!modelsVisible||epoch!==modelsEpoch)return;
       await api('/system/aimodel/'+encodeURIComponent(id),resolutions,'DELETE');
     }else await api('/agentsql/models/'+encodeURIComponent(id),undefined,'DELETE');
-    await loadModel('default');modelStatus(t('modelsDeleted'));
+    if(modelsVisible&&epoch===modelsEpoch&&await loadModel('default')&&epoch+1===modelsEpoch)modelStatus(t('modelsDeleted'));
   }
-  catch{modelStatus(t('failed'),true);}finally{modelCatalogControls();}
+  catch(error){if(modelsVisible&&epoch===modelsEpoch)modelStatus(t(modelIssue(error,'save')),true);}finally{modelCatalogControls();}
 };
 $('model-check').onclick=async()=>{
-  if(!modelsVisible||modelRevision===null||modelRevision===0)return;
+  if(!modelsVisible||modelWrite||modelProbe||modelRevision===null||modelRevision===0)return;
   if(!checkModelTokens())return;
   if(modelDirty){modelStatus(t('modelsDirty'),true);return;}
-  const epoch=modelsEpoch,button=$('model-check');button.disabled=true;modelStatus(t('modelsChecking'));
+  const epoch=modelsEpoch,probe=modelProbe={};modelCatalogControls();modelStatus(t('modelsChecking'));
   const path=modelSelected==='default'?'/agentsql/model/check':'/agentsql/models/'+encodeURIComponent(modelSelected)+'/check';
   try{
-    await api(path,undefined,'POST');
-    if(epoch===modelsEpoch)modelStatus(t(modelDirty?'modelsDirty':'modelsCheckSuccess'),modelDirty);
+    const result=await api(path,undefined,'POST');
+    if(epoch===modelsEpoch&&modelProbe===probe){
+      const ok=result?.reachable===true;
+      modelStatus(t(modelDirty?'modelsDirty':ok?'modelsCheckSuccess':'modelsProbeFailed'),modelDirty||!ok);
+    }
   }catch(error){
-    if(epoch===modelsEpoch)modelStatus(t(modelIssue(error,'check')),true);
-  }finally{if(epoch===modelsEpoch)modelCatalogControls();}
+    if(epoch===modelsEpoch&&modelProbe===probe)modelStatus(t(modelIssue(error,'check')),true);
+  }finally{if(modelProbe===probe){modelProbe=null;modelCatalogControls();}}
 };
 $('model-form').onsubmit=async event=>{
-  event.preventDefault();if(modelRevision===null)return;
+  event.preventDefault();if(!modelsVisible||modelWrite||modelRevision===null)return;
   if(!checkModelTokens()){$('model-max-tokens').focus();return;}
   if(!modelAddressValid($('model-endpoint').value,modelAllowHTTP)){
     modelStatus(t('modelsAddressInvalid'),true);$('model-endpoint').focus();return;
@@ -1950,23 +1989,37 @@ $('model-form').onsubmit=async event=>{
   const before=new Set(modelCatalog.map(item=>String(item.id)));
   const path=modelSelected==='new'?'/agentsql/models':modelSelected==='default'?'/agentsql/model':'/agentsql/models/'+encodeURIComponent(modelSelected);
   const method=modelRevision===0?'POST':'PUT';
+  clearModelDiscovery();modelProbe=null;
+  const request=modelWrite={};modelCatalogControls();modelStatus(t('modelsSaving'));
+  let saved=false;
   try{
-    await api(path,update,method);
+    saved=await api(path,update,method)===true;
     if(epoch!==modelsEpoch)return;
+    if(!saved)throw new Error();
     $('model-key').value='';
+    let selected=modelSelected;
     if(modelSelected==='new'){
       const catalog=await api('/agentsql/models');
       if(epoch!==modelsEpoch)return;
-      const created=catalog.find(item=>!before.has(String(item.id)));
-      await loadModel(created?String(created.id):'default');
-    }else await loadModel(modelSelected);
-    if(modelsVisible&&modelsEpoch===epoch+1&&modelRevision>0)modelStatus(t('modelsSaved'));
-  }catch(error){
-    if(epoch===modelsEpoch){
-      $('model-key').value='';
-      modelStatus([t(modelIssue(error,'save')),update.api_key?t('modelsKeyRetry'):''].filter(Boolean).join(' '),true);
+      const created=catalog.filter(item=>!before.has(String(item.id)));
+      if(created.length!==1)throw new Error();
+      selected=String(created[0].id);
     }
-  }finally{submit.disabled=false;}
+    const readBack=await loadModel(selected);
+    if(modelsVisible&&modelsEpoch===epoch+1&&modelWrite===request){
+      if(readBack&&modelRevision>0&&modelSelected===selected)modelStatus(t('modelsSaved'));
+      else if(modelRevision===null||modelRevision===0||modelSelected!==selected){
+        modelRevision=null;modelStatus(t('modelsSavedReadFailed'),true);
+      }
+    }
+  }catch(error){
+    if(epoch===modelsEpoch&&modelWrite===request){
+      $('model-key').value='';
+      const issue=saved?'modelsSavedReadFailed':modelIssue(error,'save');
+      if(saved||['modelsSaveUnknown','modelsConflict','modelsGone','modelsForbidden'].includes(issue))modelRevision=null;
+      modelStatus([t(issue),!saved&&update.api_key?t('modelsKeyRetry'):''].filter(Boolean).join(' '),true);
+    }
+  }finally{if(modelWrite===request){modelWrite=null;modelCatalogControls();}}
 };
 $('variable-search-form').onsubmit=event=>{event.preventDefault();variablePage=1;void loadVariables();};
 $('variable-prev').onclick=()=>{if(variablePage>1){variablePage--;void loadVariables();}};

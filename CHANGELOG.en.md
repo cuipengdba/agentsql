@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v7.20.8]
+
+- Model settings now distinguish access, provider connectivity, parameters and save status. Bailian and Spark options are available, and late test responses no longer overwrite a new form.
+
 ## [v7.20.7]
 
 - Q&A distinguishes model, gateway, session, conversation and stream failures. Incomplete responses preserve the draft and do not appear as completed answers.
