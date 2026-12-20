@@ -1150,22 +1150,26 @@ async function loadDevices(){
   }catch(e){failed(e);}finally{if(active())$('device-load').disabled=false;}
 }
 $('device-load').onclick=loadDevices;
+// The access check belongs to the source list, not the table preview.
+// A later source selection must be able to check its own access right away.
+let accessEpoch=0;
 function renderAccessCheck(){
   const select=$('check-source'),action=$('check-access'),result=$('check-state');
-  const epoch=sourceEpoch;
+  const epoch=++accessEpoch;
   select.replaceChildren();result.textContent='';
   for(const source of sourceList){
     const option=node('option',source.name);
     option.value=String(source.id);select.append(option);
   }
+  if(selectedSource)select.value=String(selectedSource.id);
   select.hidden=action.hidden=sourceList.length===0;
   select.disabled=action.disabled=false;
   if(!sourceList.length)result.textContent=t('readyMissing');
   select.onchange=()=>{result.textContent='';};
   action.onclick=async()=>{
-    if(!sourceVisible||epoch!==sourceEpoch||!select.value)return;
+    if(!sourceVisible||epoch!==accessEpoch||!select.value)return;
     const id=select.value,owner=token;
-    const active=()=>sourceVisible&&epoch===sourceEpoch&&owner===token&&owner&&select.value===id;
+    const active=()=>sourceVisible&&epoch===accessEpoch&&owner===token&&owner&&select.value===id;
     select.disabled=action.disabled=true;
     result.textContent=t('sourceLoading');
     try{
@@ -1195,6 +1199,30 @@ function renderAccessCheck(){
     finally{if(active())select.disabled=action.disabled=false;}
   };
 }
+Object.assign(copy['zh-CN'],{
+  sourceAccessDenied:'当前账号没有访问权限，请核对工作空间、个人绑定和表列授权。',
+  sourceMissing:'当前数据源或表已不可用。请刷新数据源列表并重新选择。',
+  sourceUnavailable:'数据源服务暂时不可用，请稍后再试或请管理员检查网关。',
+  sourceLimited:'访问过于频繁，请稍后重试。',
+  sourceRefresh:'未能加载数据源列表，请检查网络并重新打开数据源页。',
+  sourceMetadata:'未能加载表或字段，请刷新列表并检查数据源连接。',
+  sourcePreviewError:'预览未完成，请核对选择的表和可查询字段后重试。',
+  selectionRefresh:'选表已保存。请重新打开数据源页，核对最新清单。'
+});
+Object.assign(copy.en,{
+  sourceAccessDenied:'Access denied. Check workspace membership, personal bindings, table and column grants.',
+  sourceMissing:'The source or table is no longer available. Refresh the list and select it again.',
+  sourceUnavailable:'The data source service is temporarily unavailable. Retry later or ask the administrator to check the gateway.',
+  sourceLimited:'Too many requests. Try again later.',
+  sourceRefresh:'The source list could not load. Check the network and reopen Data sources.',
+  sourceMetadata:'Tables or fields could not load. Refresh the list and check the data source connection.',
+  sourcePreviewError:'Preview failed. Check the selected table and visible fields, then retry.',
+  selectionRefresh:'Table selection saved. Reopen Data sources to check the updated list.'
+});
+function sourceFailure(error,fallback){
+  const key=({401:'sessionExpired',403:'sourceAccessDenied',404:'sourceMissing',429:'sourceLimited'})[error?.status];
+  sourceStatus(t(key||(error?.status>=500?'sourceUnavailable':fallback)),true);
+}
 async function showSources(){
   if(controller)return;
   dashboard.hide();
@@ -1208,15 +1236,25 @@ async function showSources(){
   $('welcome').hidden=true;$('conversation').hidden=true;$('composer-wrap').hidden=true;
   // Drop previously rendered datasource content before refreshing authority.
   // A failed list request must not leave old rows or metadata in this page.
+  ++accessEpoch;++sourceRelationEpoch;
   selectedSource=null;sourceList=[];$('source-detail').hidden=true;
   $('check-source').replaceChildren();$('check-source').hidden=$('check-access').hidden=true;$('check-state').textContent='';
   $('source-list').replaceChildren();$('source-tables').replaceChildren();
   $('source-fields').replaceChildren();$('source-preview').replaceChildren();
   $('source-remarks')?.remove();$('source-relations')?.remove();
   const epoch=++sourceEpoch;sourceStatus(t('sourceLoading'));
-  try{sourceList=await api('/datasource/list');if(!sourceVisible||epoch!==sourceEpoch)return;
+  const owner=token;
+  try{
+    const available=await api('/datasource/list');
+    if(!sourceVisible||epoch!==sourceEpoch||!owner||owner!==token)return false;
+    if(!Array.isArray(available))throw new Error('sources');
+    sourceList=available;
     renderSourceList();renderAccessCheck();sourceStatus('');
-  }catch{if(epoch===sourceEpoch)sourceStatus(t('failed'),true);}
+    return true;
+  }catch(error){
+    if(sourceVisible&&epoch===sourceEpoch&&owner===token)sourceFailure(error,'sourceRefresh');
+    return false;
+  }
 }
 async function showDashboards(){
   if(controller)return;
@@ -1244,7 +1282,11 @@ document.addEventListener('agentsql:show-chat-settings',()=>{
   $('welcome').hidden=true;$('conversation').hidden=true;$('composer-wrap').hidden=true;
 });
 async function loadSource(source,restoreTableID=null){
-  selectedSource=source;const epoch=++sourceEpoch,relationEpoch=++sourceRelationEpoch;renderSourceList();sourceStatus(t('sourceLoading'));
+  if(!sourceVisible||!sourceList.includes(source)||!token)return;
+  selectedSource=source;
+  const owner=token,epoch=++sourceEpoch,relationEpoch=++sourceRelationEpoch;
+  const active=()=>sourceVisible&&owner===token&&selectedSource===source&&epoch===sourceEpoch;
+  renderSourceList();renderAccessCheck();sourceStatus(t('sourceLoading'));
   $('source-name').textContent=source.name;$('source-description').textContent=source.description||'';
   $('source-delete').hidden=true;
   $('source-select').hidden=true;$('source-select-form').hidden=true;
@@ -1266,8 +1308,9 @@ async function loadSource(source,restoreTableID=null){
     }catch{ /* An unavailable gateway does not expose an editable table set. */ }
   }
   try{
+    if(!active())return;
     const tables=await api('/datasource/tableList/'+encodeURIComponent(String(source.id)),{},'POST');
-    if(!sourceVisible||epoch!==sourceEpoch)return;
+    if(!active())return;
     if(managed)renderSourceRemarkTools(source);
     for(const table of tables){
       const group=node('div',undefined,'source-table-group');
@@ -1292,9 +1335,9 @@ async function loadSource(source,restoreTableID=null){
         valid:()=>sourceVisible&&relationEpoch===sourceRelationEpoch&&String(selectedSource?.id)===String(source.id)});
       if(sourceVisible&&relationEpoch===sourceRelationEpoch&&String(selectedSource?.id)===String(source.id))$('source-tables').before(relations);
     }
-    if(restoreTableID!==null){const restored=tables.find(table=>String(table.id)===String(restoreTableID));
+    if(active()&&restoreTableID!==null){const restored=tables.find(table=>String(table.id)===String(restoreTableID));
       if(restored)await loadSourceTable(source,restored);}
-  }catch{if(epoch===sourceEpoch)sourceStatus(t('failed'),true);}
+  }catch(error){if(active())sourceFailure(error,'sourceMetadata');}
 }
 function validSourceRemark(value){return [...value].length<=500&&!/[\u0000-\u001f\u007f-\u009f]/u.test(value);}
 async function saveSourceRemark(source,table,field,button){
@@ -1386,17 +1429,29 @@ async function openTableChoices(){
 }
 async function saveTableChoices(event){
   event.preventDefault();const source=selectedSource;if(!sourceVisible||!isAdmin||!['excel','pg','mysql'].includes(source?.type))return;
+  const owner=token,epoch=sourceEpoch;
+  const active=()=>sourceVisible&&owner===token&&epoch===sourceEpoch&&selectedSource===source;
+  let saved=false;
   const button=$('source-select-save');button.disabled=true;
   const tables=[...$('source-select-list').querySelectorAll('input[type=checkbox]:checked')].map(input=>({table_name:input.value,table_comment:''}));
   try{
     await api('/datasource/chooseTables/'+encodeURIComponent(String(source.id)),tables,'POST');
-    sourceList=await api('/datasource/list');
-    if(sourceVisible&&String(selectedSource?.id)===String(source.id)){
-      const refreshed=sourceList.find(item=>String(item.id)===String(source.id));
-      if(refreshed)await loadSource(refreshed);
-      sourceStatus(t('sourceSelectionSaved'));
+    if(!active())return;
+    saved=true;
+    const available=await api('/datasource/list');
+    if(!active())return;
+    if(!Array.isArray(available))throw new Error('sources');
+    sourceList=available;
+    const refreshed=sourceList.find(item=>String(item.id)===String(source.id));
+    if(!refreshed){await showSources();return;}
+    await loadSource(refreshed);
+    if(sourceVisible&&owner===token&&selectedSource===refreshed&&epoch+1===sourceEpoch&&!$('source-status').classList.contains('error'))sourceStatus(t('sourceSelectionSaved'));
+  }catch(error){
+    if(active()){
+      if(saved){$('source-detail').hidden=true;sourceStatus(t('selectionRefresh'),true);}
+      else sourceFailure(error,'sourceMetadata');
     }
-  }catch{sourceStatus(t('failed'),true);}finally{button.disabled=false;}
+  }finally{button.disabled=false;}
 }
 async function deleteSelectedSource(){
   const source=selectedSource;if(!isAdmin||!sourceVisible||!['excel','pg','mysql'].includes(source?.type)||
@@ -1419,13 +1474,17 @@ function renderPreview(result){
   }table.append(body);wrap.append(table);target.append(wrap);
 }
 async function loadSourceTable(source,table){
-  const epoch=++sourceEpoch;sourceStatus(t('sourceLoading'));
+  if(!sourceVisible||selectedSource!==source||!token)return;
+  const owner=token,epoch=++sourceEpoch;
+  const active=()=>sourceVisible&&epoch===sourceEpoch&&owner===token&&selectedSource===source;
+  let fallback='sourceMetadata';
+  sourceStatus(t('sourceLoading'));
   $('source-fields').replaceChildren();$('source-preview').replaceChildren();
-  for(const button of $('source-tables').querySelectorAll('.source-table'))button.classList.toggle('active',button.textContent===table.table_name);
+  for(const button of $('source-tables').querySelectorAll('.source-table'))button.classList.toggle('active',button.dataset.tableId===String(table.id));
   try{
     const id=encodeURIComponent(String(source.id)),tableID=encodeURIComponent(String(table.id));
     const fields=await api('/datasource/fieldList/'+id+'/'+tableID,{fieldName:''},'POST');
-    if(!sourceVisible||epoch!==sourceEpoch)return;
+    if(!active())return;
     for(const field of fields){const row=node('div',undefined,'source-field');row.append(node('strong',field.field_name),node('small',field.field_type));
       if(field.custom_comment)row.append(node('small',field.custom_comment));
       if(!field.checked)row.append(node('small',t('sourceFieldDisabled')));
@@ -1438,10 +1497,11 @@ async function loadSourceTable(source,table){
     if(!fields.length)$('source-fields').append(node('p',t('fieldEmpty'),'semantic-empty'));
     if(!table.checked){renderPreview({fields:[],data:[]});sourceStatus(t('sourceTableDisabled'));return;}
     if(fields.length&&fields.every(field=>!field.checked)){renderPreview({fields:[],data:[]});sourceStatus('');return;}
+    fallback='sourcePreviewError';
     const result=await api('/datasource/previewData/'+id,{table:{id:String(table.id),table_name:table.table_name}},'POST');
-    if(!sourceVisible||epoch!==sourceEpoch)return;
+    if(!active())return;
     renderPreview(result);sourceStatus('');
-  }catch{if(epoch===sourceEpoch)sourceStatus(t('failed'),true);}
+  }catch(error){if(active())sourceFailure(error,fallback);}
 }
 function semanticAction(label,callback){const button=node('button',label);button.type='button';button.onclick=callback;return button;}
 function openSemanticForm(item=null){

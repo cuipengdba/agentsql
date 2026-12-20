@@ -124,7 +124,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test native model settings and connection hints
-        run: node --test scripts/tests/chatbi-model-form.test.cjs scripts/tests/chatbi-login.test.cjs
+        run: node --test scripts/tests/chatbi-model-form.test.cjs scripts/tests/chatbi-login.test.cjs scripts/tests/chatbi-sources.test.cjs
       - name: Test native authorized-result chart mappings
         run: node --test scripts/tests/chatbi-chart.test.cjs
       - name: Test fixed metric intent in the native question form
