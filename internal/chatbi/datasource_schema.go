@@ -319,6 +319,11 @@ func (h *Handler) datasourceFields(w http.ResponseWriter, r *http.Request, p Pri
 // bounded SELECT. The client-provided table ID is only a legacy presence
 // check; neither it nor any submitted field or SQL text grants access.
 func (h *Handler) datasourcePreview(w http.ResponseWriter, r *http.Request, p Principal, token string) {
+	permissions, err := h.service.dataPermissionSnapshot(r.Context(), p.Workspace)
+	if err != nil {
+		failure(w, err)
+		return
+	}
 	var input struct {
 		Table struct {
 			ID        ID     `json:"id"`
@@ -405,6 +410,10 @@ func (h *Handler) datasourcePreview(w http.ResponseWriter, r *http.Request, p Pr
 	current, err := h.service.binding(r.Context(), p, ID(r.PathValue("id")))
 	if err != nil || current != binding {
 		failure(w, ErrGateway)
+		return
+	}
+	if err := h.service.dataPermissionUnchanged(r.Context(), p.Workspace, permissions); err != nil {
+		failure(w, err)
 		return
 	}
 	okay(w, map[string]any{"fields": result.Fields, "data": result.Data,

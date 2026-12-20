@@ -13,7 +13,7 @@ type embeddedSourceCandidate struct {
 	binding            Binding
 	revision           int64
 	digest             [32]byte
-	permissionSnapshot []DataPermissionRule
+	permissionSnapshot *accessSnapshot
 }
 
 // selectEmbeddedSource sends only current, gateway-visible sources to the

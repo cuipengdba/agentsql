@@ -287,9 +287,9 @@ class Workspace {
     }
     final version = response['version'];
     if (version is! String ||
-        !RegExp(r'^v?7\.(?:9|[1-9][0-9]{1,3})\.(?:0|[1-9][0-9]{0,5})$')
+        !RegExp(r'^v?(?:7\.(?:9|[1-9][0-9]{1,3})|8\.(?:[1-9]|10))\.(?:0|[1-9][0-9]{0,5})$')
             .hasMatch(version)) {
-      throw const Problem('此客户端需要 v7.9.0 或更高的 7.x 问数服务。请核对入口或使用匹配的客户端。');
+      throw const Problem('此客户端需要 v7.9 起的 7.x 或 v8.1 至 v8.10 系列问数服务。请核对入口或使用匹配的客户端。');
     }
     if (Platform.isIOS && int.parse(version.split('.')[1]) < 12) {
       throw const Problem('iOS 客户端需要 v7.12.0 或更高的 7.x 问数服务。请联系管理员升级。');

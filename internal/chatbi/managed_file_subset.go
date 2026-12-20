@@ -14,7 +14,7 @@ func (service *Service) schema(ctx context.Context, principal Principal, binding
 	return columns, err
 }
 
-func (service *Service) schemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, []DataPermissionRule, error) {
+func (service *Service) schemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, *accessSnapshot, error) {
 	columns, snapshot, _, err := service.gatewaySchemaWithPermissionSnapshot(ctx, principal, binding)
 	if err != nil {
 		return nil, nil, err
@@ -23,7 +23,10 @@ func (service *Service) schemaWithPermissionSnapshot(ctx context.Context, princi
 	if err != nil {
 		return nil, nil, err
 	}
-	visible, err := filterDatabaseSchema(binding, columns)
+	visible := columns
+	if snapshot.enterprise == nil {
+		visible, err = filterDatabaseSchema(binding, columns)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -41,7 +44,7 @@ func (service *Service) gatewaySchema(ctx context.Context, principal Principal, 
 	return columns, err
 }
 
-func (service *Service) gatewaySchemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, []DataPermissionRule, map[string]bool, error) {
+func (service *Service) gatewaySchemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, *accessSnapshot, map[string]bool, error) {
 	snapshot, err := service.dataPermissionSnapshot(ctx, principal.Workspace)
 	if err != nil {
 		return nil, nil, nil, err
@@ -49,11 +52,27 @@ func (service *Service) gatewaySchemaWithPermissionSnapshot(ctx context.Context,
 	if err := service.rolePrincipalUnchanged(ctx, principal, snapshot); err != nil {
 		return nil, nil, nil, err
 	}
-	rows, columnRules, err := applicableDataPermissions(snapshot, principal, binding)
+	ctx, managed, err := service.enterpriseAuthorize(ctx, principal, binding, snapshot.enterprise)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rows, columnRules, err := applicableDataPermissions(snapshot.rules, principal, binding)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	columns, err := service.Gateway.Schema(ctx, principal, binding)
+	if err == nil && managed != nil {
+		if columns, err = filterDatabaseSchema(binding, columns); err != nil {
+			return nil, nil, nil, err
+		}
+		if columns, err = filterDisabledTables(binding, columns); err != nil {
+			return nil, nil, nil, err
+		}
+		if columns, err = filterDisabledFields(binding, columns); err != nil {
+			return nil, nil, nil, err
+		}
+		columns, err = enterpriseSchema(columns, managed)
+	}
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -85,6 +104,14 @@ func (service *Service) gatewaySchemaWithPermissionSnapshot(ctx context.Context,
 	if err := service.rolePrincipalUnchanged(ctx, principal, snapshot); err != nil {
 		return nil, nil, nil, err
 	}
+	if managed != nil {
+		if _, _, err := service.enterpriseAuthorize(ctx, principal, binding, snapshot.enterprise); err != nil {
+			return nil, nil, nil, err
+		}
+		if err := service.dataPermissionUnchanged(ctx, principal.Workspace, snapshot); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	return columns, snapshot, blocked, nil
 }
 
@@ -93,7 +120,7 @@ func (service *Service) semanticSchema(ctx context.Context, principal Principal,
 	return columns, err
 }
 
-func (service *Service) semanticSchemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, []DataPermissionRule, error) {
+func (service *Service) semanticSchemaWithPermissionSnapshot(ctx context.Context, principal Principal, binding Binding) ([]Column, *accessSnapshot, error) {
 	columns, snapshot, err := service.schemaWithPermissionSnapshot(ctx, principal, binding)
 	if err != nil {
 		return nil, nil, err
@@ -121,7 +148,11 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 	if err := service.rolePrincipalUnchanged(ctx, principal, snapshot); err != nil {
 		return QueryData{}, err
 	}
-	rows, columnRules, err := applicableDataPermissions(snapshot, principal, binding)
+	ctx, managed, err := service.enterpriseAuthorize(ctx, principal, binding, snapshot.enterprise)
+	if err != nil {
+		return QueryData{}, err
+	}
+	rows, columnRules, err := applicableDataPermissions(snapshot.rules, principal, binding)
 	if err != nil {
 		return QueryData{}, err
 	}
@@ -140,7 +171,7 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 		}
 	}
 	effectiveBinding := binding
-	if len(rows)+len(columnRules) != 0 {
+	if managed != nil || len(rows)+len(columnRules) != 0 {
 		columns, checked, blocked, err := service.gatewaySchemaWithPermissionSnapshot(ctx, principal, binding)
 		if err != nil || !sameDataPermissionSnapshot(snapshot, checked) {
 			return QueryData{}, ErrGateway
@@ -157,6 +188,12 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 			}
 			if err != nil {
 				return QueryData{}, ErrGateway
+			}
+		}
+		if managed != nil {
+			sql, err = enterpriseRewrite(sql, managed)
+			if err != nil {
+				return QueryData{}, err
 			}
 		}
 		effectiveBinding, err = bindingWithPermissionColumns(binding, blocked)
@@ -176,7 +213,17 @@ func (service *Service) queryWithVariables(ctx context.Context, principal Princi
 	if err := authorizeDatabaseSelectedSQL(binding, sql); err != nil {
 		return QueryData{}, err
 	}
+	if managed != nil {
+		if err := service.dataPermissionUnchanged(ctx, principal.Workspace, snapshot); err != nil {
+			return QueryData{}, err
+		}
+	}
 	data, err := service.Gateway.Query(ctx, principal, binding, sql)
+	if err == nil && managed != nil {
+		if _, _, err := service.enterpriseAuthorize(ctx, principal, binding, snapshot.enterprise); err != nil {
+			return QueryData{}, err
+		}
+	}
 	if err != nil {
 		return QueryData{}, err
 	}

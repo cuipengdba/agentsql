@@ -7,6 +7,7 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { renderSourceRelations } from './source-relations.js';
+import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
 import { addMetricReviewLabels } from './metric-review.js';
 import { setupManagedMetrics } from './managed-metrics.js';
@@ -246,6 +247,8 @@ Object.assign(copy.en,{
   historyFailed:'History could not load. Start a new conversation or refresh later to retry.'
 });
 addMetricIntentLabels(copy);
+copy['zh-CN'].enterpriseNav='企业权限中心';
+copy.en.enterpriseNav='Enterprise access';
 const t=key=>copy[lang][key];
 copy.en.fileCountIncomplete='Cannot verify a complete row count. This option supports up to 999 visible rows or the lower gateway row limit. No total was returned.';
 copy['zh-CN'].fileCountIncomplete='文件行数统计最多支持 999 条可见记录，网关限额更低时以该限额为准。本次结果不完整，未返回总数。';
@@ -329,6 +332,8 @@ function clearConversation(){
 const assistants=setupAssistants({api,node,get:$,canOpen:()=>!controller});
 const qaDisplay={sql:true,log:true};
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
+const enterprise=setupEnterpriseAccess({api,t,node,get:$,canOpen:()=>!controller&&isAdmin&&!$('enterprise-nav').hidden,
+  session:()=>token,sources:()=>sourceList,language:()=>lang});
 const permissions=setupDataPermissions({api,t,node,get:$,canOpen:()=>!controller&&isAdmin});
 const metrics=setupManagedMetrics({api,t,node,get:$,canEdit:()=>isAdmin&&semanticVisible,
   session:()=>token,refresh:loadSemantics});
@@ -428,6 +433,7 @@ async function enter(signingIn=false){
   clearImportStage();$('source-import-form').reset();
   const requestToken=token;
   const user=await api('/user/info');
+  enterprise.hide();enterprise.setAdmin(false);
   if(!user?.id||!user.oid)throw new Error('profile');
   isAdmin=Boolean(user.isAdmin);
   const parameters=await api('/system/parameter/chat');
@@ -469,6 +475,7 @@ async function enter(signingIn=false){
   $('users-nav').hidden=!isAdmin;
   $('variables-nav').hidden=!isAdmin;
   $('permissions-nav').hidden=!isAdmin;
+  enterprise.setAdmin(user.isAdmin===true&&workspaces.some(w=>String(w.id)===String(user.oid)));
   $('models-nav').hidden=!isAdmin;
   assistants.setAdmin(isAdmin);
   chatSettings.setAdmin(isAdmin);
@@ -617,7 +624,7 @@ function clearModelView(){
   $('model-mapping-options').replaceChildren();$('model-setting-choice').replaceChildren();
   $('model-setting-workspace').replaceChildren();
 }
-function hideModels(){permissions.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
+function hideModels(){permissions.hide();enterprise.hide();modelWrite=null;modelProbe=null;clearModelView();$('model-select').replaceChildren();modelsVisible=false;modelsEpoch++;workspaceModelEpoch++;modelRevision=null;modelSelected='default';modelCatalog=[];modelCatalogActive=false;clearModelDiscovery();$('model-key').value='';$('model-mapping').hidden=true;$('workspace-model-settings').hidden=true;$('models').hidden=true;$('models-nav').classList.remove('active');}
 let modelWrite=null,modelProbe=null;
 function modelStatus(message,error=false){$('model-status').textContent=message;$('model-status').classList.toggle('error',error);}
 function clearModelDiscovery(){
@@ -771,19 +778,20 @@ async function loadModel(selected=modelSelected){
 }
 async function showModels(){
   if(controller||!isAdmin)return;
+  enterprise.hide();permissions.hide();
   dashboard.hide();assistants.hide();chatSettings.hide();hideUsers();hideVariables();closeMenu();
   sourceVisible=false;sourceEpoch++;$('sources').hidden=true;$('sources-nav').classList.remove('active');
   semanticVisible=false;$('semantics').hidden=true;$('semantics-nav').classList.remove('active');
   $('welcome').hidden=true;$('conversation').hidden=true;$('composer-wrap').hidden=true;
   modelsVisible=true;$('models').hidden=false;$('models-nav').classList.add('active');await loadModel();
 }
-async function showPermissions(){
+async function showPermissions(organization=false){
   if(controller||!isAdmin)return;
   dashboard.hide();assistants.hide();chatSettings.hide();hideUsers();hideVariables();hideModels();closeMenu();
   sourceVisible=false;sourceEpoch++;$('sources').hidden=true;$('sources-nav').classList.remove('active');
   semanticVisible=false;$('semantics').hidden=true;$('semantics-nav').classList.remove('active');
   $('welcome').hidden=true;$('conversation').hidden=true;$('composer-wrap').hidden=true;
-  await permissions.show();
+  if(organization)await enterprise.show();else await permissions.show();
 }
 function keyStatus(message,error=false){$('key-status').textContent=message;$('key-status').classList.toggle('error',error);}
 async function loadAPIKeys(){
@@ -1737,7 +1745,7 @@ async function open(id){
   }catch{if(epoch===conversationEpoch){clearConversation();status(t('failed'),true);}}
 }
 function loginFailure(reason){
-  token='';saveSession('');isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
+  token='';saveSession('');enterprise.hide();enterprise.setAdmin(false);isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
   $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
   $('login-error').textContent=t(reason);
 }
@@ -1764,7 +1772,7 @@ async function startWorkspace(restored){
   }finally{button.disabled=false;$('password').value='';}
 }
 $('login-form').onsubmit=event=>{event.preventDefault();void startWorkspace(false);};
-$('logout').onclick=async()=>{controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
+$('logout').onclick=async()=>{enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
 $('account-settings').onclick=()=>{$('account-form').reset();$('account-status').textContent='';$('account-dialog').showModal();};
 $('account-keys').onclick=()=>{keyStatus('');$('key-dialog').showModal();void loadAPIKeys();};
 $('key-close').onclick=()=>$('key-dialog').close();
@@ -1772,6 +1780,7 @@ $('key-create').onclick=async()=>{const button=$('key-create');button.disabled=t
 $('account-workspace').onchange=async event=>{
   const select=event.target,target=select.value;
   if(!target)return;
+  if(enterprise.visible())showQA();
   select.disabled=true;controller?.abort();clearConversation();status(t('workspaceSwitching'));
   try{
     await api('/user/ws/'+encodeURIComponent(target),undefined,'PUT');
@@ -1787,7 +1796,7 @@ $('account-form').onsubmit=async event=>{
   $('account-status').textContent='';
   try{
     await api('/user/pwd',{pwd:$('current-password').value,new_pwd:$('new-password').value},'PUT');
-    $('account-dialog').close();clearConversation();token='';saveSession('');
+    enterprise.hide();enterprise.setAdmin(false);$('account-dialog').close();clearConversation();token='';saveSession('');
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;$('login-error').textContent=t('passwordChanged');
   }catch{$('account-status').textContent=t('failed');}finally{submit.disabled=false;$('account-form').reset();}
 };
@@ -1882,6 +1891,7 @@ $('users-prev').onclick=()=>{if(userPage>1){userPage--;void loadUsers();}};
 $('users-next').onclick=()=>{if(userPage<userTotalPages){userPage++;void loadUsers();}};
 $('variables-nav').onclick=()=>{void showVariables();};
 $('permissions-nav').onclick=()=>{void showPermissions();};
+$('enterprise-nav').onclick=()=>{if(!$('enterprise-nav').hidden)void showPermissions(true);};
 $('models-nav').onclick=()=>{void showModels();};
 $('model-reload').onclick=()=>{void loadModel();};
 $('model-select').onchange=()=>{modelSelected=$('model-select').value;void loadModel(modelSelected);};
@@ -2069,7 +2079,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;

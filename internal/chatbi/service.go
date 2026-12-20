@@ -423,6 +423,25 @@ func (service *Service) binding(ctx context.Context, p Principal, id ID) (Bindin
 }
 
 func (service *Service) bindingSnapshot(ctx context.Context, p Principal, id ID) (Binding, int64, [32]byte, error) {
+	b, revision, digest, err := service.enrollmentBinding(ctx, p, id)
+	if err != nil {
+		return Binding{}, 0, [32]byte{}, err
+	}
+	state, err := service.Store.enterpriseRead(ctx, p.Workspace)
+	if err != nil {
+		return Binding{}, 0, [32]byte{}, ErrGateway
+	}
+	if state != nil {
+		if _, _, err := service.enterpriseAuthorize(ctx, p, b, state); err != nil {
+			return Binding{}, 0, [32]byte{}, ErrGateway
+		}
+	}
+	return b, revision, digest, nil
+}
+
+// The administrator must be able to preview new subjects before they have a
+// grant. This helper returns local configuration only, never business data.
+func (service *Service) enrollmentBinding(ctx context.Context, p Principal, id ID) (Binding, int64, [32]byte, error) {
 	if err := service.live(ctx, p); err != nil {
 		return Binding{}, 0, [32]byte{}, err
 	}
@@ -1041,7 +1060,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	}
 	revision++
 	stage := "metadata"
-	var permissionSnapshot []DataPermissionRule
+	var permissionSnapshot *accessSnapshot
 	var fingerprint string
 	run := func() error {
 		if onStart != nil {

@@ -10,7 +10,7 @@ import (
 // dataPermissionSnapshot is a local control-plane snapshot. Its rule items
 // must be checked again after gateway work; a policy changed during remote
 // execution cannot release a result calculated under a stale rule set.
-func (service *Service) dataPermissionSnapshot(ctx context.Context, workspace ID) ([]DataPermissionRule, error) {
+func (service *Service) dataPermissionSnapshot(ctx context.Context, workspace ID) (*accessSnapshot, error) {
 	if service == nil || service.Store == nil {
 		return nil, ErrGateway
 	}
@@ -18,10 +18,14 @@ func (service *Service) dataPermissionSnapshot(ctx context.Context, workspace ID
 	if err != nil {
 		return nil, ErrGateway
 	}
-	return rules, nil
+	state, err := service.Store.enterpriseRead(ctx, workspace)
+	if err != nil {
+		return nil, ErrGateway
+	}
+	return &accessSnapshot{rules: rules, enterprise: state}, nil
 }
 
-func (service *Service) dataPermissionUnchanged(ctx context.Context, workspace ID, prior []DataPermissionRule) error {
+func (service *Service) dataPermissionUnchanged(ctx context.Context, workspace ID, prior *accessSnapshot) error {
 	current, err := service.dataPermissionSnapshot(ctx, workspace)
 	if err != nil || !sameDataPermissionSnapshot(prior, current) {
 		return ErrGateway
@@ -29,7 +33,7 @@ func (service *Service) dataPermissionUnchanged(ctx context.Context, workspace I
 	return nil
 }
 
-func sameDataPermissionSnapshot(left, right []DataPermissionRule) bool {
+func sameDataPermissionSnapshot(left, right *accessSnapshot) bool {
 	return reflect.DeepEqual(left, right)
 }
 
@@ -53,8 +57,19 @@ func hasActiveRolePermission(rules []DataPermissionRule) bool {
 // Role-targeted results must be tied to the identity revision used to select
 // their effective rule. A membership change during gateway work is a denial,
 // even if the rule record itself has not changed.
-func (service *Service) rolePrincipalUnchanged(ctx context.Context, principal Principal, rules []DataPermissionRule) error {
-	if !hasActiveRolePermission(rules) {
+func (service *Service) rolePrincipalUnchanged(ctx context.Context, principal Principal, rules *accessSnapshot) error {
+	if rules == nil {
+		return ErrGateway
+	}
+	if rules.enterprise != nil {
+		if principal.EmbeddedApp != "" || principal.VisitorScope != "" {
+			return ErrGateway
+		}
+		if err := service.live(ctx, principal); err != nil {
+			return ErrGateway
+		}
+	}
+	if !hasActiveRolePermission(rules.rules) {
 		return nil
 	}
 	current, _, err := service.Store.User(ctx, principal.User.ID)

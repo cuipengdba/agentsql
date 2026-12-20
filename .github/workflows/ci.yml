@@ -130,7 +130,7 @@ jobs:
       - name: Test fixed metric intent in the native question form
         run: node --test scripts/tests/chatbi-metric-intent.test.cjs
       - name: Test private BI screen generation and fail-closed refresh
-        run: node --test scripts/tests/chatbi-bi-screen.test.cjs scripts/tests/chatbi-dashboard-state.test.cjs
+        run: node --test scripts/tests/chatbi-bi-screen.test.cjs scripts/tests/chatbi-enterprise-access.test.cjs scripts/tests/chatbi-dashboard-state.test.cjs
       - name: Test metric publication and restore review
         run: node --test scripts/tests/chatbi-metric-review.test.cjs
       - name: Reject binder bundles without an independent trust anchor
@@ -253,6 +253,10 @@ jobs:
           export PGPORT PGPASSWORD="$POSTGRES_PASSWORD" AGENTSQL_MOBILE_TEST_POSTGRES=isolated
           go test -timeout 4m -count=1 -v -run '^TestMobileSharedViewerPostgres$' ./internal/chatbi | tee "$RUNNER_TEMP/mobile-share.log"
           grep -q '^--- PASS: TestMobileSharedViewerPostgres ' "$RUNNER_TEMP/mobile-share.log"
+          docker exec "$id" createdb -U postgres fixture
+          export AGENTSQL_ENTERPRISE_PG_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$PGPORT/fixture?sslmode=disable"
+          go test -timeout 4m -count=1 -v -run '^TestEnterpriseAccessPostgres$' ./internal/adminapi | tee "$RUNNER_TEMP/enterprise-access.log"
+          grep -q '^--- PASS: TestEnterpriseAccessPostgres ' "$RUNNER_TEMP/enterprise-access.log"
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'

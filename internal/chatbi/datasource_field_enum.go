@@ -23,7 +23,7 @@ func (h *Handler) datasourceFieldEnum(w http.ResponseWriter, r *http.Request, p 
 		failure(w, err)
 		return
 	}
-	columns, err := h.service.semanticSchema(r.Context(), p, binding)
+	columns, permissions, err := h.service.semanticSchemaWithPermissionSnapshot(r.Context(), p, binding)
 	if err != nil {
 		failure(w, err)
 		return
@@ -98,6 +98,10 @@ func (h *Handler) datasourceFieldEnum(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	if err := h.service.bindingUnchanged(r.Context(), p, binding, revision, digest); err != nil {
+		failure(w, err)
+		return
+	}
+	if err := h.service.dataPermissionUnchanged(r.Context(), p.Workspace, permissions); err != nil {
 		failure(w, err)
 		return
 	}

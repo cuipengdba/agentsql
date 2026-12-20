@@ -334,6 +334,12 @@ The [v4.26.0 acceptance matrix](v4.26.0-matrix.md) documents verified chart, ana
 
 ## Operations and troubleshooting notes
 
+### v8.1.0 · Enterprise data access center
+
+The Q&A enterprise access center assigns approved tables in a dedicated PostgreSQL workspace to users, roles, departments and their descendants. Preview personal, department or subtree row scopes before applying, revoking and auditing grants.
+
+Start in a dedicated test workspace. Bind PostgreSQL for each member and grant the necessary read-only tables and columns at the gateway. In Enterprise access, create departments and roles, map members to employee identifiers, register tables and text isolation columns, then select recipients, row scopes and tables. Subtree recipients include descendant members. Row scopes use each member's own department as the root. Preview, confirm and check with ordinary accounts from two departments. To revoke, remove the grant, preview and apply. Enrollment sets the entire workspace to default deny, including administrators. Removing the final grant does not reopen access. This applies to bound Q&A users. Shared MCP keys do not identify employees.
+
 ### v7.20.10 · Report access and core regression
 
 Dashboard switches and closure clear old cards. Failed reads clear prior content. Screen configuration exports recheck saved revisions and current permissions.

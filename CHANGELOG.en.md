@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.1.0]
+
+- The Q&A enterprise access center assigns approved tables in a dedicated PostgreSQL workspace to users, roles, departments and their descendants. Preview personal, department or subtree row scopes before applying, revoking and auditing grants.
+
 ## [v7.20.10]
 
 - Dashboard switches and closure clear old cards. Failed reads clear prior content. Screen configuration exports recheck saved revisions and current permissions.
