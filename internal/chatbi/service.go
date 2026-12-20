@@ -1271,6 +1271,9 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 			record.Error = gatewayQueryShapeMessage
 			record.ErrorCode = gatewayQueryShapeCode
 		}
+		if record.ErrorCode == "" {
+			record.ErrorCode = questionFailureCode(runErr)
+		}
 		record.ErrorStage = stage
 		record.SQL = ""
 		record.SQLAnswer = ""

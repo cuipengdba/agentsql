@@ -33,7 +33,7 @@ function element() {
   };
 }
 
-async function fixture({catalog=[item], current=null, start, ask}={}) {
+async function fixture({catalog=[item], current=null, start, ask, stream, reload}={}) {
   const {setupMetricIntent,addMetricIntentLabels} = await prompts;
   const els = new Map([...markup.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1],element()]));
   const $ = id => { assert.ok(els.has(id),'Missing UI element '+id); return els.get(id); };
@@ -51,11 +51,12 @@ async function fixture({catalog=[item], current=null, start, ask}={}) {
     calls.push({route,body});
     if (route === '/chat/start') return start ? start() : {id:'17'};
     if (route.endsWith('/ask')) return ask ? ask() : {};
-    if (route.endsWith('/with_data')) return {};
+    if (route.endsWith('/with_data')) return reload ? reload() : {};
     throw new Error('Unexpected route '+route);
   };
   const fetch = async (url,options) => {
     calls.push({route:url,body:JSON.parse(options.body)});
+    if(stream)return stream();
     let sent=false;
     const value=new TextEncoder().encode('data: {"type":"finish"}\n\n');
     return {ok:true,body:{getReader:()=>({read:async()=>{
@@ -68,7 +69,7 @@ async function fixture({catalog=[item], current=null, start, ask}={}) {
   const mount = new Function('setupMetricIntent','$','node','api','fetch','initial',
     "'use strict';const apiRoot='', t=x=>x, status=(msg)=>{$('status').textContent=msg;};"+
     "let token='fixture', current=initial, controller=null, conversationEpoch=0, conversationTarget=null;"+
-    "const dashboard={setRecords(){}},history=async()=>{},show=()=>{};"+
+    "const dashboard={setRecords(){}},history=async()=>{},show=()=>{},loginFailure=key=>{token='';status(key);};"+
     section('function askFailureText(', 'copy.en.queryShapeUnsupported=')+
     section('function clearConversation(){', 'const assistants=setupAssistants(')+
     section('let metricEpoch=0;', 'async function loadSuggestions(){')+
@@ -211,4 +212,31 @@ test('late responses preserve a new draft and failures never trigger free-form f
   await stale.submit();await stale.click('use');
   assert.deepEqual(stale.calls.map(c=>c.route),['/agentsql/metrics/'+item.id+'/ask']);
   assert.equal(stale.input.value,custom);
+});
+
+test('failed Q&A preserves the draft, releases no partial stream and never echoes server diagnostics',async()=>{
+  const data=(...parts)=>({ok:true,body:{getReader:()=>({
+    read:async()=>parts.length?{value:new TextEncoder().encode(parts.shift()),done:false}:{done:true}
+  })}});
+  for(const [stream,expected] of [
+    [()=>({ok:false,status:401}),'sessionExpired'],
+    [()=>({ok:false,status:403}),'askGatewayFailed'],
+    [()=>({ok:false,status:502}),'askModelFailed'],
+    [()=>data('data:{"type":"id"}\n\n'),'askInterrupted'],
+    [()=>data('data:{"type":"error","code":"model_failed","content":"hidden"}\n\n'),'askModelFailed'],
+    [()=>data('data:{"type":"error","code":"file_count_incomplete"}\r\n\r\n'),'fileCountIncomplete'],
+    [()=>data('data:{"type":"error","code":"hidden"}\n\n'),'askUnconfirmed']
+  ]){
+    const f=await fixture({catalog:[],stream});
+    await f.submit();
+    assert.equal(f.$('status').textContent,expected);
+    assert.equal(f.input.value,custom);
+    assert(!f.calls.some(c=>c.route.endsWith('/with_data')));
+    assert.equal(f.$('send').disabled,false);
+  }
+  const f=await fixture({catalog:[],stream:()=>data('data:{"type":"finish"}\r','\n\r','\n'),
+    reload:async()=>{throw Object.assign(new Error('hidden'),{status:503});}});
+  await f.submit();
+  assert.equal(f.$('status').textContent,'askReload');
+  assert.equal(f.input.value,custom);
 });
