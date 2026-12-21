@@ -69,6 +69,9 @@ func (s *Service) privateScreen(ctx context.Context, p Principal, id string) (Da
 	if _, err := s.Store.get(ctx, dashboardShareKey(p, id), new(DashboardShare)); !errors.Is(err, ErrNotFound) {
 		return Dashboard{}, guardedReference{}, ErrNotFound
 	}
+	if grant, _, err := s.Store.readScreenLink(ctx, p.Workspace, id); err != nil || grant.live(id, revision, digest) {
+		return Dashboard{}, guardedReference{}, ErrNotFound
+	}
 	d.Revision = revision
 	return d, guardedReference{k, digest}, nil
 }
@@ -239,7 +242,18 @@ func (h *Handler) appendScreen(w http.ResponseWriter, r *http.Request, p Princip
 	board.Updated = time.Now().UTC()
 	key := dashboardKey(p, id)
 	write := screenWrite{key, board, in.Revision}
-	if err := h.service.Store.screenCommit(ctx, p, []screenWrite{write}, refs, []objectKey{dashboardShareKey(p, id)}, action, id); err != nil {
+	absent := []objectKey{dashboardShareKey(p, id)}
+	grant, ref, err := h.service.Store.readScreenLink(ctx, p.Workspace, id)
+	if err != nil || grant.valid(id) && grant.View.DashboardRevision == in.Revision {
+		failure(w, ErrConflict)
+		return
+	}
+	if grant.View.Revision > 0 {
+		refs = append(refs, ref)
+	} else {
+		absent = append(absent, screenLinkKey(p.Workspace, id))
+	}
+	if err := h.service.Store.screenCommit(ctx, p, []screenWrite{write}, refs, absent, action, id); err != nil {
 		failure(w, err)
 		return
 	}

@@ -288,4 +288,70 @@ func TestEnterpriseAccessPostgres(t *testing.T) {
 		require.ElementsMatch(t, strings.Split(tc.want, ""), got)
 		t.Logf("%s -> %s: %d rows", tc.subject, tc.scope, len(got))
 	}
+	// Two independently authorized people can share a screen without ever
+	// replaying the owner's rows. Each read remains a fresh delegated query.
+	policy["members"] = []any{
+		map[string]any{"user_id": "2", "department_id": "east", "person_key": "B", "role_ids": []string{"lead"}},
+		map[string]any{"user_id": "1", "department_id": "east", "person_key": "A", "role_ids": []string{}},
+	}
+	policy["grants"] = []any{
+		map[string]any{"subject_type": "user", "subject_id": "2", "template_id": "sales-scope"},
+		map[string]any{"subject_type": "user", "subject_id": "1", "template_id": "sales-scope"},
+	}
+	managed := map[string]any{"revision": 5, "policy": policy}
+	var digest struct {
+		Digest string `json:"digest"`
+	}
+	require.NoError(t, json.Unmarshal(post(managerToken, "enterprise/access/preview", managed, 200), &digest))
+	managed["confirm_workspace_lock"], managed["digest"] = true, digest.Digest
+	post(managerToken, "enterprise/access/commit", managed, 200)
+	consumer, err := service.Identity.Verify(ctx, userToken)
+	require.NoError(t, err)
+	sourceChat, err := service.Start(ctx, consumer, "10", "turnover", 0)
+	require.NoError(t, err)
+	record, err := service.Ask(ctx, consumer, sourceChat.ID, "turnover", func(c context.Context) error { _, e := service.Identity.Verify(c, userToken); return e }, nil)
+	require.NoError(t, err)
+	require.Len(t, record.Data.Data, 1)
+	require.Equal(t, "B", record.Data.Data[0]["employee"])
+	var board chatbi.Dashboard
+	require.NoError(t, json.Unmarshal(post(userToken, "agentsql/appendable-dashboards", map[string]any{"name": "Sales", "cards": []any{map[string]any{"kind": "table", "title": "Revenue", "record_id": record.ID, "span": 1}}}, 200), &board))
+	var issued struct {
+		ID string `json:"link_id"`
+	}
+	path := "agentsql/dashboards/" + board.ID
+	require.NoError(t, json.Unmarshal(post(userToken, path+"/link", map[string]any{"revision": 0, "dashboard_revision": 1, "ttl_hours": 1, "viewers": []string{"1"}}, 200), &issued))
+	getView := func(method, token, path string, want int) json.RawMessage {
+		t.Helper()
+		r := httptest.NewRequest(method, "/api/v1/"+path, nil)
+		r.Header.Set("X-SQLBOT-TOKEN", "Bearer "+token)
+		response := httptest.NewRecorder()
+		clientHandler.ServeHTTP(response, r)
+		require.Equal(t, want, response.Code, response.Body.String())
+		if want != 200 {
+			return nil
+		}
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &envelope))
+		return envelope.Data
+	}
+	verifyRecipient := func(data json.RawMessage) {
+		t.Helper()
+		require.NotContains(t, string(data), "record_id")
+		require.NotContains(t, string(data), "SELECT")
+		var view chatbi.SharedDashboardView
+		require.NoError(t, json.Unmarshal(data, &view))
+		result := view.Results[board.Cards[0].ID]
+		require.Len(t, result.Data, 1)
+		require.Equal(t, "A", result.Data[0]["employee"])
+		require.Positive(t, result.AuditID)
+		require.NotEqual(t, record.Data.AuditID, result.AuditID)
+	}
+	linkPath := "agentsql/shared-links/" + issued.ID
+	getView("GET", userToken, linkPath, 404)
+	verifyRecipient(getView("GET", managerToken, linkPath, 200))
+	t.Log("shared screen executed with recipient's own identity and row filter")
+	getView("DELETE", userToken, path+"/link?revision=1", 200)
+	getView("GET", managerToken, linkPath, 404)
 }

@@ -1,7 +1,7 @@
 import { setupBIScreen, canPresent } from './bi-screen.js';
 import { chartSeries, renderChart, pieAllowed } from './chart.js';
 
-export function setupDashboard({ api, t, node, get }) {
+export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
   let metricVersions = {};
   const $ = get;
@@ -59,8 +59,15 @@ export function setupDashboard({ api, t, node, get }) {
   const sharedPanel = node('section', undefined, 'dashboard-shared'); sharedPanel.hidden = true;
   $('dashboard-editor').after(sharedPanel);
   let shareEpoch = 0;
+  const privateLink=setupScreenLinks?.({api,node,toolbar,active:()=>active,selected:()=>selected,closeSharing,status});
+  if(privateLink)document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&active){
+      if(!sharedPanel.hidden)status(label('shareUnavailable'),true);
+      closeSharing();
+    }
+  });
   function closeSharing() {
-    shareEpoch++;
+    shareEpoch++;privateLink?.clear();
     sharePanel.hidden = true;
     shareLink.hidden = true; shareLink.removeAttribute('href');
     saveShare.onclick = null; saveShare.disabled = false;
@@ -69,6 +76,7 @@ export function setupDashboard({ api, t, node, get }) {
     viewerInput.value = '';
   }
   function sharingLabels() {
+    privateLink?.language();
     shareButton.textContent = label('share');
     viewerInput.placeholder = label('viewers');
     viewerInput.setAttribute('aria-label', label('viewers'));
@@ -112,25 +120,38 @@ export function setupDashboard({ api, t, node, get }) {
       };
     } catch { if (active && epoch === shareEpoch) status(t('failed'), true); }
   };
-  async function openShared(id) {
+  async function openShared(id,source='legacy') {
     if (!active) return;
     clearEditor();
-    if (!/^[a-f0-9]{32}$/.test(id)) { status(label('shareUnavailable'), true); return; }
+    const linked=source==='link',validID=linked?/^[a-f0-9]{64}$/:/^[a-f0-9]{32}$/;
+    if(typeof id!=='string'||!validID.test(id)){status(label('shareUnavailable'),true);return;}
     const epoch = shareEpoch;
     sharedPanel.hidden = false;
     status(t('reading'));
     try {
-      const view = await api('/agentsql/shared-dashboards/' + id);
+      const view = await api((linked?'/agentsql/shared-links/':'/agentsql/shared-dashboards/') + id);
       if (!active || epoch !== shareEpoch) return;
-      if (view.id !== id) throw Error('dashboard');
+      if(view.id!==id.slice(0,32))throw Error('dashboard');
+      if(linked&&(!Array.isArray(view.cards)||!view.cards.length||view.cards.length>6||
+         new Set(view.cards.map(card=>card.id)).size!==view.cards.length))throw Error('screen');
       const title = node('h2', view.name);
       const refresh = node('button', label('sharedRefresh')); refresh.type = 'button';
-      refresh.onclick = () => { void openShared(id); };
+      refresh.onclick = () => { void openShared(id,source); };
       sharedPanel.append(title, refresh);
       for (const card of view.cards || []) {
         const shell = node('article', undefined, 'dashboard-card');
         shell.append(node('h3', card.title));
         const data = view.results?.[card.id];
+        if(linked){
+          if(!data||data.truncated||!Array.isArray(data.data)||data.data.length>100||
+             !Array.isArray(data.fields)||data.fields.length<2||data.fields.length>8||
+             !(typeof data.audit_id==='string'||Number.isSafeInteger(data.audit_id))||
+             !/^[1-9][0-9]{0,18}$/.test(String(data.audit_id)))throw Error('projection');
+          const series=card.kind!=='table'&&chartSeries(data);
+          shell.append(series&&['bar','line'].includes(card.kind)?renderChart(series,card.kind):renderTable(data));
+          shell.append(node('small',t('audit')+' #'+data.audit_id,'dashboard-audit'));
+          sharedPanel.append(shell);continue;
+        }
         const series = data && chartSeries(data, card.chart_selection);
         if (series && (card.kind !== 'pie' || pieAllowed(series))) {
           shell.append(renderChart(series, card.kind));
@@ -431,6 +452,6 @@ export function setupDashboard({ api, t, node, get }) {
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();
     },
-    language() { if (active) { listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); renderList(); renderTabs(); renderCards(); renderRecordChoices(); } }
+    language() { if (active) { privateLink?.language(); listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); renderList(); renderTabs(); renderCards(); renderRecordChoices(); } }
   };
 }

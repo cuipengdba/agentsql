@@ -366,7 +366,19 @@ Select **Generate BI screen** below a completed personal answer with an audit ID
 
 Each screen holds up to six cards. The picker lists up to 50 unshared, single-page personal screens with one to five standard tables, bar charts or line charts. Custom chart selections and duplicate records are ineligible. Saving sends record references, titles and layout settings. The server rechecks access. Opening or refreshing the screen runs and audits the queries again under current permissions. Reload the list and make a fresh selection after a revision conflict.
 
+## v8.9 Share a screen with a private link or QR code
+
+Open a saved personal screen in **Dashboards** and select **Private link and QR**. Enter one to eight other member IDs in the same workspace and a whole number of hours from 1 to 168. Select **Create link**. Copy the link or use the locally generated QR code.
+
+Recipients must sign in and have their own datasource binding and read permission. Each view runs and audits a new query using the recipient's current permissions. Only standard single-page screens with direct PostgreSQL projections of two to eight columns from one table are supported. The limit is 100 rows. Queries with their own filters, aggregates and knowledge-library records are excluded. Editing the saved screen, rotating the link, revoking access or reaching expiry invalidates the previous link. Manage existing member shares separately.
+
 ## Operations and troubleshooting notes
+
+### v8.9.0 · Share by link and QR code
+
+Share a personal BI screen with named members through a time-limited link or a locally generated QR code. Each recipient must sign in. Every view runs and audits queries with the recipient’s current permissions.
+
+Select one to eight members of the same workspace in Dashboards. Links support eligible PostgreSQL single-table detail queries, last up to seven days and can be revoked early.
 
 ### v8.8.0 · Personal BI from Q&A
 
