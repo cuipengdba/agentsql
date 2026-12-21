@@ -79,7 +79,11 @@ func (resolver *Resolver) resolve(policies []model.Policy, level string, allowRo
 				len(parts) != 2 || parts[0] == "" || parts[1] == "" || parts[0] == "*" || parts[1] == "*" {
 				return nil, fmt.Errorf("resolve policy at position %d: row filter requires an exact B2 table allow", index)
 			}
-			if _, err := rowfilter.CompilePredicate(*stored.RowFilter); err != nil {
+			if rowfilter.IsMCPScope(stored.RowFilter) {
+				if _, err := rowfilter.ParseMCPScope(*stored.RowFilter); err != nil || level != "readonly" || stored.AgentID == "" || stored.DatasourceID == "" {
+					return nil, fmt.Errorf("resolve policy at position %d: invalid MCP row scope", index)
+				}
+			} else if _, err := rowfilter.CompilePredicate(*stored.RowFilter); err != nil {
 				return nil, fmt.Errorf("resolve policy at position %d: unsupported row filter: %w", index, err)
 			}
 		}

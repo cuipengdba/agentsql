@@ -75,6 +75,10 @@ func (run *pipelineRun) processColumnAuthorizedSelect(
 		},
 		Observe: observePhase,
 	}
+	if err := run.bindMCPScope(lockedContext, &columnRequest); err != nil {
+		_ = snapshot.Close()
+		return run.finish(ctx, err)
+	}
 	if run.pipeline.preview != nil && run.request.ManagedPreviewScope != "" &&
 		run.request.MCPTool == "query" && run.request.DelegatedBindingID != "" && run.request.DelegatedUserID != "" &&
 		run.request.DelegatedTenantID == run.agent.TenantID && run.agent.TaskGrantID == "" && run.agent.Level == "readonly" &&
@@ -156,6 +160,9 @@ func (run *pipelineRun) processColumnAuthorizedSelect(
 	}
 	if err := run.checkTaskReadGrant(ctx); err != nil {
 		return run.finishOutcome(ctx, err)
+	}
+	if columnRequest.CheckMCPScope != nil && columnRequest.CheckMCPScope(ctx) != nil {
+		return run.finish(ctx, &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported})
 	}
 	result := cloneQueryResult(*run.response.Result)
 	run.response.Result = &result

@@ -36,6 +36,7 @@ Patches focus on regression testing. Enterprise access leads the next feature se
 | v8.8.0 | Personal BI from Q&A | Turn permitted results into an editable personal dashboard |
 | v8.9.0 | Share by link and QR code | Authenticate recipients and enforce expiry, current access and revocation |
 | v8.10.0 | Enterprise BI catalog | Submit personal dashboards for approval, publish to menus, withdraw and retest |
+| v8.10.1 | MCP row access by user and role | Limit delegated queries by user and role, then verify revocation and audit events |
 
 ## v7.0.0–v7.20.0 mobile and web onboarding plan
 

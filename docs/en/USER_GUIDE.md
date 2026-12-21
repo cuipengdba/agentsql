@@ -313,7 +313,7 @@ v3.4.0 verified B2 column authorization only for restricted single-table `SELECT
 
 ### `row_filter`
 
-`row_filter` does not yet enforce rows. The current candidate rejects new policies containing this field. If a legacy row-filter policy matches, policy resolution and B2 column authorization fail closed instead of executing without the filter. This is not supported row-level security and must not be configured, advertised, or used in place of database RLS or security views.
+PostgreSQL B2 supports restricted static row conditions on exact table allows. Since v8.10.1, a dedicated read-only Agent can restrict rows by current gateway user and role for single-table HTTP MCP queries. Missing credentials, failed column binding and conflicting scopes deny access. See the [MCP integration guide](INTEGRATIONS.md).
 
 ### Usage boundary of temporary read-only authorization `/task-read-grants` (v1.0.0)
 
@@ -329,7 +329,7 @@ Authorization list shows `已用 / 上限`; budget is atomically deducted after 
 
 ### MCP user identity delegation (v1.0.0 optional)
 
-After enabling `mcp.delegation.require_human_token: true` and keeping the console open, people with `query.execute` can issue short-term delegation tokens by Agent ID on this page. The page is only displayed once; the token is valid for up to 30 minutes, is limited to HTTP MCP calls of the specified Agent, cannot access the console API, and cannot replace the Agent Key. The client must send the Agent Key and `X-AgentSQL-User-Authorization` request headers respectively. The token becomes invalid immediately after the user logs out, deactivates, or loses query permission; the stateful MCP session needs to be reinitialized after a user change. Issuance of write management audit, token is not delivered when audit is unavailable. Dual identity mode is currently not available for B5, `request_approval` and `execute_approved`. For configuration examples and request headers, see [MCP Access Guide ](INTEGRATIONS.md).
+After enabling `mcp.delegation.require_human_token: true` and keeping the console open, people with `query.execute` can issue short-term delegation tokens by Agent ID on this page. The page is only displayed once; the token is valid for up to 30 minutes, is limited to HTTP MCP calls of the specified Agent, cannot access the console API, and cannot replace the Agent Key. The client must send the Agent Key and `X-AgentSQL-User-Authorization` request headers respectively. The token becomes invalid immediately after the user logs out, deactivates, or loses query permission; the stateful MCP session needs to be reinitialized after a user change. Issuance of write management audit, token is not delivered when audit is unavailable. Tables with an MCP person scope support only controlled reads and exclude B5 and approval execution. For configuration examples and request headers, see [MCP Access Guide ](INTEGRATIONS.md).
 
 ## 7. Rule `/rules`
 
@@ -851,7 +851,7 @@ The only external benchmark caliber currently archived is: memory fake executor,
 
 - Denied without authorization by default; Agent × data source policy must be created explicitly.
 - Pre-rejections such as missing `reason`, using `query` to write statements, SQL parsing failure at the tool layer, etc. occur before entering the pipeline, and there is no guarantee that every failure will be audited.
-- Custom rules only record configuration and do not enter the execution engine; `row_filter` is not executed, new policies are rejected by the current candidate, and matching legacy policies fail closed.
+- Custom rules record configuration only. PostgreSQL B2 enforces `row_filter` only in the limited scenarios above.
 - The data source does not have fields for SSL mode, CA, client certificate, connection timeout, or DSN additional parameters.
 - R005 estimates the alarm by EXPLAIN during the normal production dynamic phase, and supplements the alarm when the common execution and PostgreSQL column-level authorization paths actually trigger `row_limit` truncation.
 - Approval will not automatically execute SQL; the original Agent can execute a single seal request based on the unexpired approval document number, and re-verify the current permissions and rules during execution.

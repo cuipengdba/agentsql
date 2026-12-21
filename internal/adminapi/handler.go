@@ -30,6 +30,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/policy"
 	"github.com/cuipengdba/agentsql/internal/rbac"
+	"github.com/cuipengdba/agentsql/internal/rowfilter"
 	"github.com/cuipengdba/agentsql/internal/store"
 	"github.com/rs/zerolog"
 )
@@ -1399,6 +1400,12 @@ func (handler *Handler) validateRowFilterDatasource(ctx context.Context, input p
 	if err != nil || datasource.DBType != "postgres" {
 		return fmt.Errorf("row filters require a PostgreSQL datasource")
 	}
+	if rowfilter.IsMCPScope(input.RowFilter) {
+		agent, err := handler.deps.Runtime.Store.Agents().Get(ctx, input.AgentID)
+		if err != nil || agent.Level != "readonly" || agent.TenantID != datasource.TenantID {
+			return fmt.Errorf("MCP scope needs a dedicated read-only Agent")
+		}
+	}
 	return nil
 }
 
@@ -1556,6 +1563,12 @@ func (handler *Handler) policiesUpdate(writer http.ResponseWriter, request *http
 		return
 	}
 	input.ID = request.PathValue("id")
+	// A generic editor omitting row_filter must never remove a person boundary.
+	hadScope, wantsScope := rowfilter.IsMCPScope(current.RowFilter), rowfilter.IsMCPScope(input.RowFilter)
+	if (hadScope || wantsScope) && (!wantsScope || current.RowFilter != nil && !hadScope || current.Action != "allow" || current.ObjectType != "table" || current.AgentID != input.AgentID || current.DatasourceID != input.DatasourceID || current.ObjectName != input.ObjectName || current.Columns != nil || current.RelationBindingID != nil || current.LegacyUnrepresentable) {
+		handler.fail(writer, http.StatusConflict, "cannot replace or move a row access boundary")
+		return
+	}
 	if current.LegacyUnrepresentable && input.Columns != nil && input.ColumnPermissions == nil {
 		handler.fail(writer, http.StatusConflict, "legacy columns cannot represent the current policy")
 		return

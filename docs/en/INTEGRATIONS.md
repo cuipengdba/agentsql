@@ -70,6 +70,34 @@ Starting from v1.1.0, approval application and execution, and B5 cross-request s
 
 Process restart will not restore go-sdk's memory transport session. Requests carrying the old `Mcp-Session-Id` will receive an HTTP 404 with `Mcp-Session-Expired: 1`; the client should discard the old ID and retry `initialize`. The new session will not read events from the old session.
 
+### MCP row access by user and role (v8.10.1)
+
+One sales assistant can share an Agent across users. A salesperson sees their own orders and an East region manager sees orders for that region. Each person needs a separate credential. A fixed Agent Key alone cannot identify a person. Have the application backend acquire and forward credentials per user. Keep credentials out of model input and tool arguments.
+
+1. Create a dedicated read-only Agent in isolation and withhold its key. Connect to PostgreSQL 16 with a read-only database account. Enable `column_authorization.enabled` and confirm B2 column authorization works. Grant and bind the required output and reference columns on one physical table. A row scope grants no additional columns.
+2. Use the delegation procedure above. This deployment-wide switch affects existing clients, so confirm they can send both credentials. Alternatively use the OAuth endpoint below with an access token issued for this resource. The gateway checks the local account and its current effective roles, including inherited roles, in the same tenant. Q&A roles, display names and client-supplied departments cannot establish identity.
+3. In Policies, choose an existing table allow for `sales.orders` and open MCP row scope. Preserve existing static filters as separate rules. Never grant temporary unrestricted access on a live table for setup. Replace the example IDs below with the real gateway user and role IDs. Preview simulates your inputs without running SQL. Review, queue and confirm serial submission. Reload if the revision conflicts.
+4. Run the query below with separate credentials and compare results and audit IDs. Reinitialize stateful sessions when switching users. Revoke the sales role, repeat the request and verify that no rows are delivered. Before removing protection, pause the Agent or revoke its key and check overlapping allows. Deleting the policy can expose access through another allow. Isolate the Agent and back up metadata before a downgrade.
+
+![Row scope settings in the Chinese console with simulated data](../screenshots/mcp-row-scope-zh.png)
+
+| Setting | Example | Result |
+| --- | --- | --- |
+| Tenant column and value | `tenant_code`, `ACME` | All scopes stay within ACME |
+| Owner column and user mapping | `owner_id`, `alice` → `E101` | Own rows must belong to E101 |
+| Own rows | `sales` → `self` | Missing employee mapping denies access |
+| Fixed role | `east` → `region` equals `EAST` | East region with no employee mapping required by default. A personal restriction can narrow this to own rows |
+
+```sql
+SELECT order_id FROM sales.orders
+WHERE status = 'paid' OR status = 'shipped'
+LIMIT 20;
+```
+
+The gateway preserves the OR grouping in the PostgreSQL syntax tree, intersects tenant, existing static filters and personal scope, then binds and authorizes the columns again. Grant reference access to all predicate columns. Comparison columns must be supported `text` or `varchar` columns using the built-in default, C or POSIX collation. Business values accept 1–64 ASCII letters, digits, underscores or hyphens. Limits are 32 roles, 128 users and 16 KiB per configuration. Equivalent scopes merge. Conflicts, empty roles and no match deny access even for administrators. Credentials, roles and policy revisions are rechecked before and after execution and before delivery. Query audit keeps the original request SQL, user ID, policy revisions and scope digest. It excludes credentials and injected values.
+
+Use read-only HTTP MCP `query` with one protected table per dedicated Agent and data source. Qualify the table with its schema. Avoid joins, subqueries, CTEs, set operations and writes. Tests use `text` columns. The extension-free binder accepts the example detail query and rejects aggregates and ordered pagination. The native binder was tested with `pg_catalog.count(*)` and `ORDER BY` on the order column with `LIMIT` and `OFFSET`. The OAuth route used a test identity adapter. Verify the enterprise identity provider separately. Unproven shapes fail closed. Protected access excludes `list_schema`, task keys, approval execution, stdio, Q&A and SQLBot bindings. Keep database row security in place.
+
 ### 2026-07-28 Stateless HTTP (from v0.7.0)
 
 The new protocol uses `http://127.0.0.1:7780/mcp/2026-07-28`. This path only accepts `2026-07-28` and will not negotiate to the old version; the behavior and default configuration of the old `/mcp` remain unchanged. Each POST of the new path re-verifies the Agent API Key, determines the tenant by this key, and shares the same Agent's QPS limit with the old path. Request bodies are still limited to 4 MiB, and responses continue to adhere to gateway caps.

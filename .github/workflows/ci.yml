@@ -261,6 +261,33 @@ jobs:
           export AGENTSQL_MANAGED_FILE_PG_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$PGPORT/managed_preview?sslmode=disable"
           go test -timeout 5m -count=1 -v -run '^TestManagedFileImportHTTPReplayPostgres$' ./internal/adminapi | tee "$RUNNER_TEMP/managed-preview.log"
           grep -q '^--- PASS: TestManagedFileImportHTTPReplayPostgres ' "$RUNNER_TEMP/managed-preview.log"
+      - name: Verify delegated MCP row isolation against PostgreSQL 16
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker build --build-arg PG_MAJOR=16 -t agentsql-scope-pg:16 \
+            -f dbext/postgres/agentsql_binder/Dockerfile.test dbext/postgres/agentsql_binder
+          id=$(docker run --rm -d -e POSTGRES_PASSWORD -e POSTGRES_DB=mcp_scope -p 127.0.0.1::5432 agentsql-scope-pg:16)
+          trap 'docker stop "$id" >/dev/null' EXIT
+          for _ in {1..90}; do
+            docker exec "$id" pg_isready -U postgres -h 127.0.0.1 -d mcp_scope && break
+            sleep 1
+          done
+          docker exec "$id" pg_isready -U postgres -h 127.0.0.1 -d mcp_scope
+          port=$(docker port "$id" 5432/tcp | cut -d: -f2)
+          test -n "$port"
+          export AGENTSQL_MCP_SCOPE_PG_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/mcp_scope?sslmode=disable"
+          for mode in CATALOG_CLOSED_V1 NATIVE_C_V1; do
+            if [ "$mode" = NATIVE_C_V1 ]; then
+              docker exec "$id" psql -v ON_ERROR_STOP=1 -U postgres -d mcp_scope \
+                -c 'CREATE SCHEMA agentsql_catalog; CREATE EXTENSION agentsql_binder WITH SCHEMA agentsql_catalog;'
+            fi
+            log="$RUNNER_TEMP/mcp-person-scope-$mode.log"
+            go test -timeout 5m -count=1 -v -run '^TestMCPPersonScopePostgres$' ./internal/adminapi | tee "$log"
+            grep -Fq "PostgreSQL 16 B2 mode $mode" "$log"
+            grep -q '^--- PASS: TestMCPPersonScopePostgres ' "$log"
+          done
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'
