@@ -207,6 +207,11 @@ func (pipeline *Pipeline) process(
 			return err
 		}
 		run.storedPolicies = append([]model.Policy(nil), storedPolicies...)
+		if hasMCPScope(storedPolicies) {
+			if _, ok := run.scopedPrincipal(ctx); !ok || mode != runModeProduction {
+				return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
+			}
+		}
 		var decision *model.PolicyDecision
 		if hasStoredRowFilter(storedPolicies) {
 			router, ok := pipeline.column.(ColumnAuthorizationRouter)
@@ -413,6 +418,9 @@ func (pipeline *Pipeline) process(
 			}
 			return run.processColumnAuthorizedSelect(ctx, bindDeniedSelect)
 		}
+	}
+	if hasStoredRowFilter(run.storedPolicies) {
+		return run.finish(ctx, &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported})
 	}
 	lockedContext, cancelLockedWork := executor.WithLockDeadline(ctx, executor.DefaultRequestWall)
 	defer cancelLockedWork()
@@ -907,6 +915,12 @@ func (run *pipelineRun) setFailure(cause error) {
 }
 
 func (run *pipelineRun) finish(ctx context.Context, operationError error) (Response, error) {
+	// A persisted allow is only a candidate until the last delivery fence.
+	// Link its failure to the original audit, without reporting returned rows.
+	if operationError != nil && run.auditAttempts == 1 && run.auditAnchorID > 0 && run.response.ColumnAuth != nil && run.response.ColumnAuth.MCPScopeDigest != "" {
+		run.executionResult = nil
+		return run.finishOutcome(ctx, operationError)
+	}
 	return run.finishWithAudit(ctx, operationError, auditPhaseSingle, false)
 }
 
@@ -1096,6 +1110,10 @@ func internalFailurePresentation(cause error) (executor.DBErrorCode, string, str
 			return executor.DBErrorCode(stable.Reason),
 				"当前列级授权模式无法安全证明该查询或结果形状",
 				"请缩小为 schema-qualified 普通基表上的封闭 SQL，或安装可选的 NATIVE_C_V1 加速器"
+		case executor.ReasonRowFilterUnsupported:
+			return executor.DBErrorCode(stable.Reason),
+				"无法确认本次查询的行权限，未交付数据",
+				"请核对当前人员凭证、角色范围和列引用权限，并使用受支持的 PostgreSQL 单表只读查询"
 		case executor.ReasonColumnAuthUnavailable, executor.ReasonBinderIncomplete, executor.ReasonBinderCapability:
 			return executor.DBErrorCode(stable.Reason),
 				"PostgreSQL 列级授权当前不可用，已拒绝执行",

@@ -1,0 +1,156 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { request, requestWithRevision } from "@/api/client";
+import type { PolicyView } from "@/api/types";
+
+import { submitPolicyChanges } from "./commit";
+import { canEditScope, isScopeFilter, parseScope, previewScope, scopeError, scopeLabel, scopeRoleOptions, scopeUpdate } from "./mcpScope";
+import type { ScopeRule } from "./mcpScope";
+import { ScopePreview } from "./MCPScopeEditor";
+
+vi.mock("@/api/client", () => ({ request: vi.fn(), requestWithRevision: vi.fn() }));
+
+const scope = { agentID: "a", datasourceID: "d", dialect: "postgres", level: "readonly" };
+const row: PolicyView = {
+  id: "p1", agent_id: "a", datasource_id: "d", object_type: "table", action: "allow",
+  object_name: "public.orders", revision: 4, created_at: "t0", updated_at: "t1",
+};
+const rule: ScopeRule = {
+  tenant_column: "tenant_code", tenant_value: "ACME", owner_column: "owner_id",
+  roles: [{ role_id: "sales", scope: "self" }, { role_id: "east", scope: "fixed", column: "region", value: "EAST" }],
+  users: [{ user_id: "staff:alice", value: "E101" }, { user_id: "bob", value: "E102", restrict: true }],
+};
+const encoded = "mcp_scope_v1:" + JSON.stringify(rule);
+const active = { ...row, row_filter: encoded };
+const tenant = { column: "tenant_code", value: "ACME" };
+const east = { column: "region", value: "EAST" };
+const read = vi.mocked(requestWithRevision);
+const write = vi.mocked(request);
+const revision = '"policy-cDE-r4"';
+
+beforeEach(() => { vi.resetAllMocks(); });
+
+describe("MCP row scope editor", () => {
+  it("only suggests local roles when granted both directory and policy access", async () => {
+    const viewer = { tenant_id: "local", permissions: ["strategy.manage", "role.manage"] };
+    for (const partial of [{ permissions: ["strategy.manage"] }, { permissions: ["role.manage"] }, { tenant_id: "" }]) {
+      write.mockResolvedValueOnce({ ...viewer, ...partial });
+      expect(await scopeRoleOptions()).toEqual([]);
+    }
+    expect(write.mock.calls.map(([config]) => config.url)).toEqual(["/auth/me", "/auth/me", "/auth/me"]);
+    write.mockResolvedValueOnce(viewer).mockResolvedValueOnce([
+      { tenant_id: "local", id: "sales", name: "Sales", permissions: ["role.manage"] },
+      { tenant_id: "foreign", id: "other", name: "Other" },
+      { tenant_id: "local", id: "bad role", name: "Bad" },
+    ]);
+    expect(await scopeRoleOptions()).toEqual([{ value: "sales", label: "Sales · sales" }]);
+    expect(write).toHaveBeenLastCalledWith({ method: "GET", url: "/roles", params: { tenant_id: "local" } });
+  });
+
+  it("projects only a fixed target and a structured rule from an existing grant", () => {
+    expect(scopeUpdate(row, scope, rule)).toEqual({
+      id: "p1", agent_id: "a", datasource_id: "d", object_type: "table",
+      object_name: "public.orders", action: "allow", row_filter: encoded,
+    });
+    expect(parseScope(encoded)).toEqual(rule);
+    expect(canEditScope(active, scope)).toBe(true);
+    expect(scopeUpdate(active, scope, { ...rule, roles: [], users: [] })).not.toBeNull();
+    for (const change of [{ level: "admin" }, { dialect: "mysql" }, { agentID: "b" }, { datasourceID: "other" }])
+      expect(scopeUpdate(active, { ...scope, ...change }, rule)).toBeNull();
+    for (const change of [
+      { id: ".." }, { object_name: "orders" }, { object_name: "public.*" }, { object_name: "A.orders" },
+      { action: "deny" }, { object_type: "column" }, { columns: "id" }, { relation_binding_id: "r" },
+      { row_filter: "region = 'WEST'" }, { legacy_unrepresentable: true }, { revision: 0 },
+    ]) expect(scopeUpdate({ ...row, ...change }, scope, rule)).toBeNull();
+  });
+
+  it("rejects malformed, duplicate, unknown and oversized mapping values", () => {
+    for (const bad of [
+      { tenant_column: "a.b" }, { owner_column: "tenant_code" }, { owner_column: "X" }, { tenant_value: "A B" },
+      { tenant_value: "X".repeat(65) }, { extra: "ignored" }, { roles: [null] }, { users: null },
+      { roles: [{ role_id: "", scope: "self" }] }, { roles: [{ role_id: "a", scope: "other" }] },
+      { roles: [{ ...rule.roles[1], column: "tenant_code" }] }, { roles: [{ ...rule.roles[0], value: "invalid" }] },
+      { users: [{ ...rule.users[0], restrict: "true" }] }, { users: [{ ...rule.users[0], user_id: "x".repeat(129) }] },
+      { users: [{ ...rule.users[0], value: "@" }] }, { users: [{ ...rule.users[0], unexpected: true }] },
+      { users: [rule.users[0], { ...rule.users[0], value: "other" }] },
+      { users: [rule.users[0], { ...rule.users[0], user_id: "other" }] },
+      { roles: [rule.roles[0], rule.roles[0]] },
+      { roles: Array.from({ length: 33 }, (_, i) => ({ role_id: String(i), scope: "self" })) },
+      { users: Array.from({ length: 129 }, (_, i) => ({ user_id: String(i), value: String(i) })) },
+      { users: Array.from({ length: 128 }, (_, i) => ({ user_id: "x".repeat(120) + i, value: String(i) })) },
+    ]) expect(parseScope("mcp_scope_v1:" + JSON.stringify({ ...rule, ...bad }))).toBeNull();
+    expect(scopeError({ ...rule, roles: [], users: [] })).toBeNull();
+  });
+
+  it("redacts unknown or damaged versions rather than offering the SQL editor", () => {
+    for (const raw of [
+      encoded.replace("v1:", "v2:"), encoded.slice(0, -1), " " + encoded,
+      encoded.replace('"restrict":true', '"restrict":false,"restrict":true'),
+    ]) {
+      expect(isScopeFilter(raw)).toBe(true);
+      expect(scopeUpdate({ ...row, row_filter: raw }, scope, rule)).toBeNull();
+      expect(scopeLabel(raw, "en-US")).toContain("Unrecognized");
+    }
+    expect(scopeLabel(encoded, "zh-CN")).toBe("MCP · 2 个角色 · 2 个用户");
+    expect(scopeLabel(encoded, "en-US")).toBe("MCP · 2 roles · 2 users");
+    expect(scopeLabel("region = 'X'", "zh-CN")).toBe("region = 'X'");
+  });
+
+  it("matches the holder and collapses equivalent predicates locally, including fixed owner scopes", () => {
+    expect(previewScope(rule, "staff:alice", ["sales", "unmapped"])).toEqual({ rows: [tenant, { column: "owner_id", value: "E101" }] });
+    expect(previewScope(rule, "guest", ["east"])).toEqual({ rows: [tenant, east] });
+    expect(previewScope(rule, "bob", ["east"])).toEqual({ rows: [tenant, east, { column: "owner_id", value: "E102" }] });
+    const equivalent: ScopeRule = { ...rule, roles: [...rule.roles,
+      { role_id: "alias", scope: "fixed", ...east }, { role_id: "employee", scope: "fixed", column: "owner_id", value: "E101" }] };
+    expect(previewScope(equivalent, "bob", ["alias", "east"])).toEqual(previewScope(rule, "bob", ["east"]));
+    expect(previewScope(equivalent, "staff:alice", ["employee", "sales"])).toEqual(previewScope(rule, "staff:alice", ["sales"]));
+    expect(previewScope(equivalent, "bob", ["employee"])).toHaveProperty("reason");
+    expect(previewScope(rule, "staff:alice", ["sales", "east"])).toHaveProperty("reason");
+    expect(previewScope(rule, "guest", ["sales"])).toHaveProperty("reason");
+    expect(previewScope(rule, "guest", ["unknown"])).toHaveProperty("reason");
+    expect(previewScope(rule, "guest", [])).toHaveProperty("reason");
+    expect(previewScope(rule, "", ["east"])).toHaveProperty("reason");
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("renders only matched values or an actionable denial, with no SQL or HTTP calls", () => {
+    const zh = renderToStaticMarkup(<ScopePreview rule={rule} userID="bob" roles={["east"]} locale="zh-CN" />);
+    expect(zh).toContain("需同时满足以下条件");
+    expect(zh).toContain("owner_id = E102");
+    expect(zh).not.toMatch(/E101|staff:alice|SELECT/);
+    const en = renderToStaticMarkup(<ScopePreview rule={rule} userID="bob" roles={["sales", "east"]} locale="en-US" />);
+    expect(en).toContain("conflicting scopes");
+    expect(en).not.toMatch(/ACME|E101|E102|SELECT/);
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("honors the existing conditional PUT and DELETE contract without exposing mappings in receipts", async () => {
+    const after = scopeUpdate(row, scope, rule)!;
+    read.mockResolvedValueOnce({ data: row, revision });
+    write.mockResolvedValueOnce({ ...active, revision: 5 });
+    const result = await submitPolicyChanges([{ kind: "update", id: row.id, before: row, after }], scope, () => true);
+    expect(write).toHaveBeenCalledWith({ method: "PUT", url: "/policies/p1", data: after,
+      headers: { "If-Match": revision }, suppressErrorMessage: true });
+    expect(result?.receipts[0].state).toBe("submitted");
+    expect(JSON.stringify(result)).not.toMatch(/mcp_scope|ACME|E101/);
+    read.mockResolvedValueOnce({ data: active, revision });
+    write.mockResolvedValueOnce({ deleted: true });
+    const deleted = await submitPolicyChanges([{ kind: "delete", id: row.id, before: active }], scope, () => true);
+    expect(write).toHaveBeenLastCalledWith({ method: "DELETE", url: "/policies/p1",
+      headers: { "If-Match": revision }, suppressErrorMessage: true });
+    expect(deleted?.receipts[0].state).toBe("submitted");
+    expect(JSON.stringify(deleted)).not.toMatch(/mcp_scope|ACME|E101/);
+  });
+
+  it("stops on a stale holder mapping before writing", async () => {
+    const after = scopeUpdate(active, scope, { ...rule, users: [] })!;
+    read.mockResolvedValueOnce({ data: { ...active, row_filter: encoded.replace("E101", "E901") }, revision });
+    const result = await submitPolicyChanges([{ kind: "update", id: row.id, before: active, after }], scope, () => true);
+    expect(result?.receipts[0].state).toBe("conflict");
+    expect(write).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toMatch(/mcp_scope|ACME|E101|E901/);
+  });
+});

@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.1]
+
+- HTTP MCP queries can restrict rows on one PostgreSQL table by current user and role. Missing trusted identities or conflicting scopes block execution.
+
 ## [v8.10.0]
 
 - The enterprise BI catalog adds publication requests, independent review, recipient-scoped access and withdrawal. Taking a published screen offline revokes the named link bound to that publication.

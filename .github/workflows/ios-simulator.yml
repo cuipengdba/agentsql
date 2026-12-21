@@ -7,6 +7,7 @@ on:
       - 'feature/v7.20.[1-9]'
       - 'feature/v7.20.10'
       - 'feature/v8.[1-9].0'
+      - 'feature/v8.10.1'
       - 'feature/v8.10.0'
   workflow_dispatch:
 permissions:

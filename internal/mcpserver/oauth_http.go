@@ -87,8 +87,7 @@ func oauthHumanMiddleware(cfg config.MCPOAuthConfig, verifier HumanDelegationVer
 			oauthChallenge(writer, http.StatusUnauthorized, metadata, cfg.RequiredScope, "")
 			return
 		}
-		human := delegatedHuman{userID: principal.UserID, tenantID: principal.TenantID}
-		ctx := context.WithValue(request.Context(), delegatedHumanContextKey{}, human)
+		ctx := verifiedHumanContext(request.Context(), verifier, token, identity.agent.ID, principal)
 		next.ServeHTTP(writer, request.WithContext(ctx))
 	})
 }

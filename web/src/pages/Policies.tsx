@@ -12,8 +12,11 @@ import type { AgentView, DatasourceView, PolicyInput, PolicyPreflightView, Polic
 import { PageContainer } from "@/components/PageContainer";
 import { configLabel, objectTypeMeta, policyActionMeta } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
+import type { AppLocale } from "@/i18n/locale";
 
 import { PostgresColumnEnrollment } from "./policies/PostgresColumnEnrollment";
+import { MCPScopeEditor } from "./policies/MCPScopeEditor";
+import { canEditScope, isScopeFilter, scopeLabel } from "./policies/mcpScope";
 import { enrollmentColumns } from "./policies/postgresEnrollment";
 import { PolicyDataTags } from "./PolicyDataTags";
 
@@ -53,11 +56,11 @@ function cleanColumns(values: string[] | undefined): string[] {
   return Array.from(new Set((values || []).map((value) => value.trim()).filter(Boolean)));
 }
 
-function policySummary(value: PolicyView | PolicyInput | undefined): string {
+function policySummary(value: PolicyView | PolicyInput | undefined, locale: AppLocale): string {
   if (!value) return "—";
-  const columns = value.columns ? `，列=${value.columns}` : "";
-  const rowFilter = value.row_filter ? `，行过滤=${value.row_filter}` : "";
-  return `${value.object_type} ${value.object_name}，${value.action}${columns}${rowFilter}`;
+  const columns = value.columns ? localeText("授权列", "Columns", locale) + "=" + value.columns : "";
+  const filter = value.row_filter ? localeText("行过滤", "Row filter", locale) + "=" + scopeLabel(value.row_filter, locale) : "";
+  return [value.object_type + " " + value.object_name, value.action, columns, filter].filter(Boolean).join(" · ");
 }
 
 type Selection = { agent?: AgentView; datasource?: DatasourceView };
@@ -92,6 +95,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
 }) {
   const locale = useLocaleStore((state) => state.locale);
   const [postgresPolicy, setPostgresPolicy] = useState<PolicyView | null>(null);
+  const [scopePolicy, setScopePolicy] = useState<PolicyView | null>(null);
   const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
   const [form] = Form.useForm<PolicyFormValues>();
   const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
@@ -225,6 +229,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
   };
 
   const openEdit = (policy: PolicyView) => {
+    if (isScopeFilter(policy.row_filter)) return;
     setEditing(policy);
     form.setFieldsValue({
       object_type: policy.object_type as PolicyFormValues["object_type"],
@@ -249,6 +254,10 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
       return;
     }
     if (!mountedRef.current || committingRef.current) return;
+    if (isScopeFilter(editing?.row_filter) || isScopeFilter(values.row_filter)) {
+      form.setFields([{ name: "row_filter", errors: ["请在已保存的精确表授权中选择「按人过滤」。"] }]);
+      return;
+    }
     const objectName = values.object_name;
     const patternError = validateObjectPattern(objectName, values.object_type);
     if (patternError) {
@@ -312,13 +321,14 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
   const busy = saving || bindingBusy;
   const selectedDatasource = selection.datasource;
   const postgresScope = { agentID, datasourceID, dialect: selectedDatasource?.db_type };
+  const scopeTarget = { ...postgresScope, level: selection.agent?.level };
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
     { title: "动作", dataIndex: "action", width: 90, render: (value: string) => <Tag color={policyActionMeta[value as keyof typeof policyActionMeta]?.color}>{configLabel(policyActionMeta, value)}</Tag> },
     { title: "授权列", dataIndex: "columns", width: 220, ellipsis: true, render: (value: string | null, row) => value || row.column_permissions?.filter((grant) => grant.usage === "output").map((grant) => grant.column_name).join(", ") || "—" },
-    { title: "行过滤", dataIndex: "row_filter", ellipsis: true, render: (value: string | null) => value || "—" },
-    { title: "操作", key: "action", width: ["mysql", "postgres"].includes(selectedDatasource?.db_type ?? "") ? 225 : 150, render: (_: unknown, row: PolicyView) => <Space size={4}>
+    { title: "行过滤", key: "filter", ellipsis: true, render: (_: unknown, row) => scopeLabel(row.row_filter, locale) },
+    { title: "操作", key: "action", width: ["mysql", "postgres"].includes(selectedDatasource?.db_type ?? "") ? 248 : 150, render: (_: unknown, row: PolicyView) => <Space size={4} wrap>
       {canManageTags && enrollmentColumns(row, postgresScope) &&
         <Button type="link" size="small" disabled={busy || loading || failed || changes.length > 0}
           onClick={() => setPostgresPolicy(row)}>
@@ -330,7 +340,15 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         && <Button type="link" size="small" disabled={changes.length > 0 || saving} onClick={() => setTagPolicy(row)}>
           {localeText("数据标签", "Data tags", locale)}
         </Button>}
-      <Button type="link" size="small" disabled={busy || loading || failed} icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button><Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}><Button type="link" danger size="small" disabled={busy || loading || failed} icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
+      {canEditScope(row, scopeTarget) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id)}
+        onClick={() => setScopePolicy(row)}>{localeText("按人过滤", "MCP row scope", locale)}</Button>}
+      {!isScopeFilter(row.row_filter) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id && isScopeFilter(item.after?.row_filter))}
+        icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button>}
+      <Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}
+        okText={localeText("确认", "Confirm", locale)} cancelText={localeText("取消", "Cancel", locale)}
+        description={isScopeFilter(row.row_filter) ? "此操作将删除整条表授权。其他允许规则可能继续放行且不再受本条按人过滤限制。" : undefined}>
+        <Button type="link" danger size="small" disabled={busy || loading || failed} icon={<DeleteOutlined />}>删除</Button>
+      </Popconfirm></Space> },
   ];
 
   const hasColumnPolicy = list.some((policy) => policy.object_type === "column") || changes.some((change) => change.after?.object_type === "column");
@@ -348,6 +366,9 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
       {!agentID || !datasourceID ? <div className="cfg-empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先选择 Agent 与数据源" /></div> : <>
         {receipts.length > 0 && <SubmissionResult receipts={receipts} locale={locale}
           refresh={() => void load()} loading={loading} disabled={busy} />}
+        {scopeTarget.dialect === "postgres" && scopeTarget.level === "readonly" && <Alert className="cfg-inline-alert" type="info" showIcon
+          message="MCP 按人过滤仅适用于专用只读 Agent 的 PostgreSQL B2 单表查询。"
+          description="在已有的 schema.table 允许策略上选择「按人过滤」。保留独立的静态行过滤策略，不要为配置此功能临时开放整张表。" />}
         <div className="cfg-policy-search">
           <Input.Search allowClear aria-label="按对象名或策略 ID 搜索" placeholder="按对象名或策略 ID 搜索"
             disabled={busy} value={state.text} onChange={event => void policies.search(event.target.value)}
@@ -401,6 +422,14 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         </Form>
       </Drawer>
 
+      {scopePolicy && <MCPScopeEditor policy={scopePolicy} target={scopeTarget} locale={locale}
+        disabled={busy || loading || failed} onClose={() => setScopePolicy(null)}
+        onQueue={input => {
+          if (busy || loading || failed || changes.some(item => item.id === scopePolicy.id)) return;
+          queueChange({ kind: "update", id: scopePolicy.id, before: scopePolicy, after: input });
+          setScopePolicy(null);
+          void message.success("变更已加入待提交清单");
+        }} />}
       {postgresPolicy && <PostgresColumnEnrollment policy={postgresPolicy} scope={postgresScope} locale={locale}
         disabled={!canManageTags || busy || loading || failed || changes.length > 0}
         onBusy={setBindingBusy} onClose={() => setPostgresPolicy(null)}
@@ -432,6 +461,8 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         closable={!saving} maskClosable={!saving} cancelButtonProps={{ disabled: saving }}
         onOk={() => void commit()} onCancel={() => { if (!committingRef.current) setPreviewOpen(false); }}>
         <p>遇错即停，已提交的变更会保留。</p>
+        {changes.some(item => isScopeFilter(item.before?.row_filter) || isScopeFilter(item.after?.row_filter)) &&
+          <Alert className="cfg-inline-alert" type="warning" showIcon message="请核对 MCP 按人过滤变更。覆盖映射或删除整条授权后，其他允许规则可能扩大访问范围。列表已隐藏映射值。" />}
         {changes.some(removesDenial) && <Alert className="cfg-inline-alert" type="warning" showIcon
           message="移除拒绝规则可能扩大访问范围。请核对同一对象及通配范围的允许规则。" />}
         <div className="cfg-diff-list">{changes.map((change) => <div className="cfg-diff" key={change.id}>
@@ -446,8 +477,8 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
             }}>移出待提交</Button>
           </Space>
           <code>{change.id}</code>
-          <div><span>变更前</span><p>{policySummary(change.before)}</p></div>
-          <div><span>变更后</span><p>{policySummary(change.after)}</p></div>
+          <div><span>变更前</span><p>{policySummary(change.before, locale)}</p></div>
+          <div><span>变更后</span><p>{policySummary(change.after, locale)}</p></div>
         </div>)}</div>
       </Modal>
     </PageContainer>

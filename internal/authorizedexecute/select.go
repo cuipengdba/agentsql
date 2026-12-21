@@ -43,6 +43,8 @@ type ColumnAuthorizationRequest struct {
 	// successfully bound statement is still denied before execution.
 	BindBeforePreliminaryDeny bool
 	ControlRevisionDigest     string
+	ScopeColumns              []string
+	CheckMCPScope             func(context.Context) error
 	PreviewCache              *ManagedPreviewCache
 	PreviewScope              string
 	PreviewRevision           string
@@ -86,18 +88,20 @@ type ColumnAuditDetail struct {
 }
 
 type ColumnAuthorizationAudit struct {
-	Preview         *model.PreviewCacheInfo `json:"preview_cache,omitempty"`
-	Version         int                     `json:"version"`
-	Decision        string                  `json:"decision"`
-	Reason          string                  `json:"reason"`
-	PlanDigest      string                  `json:"plan_digest"`
-	BinderDigest    string                  `json:"binder_digest"`
-	FpreDigest      string                  `json:"fpre_digest"`
-	RowFilterDigest string                  `json:"row_filter_digest,omitempty"`
-	FpostDigest     string                  `json:"fpost_digest,omitempty"`
-	Details         []ColumnAuditDetail     `json:"details,omitempty"`
-	Truncated       bool                    `json:"truncated,omitempty"`
-	CompleteDigest  string                  `json:"complete_digest,omitempty"`
+	MCPScopeDigest    string                  `json:"mcp_scope_digest,omitempty"`
+	MCPScopeRevisions []int64                 `json:"mcp_scope_revisions,omitempty"`
+	Preview           *model.PreviewCacheInfo `json:"preview_cache,omitempty"`
+	Version           int                     `json:"version"`
+	Decision          string                  `json:"decision"`
+	Reason            string                  `json:"reason"`
+	PlanDigest        string                  `json:"plan_digest"`
+	BinderDigest      string                  `json:"binder_digest"`
+	FpreDigest        string                  `json:"fpre_digest"`
+	RowFilterDigest   string                  `json:"row_filter_digest,omitempty"`
+	FpostDigest       string                  `json:"fpost_digest,omitempty"`
+	Details           []ColumnAuditDetail     `json:"details,omitempty"`
+	Truncated         bool                    `json:"truncated,omitempty"`
+	CompleteDigest    string                  `json:"complete_digest,omitempty"`
 }
 
 // DeliverySeal has no exported constructor or fields. It binds the exact
@@ -254,6 +258,27 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 	if err != nil {
 		return AuthorizedSelectResult{}, err
 	}
+	if request.CheckMCPScope != nil || len(request.ScopeColumns) != 0 {
+		if rowFilterDigest == "" || request.CheckMCPScope == nil || len(request.ScopeColumns) == 0 || len(facts.Relations) != 1 {
+			return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+		}
+		for _, column := range request.ScopeColumns {
+			found := false
+			for _, use := range facts.ColumnUses {
+				if use.Name == column && columnauth.Usage(use.Usage) == columnauth.UsageReference &&
+					(use.TypeOID == 25 || use.TypeOID == 1043) && use.RelationOID == facts.Relations[0].RelationOID &&
+					// Built-in PostgreSQL default, C and POSIX only. A custom
+					// nondeterministic collation could equate distinct person IDs.
+					(use.CollationOID == 100 || use.CollationOID == 950 || use.CollationOID == 951) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+			}
+		}
+	}
 	columnInput.AppliedRowFilterDigest = rowFilterDigest
 	columnInput.AppliedRowFilterRelation = rowFilterRelation
 	maskPlans, maskPlanErr := redactor.BuildIdentityPlan(identityRequests)
@@ -290,6 +315,9 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 	}
 
 	observe(request.Observe, PhaseExecute)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	var reuse *managedReuse
 	if closed != nil && len(maskPlans) == 0 && audit.RowFilterDigest == "" && request.PreviewCache != nil {
 		reuse = request.PreviewCache.lookup(request, effectiveSQL, rowLimit, audit.FpreDigest, time.Now())
@@ -358,10 +386,16 @@ func (gateway *Gateway) authorizedSelect(ctx context.Context, request authorized
 	}
 
 	observe(request.Observe, PhaseAudit)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	if err := request.DurableAudit(ctx, audit, &masked, report); err != nil {
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonAuditUnavailable}
 	}
 	observe(request.Observe, PhaseFinalFence)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	if err := request.FinalFence(ctx); err != nil {
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonFinalFenceFailed}
 	}

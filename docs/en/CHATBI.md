@@ -380,6 +380,12 @@ Only the existing named recipients who still have access can see the entry under
 
 ## Operations and troubleshooting notes
 
+### v8.10.1 · MCP row access by user and role
+
+HTTP MCP queries can restrict rows on one PostgreSQL table by current user and role. Missing trusted identities or conflicting scopes block execution.
+
+Configure human delegation and a row scope for a dedicated read-only Agent. Compare two users, revoke a role and check the audit trail.
+
 ### v8.10.0 · Enterprise BI catalog
 
 The enterprise BI catalog adds publication requests, independent review, recipient-scoped access and withdrawal. Taking a published screen offline revokes the named link bound to that publication.

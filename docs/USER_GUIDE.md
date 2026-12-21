@@ -313,7 +313,7 @@ v3.4.0 仅在指定 KingbaseES V9R1C10 PG 模式单实例验证了 PostgreSQL �
 
 ### `row_filter`
 
-`row_filter` 尚未实现行级执行。当前候选版拒绝新增含该字段的策略；遇到旧数据中命中的行筛选策略，策略解析和 B2 列授权均失败关闭，不能按未筛选结果执行。它不是已支持的行级安全，不要配置、宣传或用它替代数据库 RLS 或安全视图。
+PostgreSQL B2 支持在精确表允许策略上配置受限的静态行条件。自 v8.10.1 起，专用只读 Agent 可在 HTTP MCP 单表查询中按当前网关用户和角色限制行。缺少人员凭证、列绑定失败或角色范围冲突会拒绝执行。详见 [MCP 接入指南](INTEGRATIONS.md)。
 
 ### 临时只读授权的使用边界 `/task-read-grants`（v1.0.0）
 
@@ -329,7 +329,7 @@ v3.4.0 仅在指定 KingbaseES V9R1C10 PG 模式单实例验证了 PostgreSQL �
 
 ### MCP 用户身份委托（v1.0.0 可选）
 
-启用 `mcp.delegation.require_human_token: true` 且保持控制台开启后，拥有 `query.execute` 的人员可在本页按 Agent ID 签发短时委托令牌。页面只展示这一次；令牌最长有效 30 分钟，仅限指定 Agent 的 HTTP MCP 调用，不能访问控制台 API，也不能代替 Agent Key。客户端须分别发送 Agent Key 和 `X-AgentSQL-User-Authorization` 请求头。用户退出登录、停用或失去查询权限后令牌立即失效；有状态 MCP 会话换人后需重新初始化。签发写管理审计，审计不可用时不交付令牌。双身份模式暂不提供 B5、`request_approval` 与 `execute_approved`。配置示例和请求头见 [MCP 接入指南](INTEGRATIONS.md)。
+启用 `mcp.delegation.require_human_token: true` 且保持控制台开启后，拥有 `query.execute` 的人员可在本页按 Agent ID 签发短时委托令牌。页面只展示这一次；令牌最长有效 30 分钟，仅限指定 Agent 的 HTTP MCP 调用，不能访问控制台 API，也不能代替 Agent Key。客户端须分别发送 Agent Key 和 `X-AgentSQL-User-Authorization` 请求头。用户退出登录、停用或失去查询权限后令牌立即失效；有状态 MCP 会话换人后需重新初始化。签发写管理审计，审计不可用时不交付令牌。启用按人行过滤的表仅支持受控只读查询，不能通过 B5 或审批执行。配置示例和请求头见 [MCP 接入指南](INTEGRATIONS.md)。
 
 ## 7. 规则 `/rules`
 
@@ -851,7 +851,7 @@ SQLite → PostgreSQL 控制面迁移要点：停止旧服务写入；备份 SQL
 
 - 默认无授权即拒绝；必须显式创建 Agent × 数据源策略。
 - 缺 `reason`、用 `query` 发写语句、SQL 在工具层解析失败等前置拒绝发生在进入流水线之前，不保证每条失败都有审计。
-- 自定义规则只做配置记录，不进入执行引擎；`row_filter` 不执行，当前候选版拒绝新增并对命中的旧策略失败关闭。
+- 自定义规则只做配置记录。PostgreSQL B2 的 `row_filter` 仅支持上文列出的受限场景。
 - 数据源没有 SSL mode、CA、客户端证书、连接超时或 DSN 附加参数字段。
 - R005 在普通生产动态阶段按 EXPLAIN 估算告警，并在通用执行与 PostgreSQL 列级授权路径实际触发 `row_limit` 截断时补充告警。
 - 审批不会自动执行 SQL；原 Agent 可凭未过期审批单号单次执行封存请求，执行时重新核验当前权限和规则。

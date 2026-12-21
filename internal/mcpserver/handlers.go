@@ -132,9 +132,11 @@ func (handlers *toolHandlers) listSchema(
 	}
 	rowFiltered := false
 	for _, stored := range storedPolicies {
+		if rowfilter.IsMCPScope(stored.RowFilter) {
+			return handlers.auditDatasourcePreflightDenial(ctx, datasource.ID, "list_schema", denyToolResponse("MCP row scope requires query", "Use an authorized single-table SELECT"))
+		}
 		if stored.RowFilter != nil {
 			rowFiltered = true
-			break
 		}
 	}
 	if rowFiltered && !handlers.runtime.Pipeline.PostgresColumnAuthorizationEnabled(datasource) {

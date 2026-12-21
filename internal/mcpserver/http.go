@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/metrics"
 	"github.com/cuipengdba/agentsql/internal/model"
+	"github.com/cuipengdba/agentsql/internal/pipeline"
 	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/cuipengdba/agentsql/internal/store"
 	"github.com/cuipengdba/agentsql/internal/version"
@@ -835,9 +837,29 @@ func humanDelegationMiddleware(required bool, verifier HumanDelegationVerifier, 
 			writeHTTPError(writer, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		human := delegatedHuman{userID: principal.UserID, tenantID: principal.TenantID}
-		ctx := context.WithValue(request.Context(), delegatedHumanContextKey{}, human)
+		ctx := verifiedHumanContext(request.Context(), verifier, token, identity.agent.ID, principal)
 		next.ServeHTTP(writer, request.WithContext(ctx))
+	})
+}
+
+// The bearer stays inside this request-local closure, never in a tool argument,
+// pipeline request, session registry or audit payload.
+func verifiedHumanContext(ctx context.Context, verifier HumanDelegationVerifier, token, agentID string, principal rbac.Principal) context.Context {
+	human := delegatedHuman{userID: principal.UserID, tenantID: principal.TenantID}
+	ctx = context.WithValue(ctx, delegatedHumanContextKey{}, human)
+	original := slices.Clone(principal.RoleIDs)
+	slices.Sort(original)
+	return pipeline.WithMCPRoleCheck(ctx, func(check context.Context, agent, tenant, user string) ([]string, bool) {
+		if agent != agentID || tenant != principal.TenantID || user != principal.UserID || !principal.Has(rbac.PermissionQueryExecute) {
+			return nil, false
+		}
+		current, err := verifier.Verify(check, token, agentID)
+		if err != nil || current.UserID != user || current.TenantID != tenant || !current.Has(rbac.PermissionQueryExecute) {
+			return nil, false
+		}
+		roles := slices.Clone(current.RoleIDs)
+		slices.Sort(roles)
+		return roles, slices.Equal(original, roles)
 	})
 }
 
