@@ -23,12 +23,23 @@ func (s *Store) screenCommit(ctx context.Context, p Principal, writes []screenWr
 	if err != nil || user.ID != p.User.ID || user.AuthRevision != p.User.AuthRevision || !user.canUse(p.Workspace) || user.Origin != 0 {
 		return ErrUnauthenticated
 	}
+	switch action {
+	case "screen.publication.approve", "screen.publication.reject", "screen.publication.offline":
+		if !user.Admin {
+			return ErrUnauthenticated
+		}
+	}
 	refs = append(refs, guardedReference{userKey(p.User.ID), digest})
 	aid, err := newID()
 	if err != nil {
 		return err
 	}
 	audit := map[string]any{"action": action, "actor": p.User.ID, "workspace": p.Workspace, "id": board, "revision": writes[0].expected + 1, "time": time.Now().UTC()}
+	if pub, ok := writes[0].value.(screenPublication); ok {
+		audit["reason"] = pub.Reason
+		audit["link_revision"] = pub.LinkRevision
+		audit["dashboard_revision"] = pub.DashboardRevision
+	}
 	writes = append(writes, screenWrite{objectKey{"management-audit", "system", "system", string(aid)}, audit, 0})
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

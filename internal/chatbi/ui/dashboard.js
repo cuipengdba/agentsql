@@ -1,7 +1,7 @@
 import { setupBIScreen, canPresent } from './bi-screen.js';
 import { chartSeries, renderChart, pieAllowed } from './chart.js';
 
-export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
+export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScreenPublication }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
   let metricVersions = {};
   const $ = get;
@@ -60,14 +60,16 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
   $('dashboard-editor').after(sharedPanel);
   let shareEpoch = 0;
   const privateLink=setupScreenLinks?.({api,node,toolbar,active:()=>active,selected:()=>selected,closeSharing,status});
-  if(privateLink)document.addEventListener('visibilitychange',()=>{
+  const publication=setupScreenPublication?.({api,node,toolbar,anchor:$('dashboard-status'),
+    active:()=>active,selected:()=>selected,openShared,closeSharing,status});
+  if(privateLink||publication)document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&active){
       if(!sharedPanel.hidden)status(label('shareUnavailable'),true);
       closeSharing();
     }
   });
   function closeSharing() {
-    shareEpoch++;privateLink?.clear();
+    shareEpoch++;privateLink?.clear();publication?.clear();
     sharePanel.hidden = true;
     shareLink.hidden = true; shareLink.removeAttribute('href');
     saveShare.onclick = null; saveShare.disabled = false;
@@ -76,7 +78,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
     viewerInput.value = '';
   }
   function sharingLabels() {
-    privateLink?.language();
+    privateLink?.language();publication?.language();
     shareButton.textContent = label('share');
     viewerInput.placeholder = label('viewers');
     viewerInput.setAttribute('aria-label', label('viewers'));
@@ -123,13 +125,14 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
   async function openShared(id,source='legacy') {
     if (!active) return;
     clearEditor();
-    const linked=source==='link',validID=linked?/^[a-f0-9]{64}$/:/^[a-f0-9]{32}$/;
+    const linked=source==='link'||source==='menu',validID=source==='link'?/^[a-f0-9]{64}$/:/^[a-f0-9]{32}$/;
     if(typeof id!=='string'||!validID.test(id)){status(label('shareUnavailable'),true);return;}
     const epoch = shareEpoch;
     sharedPanel.hidden = false;
     status(t('reading'));
     try {
-      const view = await api((linked?'/agentsql/shared-links/':'/agentsql/shared-dashboards/') + id);
+      const path=source==='menu'?'/agentsql/screen-menu/':linked?'/agentsql/shared-links/':'/agentsql/shared-dashboards/';
+      const view=await api(path+id);
       if (!active || epoch !== shareEpoch) return;
       if(view.id!==id.slice(0,32))throw Error('dashboard');
       if(linked&&(!Array.isArray(view.cards)||!view.cards.length||view.cards.length>6||
@@ -436,6 +439,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
   listSearch.oninput = renderList;
   return {
     show, openShared, hide: hidden, visible: () => active,
+    setActor: user=>publication?.setActor(user),
     addAnswerCard(recordID, configuration) {
       if (!active || !records.some(record => String(record.id) === String(recordID))) return;
       if (!selected) $('dashboard-new').onclick();
@@ -452,6 +456,6 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks }) {
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();
     },
-    language() { if (active) { privateLink?.language(); listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); renderList(); renderTabs(); renderCards(); renderRecordChoices(); } }
+    language() { if (active) { privateLink?.language(); publication?.language(); listSearch.placeholder = label('search'); addTab.textContent = label('addTab'); exportButton.textContent = label('export'); importButton.textContent = label('import'); renderList(); renderTabs(); renderCards(); renderRecordChoices(); } }
   };
 }

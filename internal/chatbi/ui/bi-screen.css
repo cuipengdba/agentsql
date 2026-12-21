@@ -125,3 +125,25 @@
   #screen-link-panel {padding:10px}
   .screen-link-output {justify-content:center}
 }
+
+.screen-pub-nav,.screen-pub-heading {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.screen-pub-heading {justify-content:space-between}
+#screen-publication {max-width:1200px;background:var(--aside);border-radius:16px;padding:16px;margin:14px 0;font-size:14px;overflow-wrap:anywhere}
+#screen-publication p {line-height:1.6;margin:8px 0}
+#screen-publication p:empty {display:none}
+#screen-publication small {color:var(--muted)}
+#screen-publication button {max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.screen-pub-row {border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 16px;margin-top:12px}
+.screen-pub-badge {border:1px solid var(--line);border-radius:24px;color:var(--accent);font-weight:600;padding:6px 14px}
+.screen-pub-row summary {cursor:pointer;color:var(--accent)}
+.screen-pub-row label {display:block;margin-top:16px}
+.screen-pub-row input {display:block;box-sizing:border-box;color:var(--text);background:var(--panel);width:100%;margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.screen-pub-event {padding:10px 12px;margin:8px 0;border-inline-start:3px solid var(--accent)}
+.screen-pub-event small {margin-inline-start:10px}
+@media(max-width:540px) {
+  #screen-publication,.screen-pub-row {padding:10px}
+  .dashboard-heading {align-items:flex-start;flex-wrap:wrap;gap:4px}
+  #dashboard-new {flex:none;white-space:nowrap}
+  .dashboard-layout:has(.dashboard-shared:not([hidden])) .dashboard-sidebar {order:2}
+  .dashboard-shared {min-width:0}
+}

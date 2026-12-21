@@ -108,3 +108,22 @@ test('named links use the recipient endpoint, display audited rows and clear on 
   assert.equal(panel.hidden,true);
   assert.equal(panel.children.length,0);
 });
+
+test('menu refresh never falls back to a prior private link or legacy share after withdrawal',async t=>{
+  const {dashboard,get,requests}=await fixture(t);
+  const panel=get('dashboard-editor').afterItem,view=board(a);
+  view.results[1]={fields:['team','paid'],data:[{team:'West',paid:'24.00'}],audit_id:109};
+  const open=dashboard.openShared(a,'menu');
+  const first=requests.shift();
+  assert.equal(first.url,'/agentsql/screen-menu/'+a);
+  first.resolve(view);await open;
+  assert.equal(panel.children[2].children.at(-1).textContent,'audit #109');
+  panel.children[1].onclick();
+  assert.equal(panel.children.length,0);
+  const refresh=requests.shift();
+  assert.equal(refresh.url,first.url);
+  refresh.reject({status:404});await flush();
+  assert.equal(panel.hidden,true);
+  assert.equal(panel.children.length,0);
+  assert.equal(requests.length,0);
+});

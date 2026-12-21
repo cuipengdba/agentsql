@@ -3,6 +3,7 @@ import { tokenLimitValid, modelAddressValid, modelIssue, modelSupplierRules, dis
 import { resultChartPanel } from './chart.js';
 import { screenSource } from './bi-screen.js';
 import { setupScreenLinks } from './screen-links.js';
+import { setupScreenPublication } from './screen-publication.js';
 import { setupDashboard } from './dashboard.js';
 import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
@@ -320,7 +321,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(response.status===401&&token===requestToken){
     const fromModelSettings=isModelRequest(path)||(modelsVisible&&path==='/system/workspace');
     if($('account-dialog').open)$('account-dialog').close();
-    clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
+    dashboard.setActor(null);clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
     saveSession('');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
@@ -329,7 +330,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
-const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks});
+const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
 let keyMetricSessionReady=false;
 const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
   workspace:()=>$('account-workspace').value,
@@ -467,6 +468,7 @@ async function history(){
   renderHistory();
 }
 async function enter(signingIn=false){
+  dashboard.setActor(null);
   keyMetricSessionReady=false;keyMetrics.clear();
   clearImportStage();$('source-import-form').reset();
   const requestToken=token;
@@ -514,6 +516,7 @@ async function enter(signingIn=false){
   $('variables-nav').hidden=!isAdmin;
   $('permissions-nav').hidden=!isAdmin;
   enterprise.setAdmin(user.isAdmin===true&&workspaces.some(w=>String(w.id)===String(user.oid)));
+  dashboard.setActor(user);
   $('models-nav').hidden=!isAdmin;
   assistants.setAdmin(isAdmin);
   chatSettings.setAdmin(isAdmin);
@@ -1810,6 +1813,7 @@ async function open(id){
   }
 }
 function loginFailure(reason){
+  dashboard.setActor(null);
   token='';saveSession('');enterprise.hide();enterprise.setAdmin(false);isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
   $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
   $('login-error').textContent=t(reason);
@@ -1837,7 +1841,7 @@ async function startWorkspace(restored){
   }finally{button.disabled=false;$('password').value='';}
 }
 $('login-form').onsubmit=event=>{event.preventDefault();void startWorkspace(false);};
-$('logout').onclick=async()=>{keyMetricSessionReady=false;enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
+$('logout').onclick=async()=>{dashboard.setActor(null);keyMetricSessionReady=false;enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
 $('account-settings').onclick=()=>{$('account-form').reset();$('account-status').textContent='';$('account-dialog').showModal();};
 $('account-keys').onclick=()=>{keyStatus('');$('key-dialog').showModal();void loadAPIKeys();};
 $('key-close').onclick=()=>$('key-dialog').close();
@@ -1845,13 +1849,13 @@ $('key-create').onclick=async()=>{const button=$('key-create');button.disabled=t
 $('account-workspace').onchange=async event=>{
   const select=event.target,target=select.value;
   if(!target)return;
-  keyMetricSessionReady=false;knowledge.hide();if(enterprise.visible())showQA();
+  dashboard.setActor(null);keyMetricSessionReady=false;knowledge.hide();if(enterprise.visible())showQA();
   select.disabled=true;controller?.abort();clearConversation();status(t('workspaceSwitching'));
   try{
     await api('/user/ws/'+encodeURIComponent(target),undefined,'PUT');
     location.reload();
   }catch{
-    try{const user=await api('/user/info');select.value=String(user.oid);keyMetricSessionReady=true;}catch{/* The API already handles expired sessions. */}
+    try{const user=await api('/user/info');select.value=String(user.oid);dashboard.setActor(user);keyMetricSessionReady=true;}catch{/* The API already handles expired sessions. */}
     status(t('failed'),true);select.disabled=false;if(token)void loadSuggestions();
   }
 };
