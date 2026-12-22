@@ -470,3 +470,84 @@ func (s *Store) delete(ctx context.Context, key objectKey, revision int64) error
 	}
 	return nil
 }
+
+// A change, ownership check, stage consumption and audit are one transaction.
+// A query uses the same revision fence so a concurrent removal wins over
+// returning the old cells. The audit never includes questions or cell text.
+func (s *Store) applyFileChange(ctx context.Context, p Principal, rev int64, lib fileLibrary, c fileChange) (ID, error) {
+	auditID, err := newID()
+	if err != nil {
+		return "", err
+	}
+	auditKey := objectKey{"management-audit", "system", "system", string(auditID)}
+	audit, err := s.seal(auditKey, map[string]any{"action": c.action, "workspace": p.Workspace, "owner": p.User.ID, "id": string(c.file), "time": time.Now().UTC()})
+	if err != nil {
+		return "", err
+	}
+	key := libraryKey(p)
+	body, err := s.seal(key, lib)
+	if err != nil {
+		return "", err
+	}
+	var content []byte
+	if c.stage != "" {
+		content, err = s.seal(personalKey(p, c.file), c.sheets)
+		if err != nil {
+			return "", err
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", ErrUnavailable
+	}
+	defer tx.Rollback()
+	if err := s.verifyFileAdminTx(ctx, tx, p); err != nil {
+		return "", err
+	}
+	if rev == 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?)`, key.Kind, key.Scope, key.Owner, key.ID, body); err != nil {
+			return "", ErrConflict
+		}
+	} else if c.action == "personal-file.ask" {
+		var current int64
+		if tx.QueryRowContext(ctx, `SELECT revision FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND id=?`, key.Kind, key.Scope, key.Owner, key.ID).Scan(&current) != nil || current != rev {
+			return "", ErrConflict
+		}
+	} else {
+		result, err := tx.ExecContext(ctx, `UPDATE chatbi_objects SET revision=revision+1,body=? WHERE kind=? AND scope=? AND owner=? AND id=? AND revision=?`, body, key.Kind, key.Scope, key.Owner, key.ID, rev)
+		if err != nil {
+			return "", ErrUnavailable
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return "", ErrConflict
+		}
+	}
+	if c.stage != "" {
+		var raw []byte
+		var stage fileStage
+		if tx.QueryRowContext(ctx, `SELECT body FROM chatbi_objects WHERE kind='file-stage' AND scope=? AND owner=? AND id='latest'`, p.Workspace, p.User.ID).Scan(&raw) != nil || s.decode(fileStageKey(p), raw, &stage) != nil || stage.FilePath != c.stage || !stage.Expires.After(time.Now()) {
+			return "", ErrConflict
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='file-stage' AND scope=? AND owner=? AND id='latest'`, p.Workspace, p.User.ID); err != nil {
+			return "", ErrUnavailable
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES('personal-file',?,?,?,1,?)`, p.Workspace, p.User.ID, c.file, content); err != nil {
+			return "", ErrUnavailable
+		}
+	} else if c.action == "personal-file.delete" {
+		result, err := tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='personal-file' AND scope=? AND owner=? AND id=?`, p.Workspace, p.User.ID, c.file)
+		if err != nil {
+			return "", ErrUnavailable
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return "", ErrConflict
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?)`, auditKey.Kind, auditKey.Scope, auditKey.Owner, auditKey.ID, audit); err != nil {
+		return "", ErrUnavailable
+	}
+	if tx.Commit() != nil {
+		return "", ErrUnavailable
+	}
+	return auditID, nil
+}
