@@ -1,6 +1,7 @@
 package businessdb
 
 import (
+	"context"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,22 @@ import (
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+// The caller's Done may close before cancellation reaches the driver's
+// derived context. Check both before delivering any collected rows.
+func queryCompletionError(caller, operation context.Context) error {
+	if err := operation.Err(); err != nil {
+		return err
+	}
+	if err := caller.Err(); err != nil {
+		return err
+	}
+	// Timer callbacks can run late under load.
+	if deadline, ok := operation.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
 
 type rowSource interface {
 	Columns() ([]string, error)

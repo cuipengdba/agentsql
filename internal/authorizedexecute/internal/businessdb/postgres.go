@@ -353,7 +353,7 @@ func (executor *PostgresExecutor) queryWithRunner(
 	}
 	// A driver may finish iteration without surfacing a concurrent cancellation.
 	// Never pass a partially read result to the masking and audit pipeline.
-	if err := timedContext.Err(); err != nil {
+	if err := queryCompletionError(ctx, timedContext); err != nil {
 		return model.QueryResult{}, postgresDatabaseError(timedContext, DBStageReadRows, "read PostgreSQL query result", err)
 	}
 	result.LatencyMS = time.Since(started).Milliseconds()

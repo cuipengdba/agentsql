@@ -210,7 +210,7 @@ func (prepared *PreparedMySQLColumnSelect) Execute(ctx context.Context, rowLimit
 	if err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timed, DBStageReadRows, "read MySQL bound SELECT", err)
 	}
-	if err := timed.Err(); err != nil {
+	if err := queryCompletionError(ctx, timed); err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timed, DBStageReadRows, "read MySQL bound SELECT", err)
 	}
 	if len(result.Columns) != len(prepared.outputs) {
