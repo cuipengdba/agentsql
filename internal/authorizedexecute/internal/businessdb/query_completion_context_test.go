@@ -57,6 +57,37 @@ func TestPostgresQueryRejectsCancellationAfterRows(t *testing.T) {
 	}
 }
 
+// Hold back propagation to the driver's child context after the caller's
+// Done channel closes. This makes the completion race independent of timing.
+type delayedQueryParent struct {
+	context.Context
+	release chan struct{}
+}
+
+func (c delayedQueryParent) Value(any) any { return nil }
+
+func (c delayedQueryParent) AfterFunc(f func()) func() bool {
+	return context.AfterFunc(c.Context, func() {
+		<-c.release
+		f()
+	})
+}
+
+func TestPostgresQueryRejectsPendingCancellationPropagation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	parent := delayedQueryParent{Context: ctx, release: make(chan struct{})}
+	defer close(parent.release)
+	runner := &contextCompletionRunner{
+		coveragePostgresRunner: &coveragePostgresRunner{rows: [][]any{{int64(1), "sensitive"}}},
+		afterValues:            cancel,
+	}
+	executor := &PostgresExecutor{timeout: time.Second}
+	result, err := executor.queryWithRunner(parent, runner, "SELECT secret FROM t", 10)
+	require.Empty(t, result.Rows)
+	requireDBError(t, err, DBErrorKindInterrupted, DBErrorCodeInterrupted, DBStageReadRows)
+}
+
 // The SQL driver may return rows backed by an independent context. The
 // operation context must still gate delivery for DM and MySQL paths.
 func TestSQLQueryRejectsCancellationAfterRows(t *testing.T) {

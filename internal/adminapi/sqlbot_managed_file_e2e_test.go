@@ -112,6 +112,13 @@ func TestManagedFileImportHTTPReplayPostgres(t *testing.T) {
 	verifier := NewSQLBotDelegationVerifier(key, runtime.Store, rbac.NewService(runtime.Store.RBAC()))
 	humanToken, _, err := verifier.issue(base, time.Now().UTC())
 	require.NoError(t, err)
+	check := httptest.NewRequest(http.MethodPost, "/api/v1/integrations/sqlbot/managed-files/check", nil)
+	check.Header.Set("Authorization", "Bearer "+apiKey)
+	check.Header.Set("X-AgentSQL-User-Authorization", "Bearer "+humanToken)
+	checked := httptest.NewRecorder()
+	handler.ServeHTTP(checked, check)
+	require.Equal(t, http.StatusOK, checked.Code)
+	require.Contains(t, checked.Body.String(), `"ready":true`)
 	data := []byte("region,amount\n华东,10\n华西,20\n")
 	selection := map[string]any{"filePath": "agentsql-file-123.csv", "sheets": []map[string]any{{"sheetName": "Sheet1",
 		"fields": []map[string]string{{"fieldName": "region", "fieldType": "string"}, {"fieldName": "amount", "fieldType": "int"}}}}}

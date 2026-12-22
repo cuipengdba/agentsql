@@ -153,7 +153,7 @@ func newChatBICommand(logger zerolog.Logger) *cobra.Command {
 		if assistantOnly {
 			handler = chatbi.AssistantOnlyHandler(handler)
 		}
-		if !assistantOnly && service.ManagedFileDatasource != "" {
+		if !assistantOnly {
 			reaperCtx, stopReaper := context.WithCancel(ctx)
 			reaperDone := make(chan struct{})
 			defer func() {

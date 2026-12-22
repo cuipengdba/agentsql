@@ -12,7 +12,7 @@ Verify release signatures through a trusted channel, extract the Linux package f
 sudo sh install.sh install --with-chatbi
 ```
 
-Native offline installation uses a verified local package and requires Linux, glibc, systemd, and the installer's base commands. `--no-start` only preinstalls files. Configure the text model used to generate SQL and grant data access as described below.
+Native offline installation uses a verified local package and requires Linux, glibc, systemd, and the installer's base commands. `--no-start` only preinstalls files. For personal file calculations, start with [Ask about a spreadsheet](#ask-about-a-spreadsheet). For database Q&A, configure a text model to generate SQL and grant data access as described below.
 
 | Component | Default location |
 | --- | --- |
@@ -28,6 +28,29 @@ Native offline installation uses a verified local package and requires Linux, gl
 The initial account is `admin`; both workspace and user IDs are the string `"1"`. The password is randomly generated and is not printed in noninteractive installation logs. Remote access should use an HTTPS reverse proxy or SSH tunnel; never put management or database connection credentials in browser code. Gateway accounts and Q&A accounts are separate identity namespaces.
 
 A dedicated demonstration instance can initialize a standard account with `agentsql chatbi init --config chatbi.yaml --admin-user demo --standard-user`. This removes the administrator flag and workspace management weight and only applies to a fresh store. Database access still requires a separate personal binding.
+
+## Ask about a spreadsheet
+
+Starting in v8.10.2, start the gateway and Q&A service, sign in to the Q&A page as an administrator and select **Ask about a spreadsheet** or **Datasources → Import CSV/XLSX**. The panel checks the gateway, account, personal files, managed PostgreSQL and default model. If import is missing, check the workspace and your Q&A administrator status. Enterprise access policies block both personal file imports and managed publishing. In that case, ask your administrator which data sources are available.
+
+### Try a single sheet first
+
+Personal mode requires a ready gateway and a workspace without enterprise access policies. Only the current user can view these files in this workspace. Each user can save up to five files per workspace. Built-in calculations require no model, business database or managed PostgreSQL. If the service already specifies managed storage, follow the next section.
+
+1. Select **Personal files · built-in Q&A** under **Destination**, then select **Initialize**. Alternatively, preview a file first and select **Initialize and import**.
+2. Enter a file name and choose an `.xlsx` or `.csv` file up to 4 MiB. Select **Preview sheets**, review the headers, selected sheets and column types, then select **Save and ask**.
+3. Under **My file**, choose a file and a sheet. Select a suggested question or enter “How many rows are there?” Check the result and audit ID. With a Region column and a numeric Amount column, try “sum Amount by Region”. To inspect sample rows, ask for “first 5 rows”.
+
+Built-in Q&A works on one sheet at a time. It supports counts, sums, averages, minimums, maximums, grouping by one column and previews of the first few rows. Use the actual column names. For more complex questions, use an authorized data source and a workspace model.
+
+### Use an existing managed PostgreSQL database
+
+1. Have the gateway administrator prepare a dedicated PostgreSQL database. Use a separate low-privilege provisioning account to own the `agentsql_files` schema. Grant `USAGE` on that schema to a dedicated reader and register the reader as a gateway data source. Keep the reader from inheriting the provisioning role.
+2. Enable the gateway console and column authorization. Under `managed_files`, set `enabled`, `tenant_id`, `read_datasource_id`, `provisioner_username` and `provisioner_password_env`. Supply the tenant ID, gateway reader data source ID, provisioning username and the name of the environment variable that holds its password. Inject that password only into the gateway service.
+3. Map the Q&A member, a dedicated read-only Agent and the reader data source to the `agentsql_files` schema in the gateway. Enable that mapping, then create the Q&A personal binding as described below with dialect `pg`. Select **Recheck**, choose the matching PostgreSQL binding under **Destination**, then initialize. If the service already sets `managed_file_datasource_id` in `/etc/agentsql/chatbi.yaml`, that setting takes precedence. It identifies the bound Q&A data source. Configure the gateway's `read_datasource_id` separately.
+4. Preview the workbook and select **Import and create datasource**. For model-based Q&A, set a default model in Model settings, start a conversation and select the new data source. If asked to check the binding, verify your account, gateway mapping, reader data source and provisioning role, then select **Recheck**.
+
+**Back up your original files before switching.** To move from personal to managed mode, confirm the managed binding, delete all personal files, recheck, choose the authorized PostgreSQL binding and select **Switch to managed**. Deletion does not migrate files. Once a managed destination is set by the server or selected on the page, the page offers no way to switch back to personal mode.
 
 ## First connection and troubleshooting
 
@@ -316,7 +339,7 @@ The exporter creates a new file with `0600` permissions. A batch supports at mos
 
 ## v4.2.0 file data and Q&A boundaries
 
-Administrators can upload CSV/XLSX files in AgentSQL's own Q&A page, preview sheets, select field types and publish into a preconfigured isolated PostgreSQL managed datasource. The original SQLBot v1.10.2 browser was also checked locally with synthetic CSV/XLSX import, sheet selection, controlled preview and deletion. Original file bytes are staged encrypted for the current user. The server reparses the original file and publishes through a separate child binding, exact table/column policies and durable audit. Browser-supplied connections, table names or SQL do not broaden authorization. When only some sheets are selected, unselected tables cannot be queried through that datasource.
+In managed mode, administrators can upload CSV/XLSX files on AgentSQL's Q&A page, preview sheets, select field types and publish into a preconfigured isolated PostgreSQL managed datasource. The original SQLBot v1.10.2 browser was also checked locally with synthetic CSV/XLSX import, sheet selection, controlled preview and deletion. Original file bytes are staged encrypted for the current user. The server reparses the original file and publishes through a separate child binding, exact table/column policies and durable audit. Browser-supplied connections, table names or SQL do not broaden authorization. When only some sheets are selected, unselected tables cannot be queried through that datasource.
 
 With a workspace model configured and a single visible sheet selected in a managed CSV/XLSX source, start a new conversation and ask “How many rows are there?” For this exact first question, the gateway returns one constant per visible row under the current permissions and row filters. AgentSQL verifies completeness before counting and sends no prompt to the model. The audit retains the actual query. The maximum is 999 visible rows or the lower gateway row limit. A truncated result or a full 1,000-row probe produces a warning and no total. History and exports run a fresh query. Multiple sheets, follow-ups and questions with extra filters use the usual Q&A flow.
 
@@ -379,6 +402,12 @@ Open a saved screen in **Dashboards** and create an active private link for its 
 Only the existing named recipients who still have access can see the entry under **Published screens**. Opening it executes the query with the viewer's current permissions. After editing a screen or rotating a link, withdraw the previous request and submit the new revision. Withdrawing a pending request keeps its link. Withdrawing a published screen or taking it offline revokes the matching link in the same transaction. A newly rotated link and separate member shares remain independent.
 
 ## Operations and troubleshooting notes
+
+### v8.10.2 · Excel import and first query
+
+Check the gateway and import permissions on the Data Sources page. Initialize personal file queries in one step or review the status of an existing managed PostgreSQL configuration.
+
+As a Q&A administrator, open Ask about a spreadsheet. After the checks pass, select Initialize, upload and preview a file, then select Save and ask. Choose a sheet and ask “How many rows are there?” Personal mode requires no model. Managed PostgreSQL requires separate reader and provisioning accounts and a personal binding.
 
 ### v8.10.1 · MCP row access by user and role
 

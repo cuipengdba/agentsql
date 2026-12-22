@@ -240,7 +240,7 @@ func (executor *MySQLExecutor) queryWithRunner(
 	if err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timedContext, DBStageReadRows, "read MySQL query result", err)
 	}
-	if err := timedContext.Err(); err != nil {
+	if err := queryCompletionError(ctx, timedContext); err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timedContext, DBStageReadRows, "read MySQL query result", err)
 	}
 	result.LatencyMS = time.Since(started).Milliseconds()

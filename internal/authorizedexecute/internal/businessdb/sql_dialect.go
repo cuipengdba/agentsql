@@ -373,7 +373,7 @@ func (executor *limitedSQLExecutor) queryWithRunner(
 		return model.QueryResult{}, executor.databaseError(timedContext, DBStageReadRows, err)
 	}
 	// Do not trust an empty Rows.Err when the request expired during iteration.
-	if err := timedContext.Err(); err != nil {
+	if err := queryCompletionError(ctx, timedContext); err != nil {
 		return model.QueryResult{}, executor.databaseError(timedContext, DBStageReadRows, err)
 	}
 	result.LatencyMS = time.Since(started).Milliseconds()

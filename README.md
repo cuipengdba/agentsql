@@ -2,7 +2,7 @@
 
 **语言 / Language:** [简体中文](README.md) | [English](README.en.md)
 
-![Version v8.10.1](https://img.shields.io/badge/Version-v8.10.1-blue)
+![Version v8.10.2](https://img.shields.io/badge/Version-v8.10.2-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,13 +10,13 @@
 
 AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
-[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v8.10.1](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.1) · [文档索引](docs/README.md)
+[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v8.10.2](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.2) · [文档索引](docs/README.md)
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 
-**v8.10.1** · MCP 人员与角色行权限
+**v8.10.2** · Excel 导入与首次问数
 
-同一个 AI 助手查询订单，销售看本人，经理看指定区域。网关根据每次 HTTP MCP 请求的人员凭证和当前角色，为 PostgreSQL 16 单表查询加上行限制。[配置与撤权示例](docs/INTEGRATIONS.md#mcp-人员与角色行权限v8101)
+在**数据源**里一键初始化个人文件问数，上传 Excel 或 CSV，选择工作表，试问“总计多少条数据”或“按地区汇总金额”。系统会检查网关和工作空间权限，管理员可直接统计自己的文件，无需配置模型。[文件问数与限制](docs/CHATBI.md#excel-文件问数) · [MCP 人员与角色行权限](docs/INTEGRATIONS.md#mcp-人员与角色行权限v8101) · [查看中文实测截图](website/public/assets/promo/excel-first-query-zh.png)
 
 [首次接入](docs/CHATBI.md#首次接入与故障排查) · [管理模型与绑定业务库](docs/CHATBI.md#配置模型和个人数据源) · [产品路线图](ROADMAP.md)
 
@@ -88,18 +88,18 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 
 ## 快速开始
 
-Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.1)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
+Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.2)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v8.10.1/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v8.10.2/install.sh
 # 先按已验签的清单核验 install.sh 的 SHA-256，再执行安装。
-sudo sh ./install.sh install --version v8.10.1
+sudo sh ./install.sh install --version v8.10.2
 ```
 
 Docker 使用多架构正式镜像；一键脚本仅绑定本机回环地址并创建持久卷：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v8.10.1/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.1
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v8.10.2/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.2
 ```
 
 网关控制台默认 `http://127.0.0.1:7780`，安装了问数组件后自有页面默认 `http://127.0.0.1:8000`。安装器生成持久管理员密码；非交互日志不输出，可由 root 在 `/etc/agentsql/agentsql.env` 查看。远程访问应使用 SSH 本地转发或受控 HTTPS 反向代理，不直接暴露管理端口。离线安装、密钥、备份和升级步骤见[部署指南](docs/DEPLOY.md)。

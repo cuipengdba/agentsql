@@ -196,6 +196,11 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/datasource/parseExcel", h.bounded(h.auth(h.parseExcel)))
 	h.mux.HandleFunc("POST /api/v1/datasource/importToDb", h.bounded(h.auth(h.importToDb)))
 	h.mux.HandleFunc("POST /api/v1/datasource/uploadExcel", h.bounded(h.auth(h.legacyUploadExcel)))
+	h.mux.HandleFunc("GET /api/v1/agentsql/files/setup", h.bounded(h.auth(h.fileSetup)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/files/setup", h.bounded(h.auth(h.fileSetup)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/files/save", h.bounded(h.auth(h.savePersonalFile)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/files/ask", h.bounded(h.auth(h.askPersonalFile)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/files/delete", h.bounded(h.auth(h.deletePersonalFile)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/datasource/claim-import", h.bounded(h.auth(h.claimNativeFileDatasource)))
 	h.mux.HandleFunc("GET /api/v1/recommended_problem/get_datasource_recommended/{id}", h.boundedHistory(h.recommendedProblems))
 	h.mux.HandleFunc("GET /api/v1/recommended_problem/get_datasource_recommended_base/{id}", h.boundedHistory(h.recommendedBase))
@@ -320,7 +325,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
+		case "app.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)

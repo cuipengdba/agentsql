@@ -57,6 +57,26 @@ func (handler *Handler) sqlbotManagedFileImport(writer http.ResponseWriter, requ
 		handler.fail(writer, http.StatusForbidden, "managed file identity unavailable")
 		return
 	}
+	// A preflight uses the same two live identities and provisioning configuration.
+	// It never creates a derived binding or processes uploaded content.
+	if request.URL.Path == "/api/v1/integrations/sqlbot/managed-files/check" {
+		if binding.ParentBindingID != "" || request.ContentLength != 0 {
+			handler.fail(writer, http.StatusForbidden, "managed file identity unavailable")
+			return
+		}
+		tenantCtx, err := store.WithTenant(request.Context(), principal.TenantID)
+		if err != nil {
+			handler.fail(writer, http.StatusForbidden, "managed file identity unavailable")
+			return
+		}
+		reader, err := handler.deps.Runtime.Store.Datasources().Get(tenantCtx, binding.DatasourceID)
+		if err != nil || reader.DBType != "postgres" || !handler.deps.ManagedFiles.MatchesReadDatasource(reader) {
+			handler.fail(writer, http.StatusServiceUnavailable, "managed file import unavailable")
+			return
+		}
+		handler.ok(writer, map[string]bool{"ready": true})
+		return
+	}
 	var input struct {
 		BindingID string                   `json:"binding_id"`
 		Filename  string                   `json:"filename"`

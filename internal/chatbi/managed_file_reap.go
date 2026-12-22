@@ -77,7 +77,7 @@ func (s *Store) abandonedManagedFileReceipts(ctx context.Context, now time.Time,
 // crash it stays retryable. Gateway deletion is idempotent and independently
 // checks the child binding, owner, policy and physical PostgreSQL table.
 func (service *Service) ReapAbandonedManagedFiles(ctx context.Context, now time.Time) (int, error) {
-	if service == nil || service.Store == nil || service.ManagedFileDatasource == "" || now.IsZero() {
+	if service == nil || service.Store == nil || now.IsZero() {
 		return 0, nil
 	}
 	deleter, ok := service.Gateway.(managedFileDeleter)
@@ -126,9 +126,10 @@ func (service *Service) reapOneAbandonedManagedFile(ctx context.Context, now tim
 	}
 	revision++
 	p := Principal{User: User{ID: ID(key.Owner)}, Workspace: ID(key.Scope)}
+	baseID := service.managedFileID(ctx, p)
 	var base Binding
-	if _, err := store.get(ctx, bindingKey(p, service.ManagedFileDatasource), &base); err != nil ||
-		base.User != p.User.ID || base.Workspace != p.Workspace || base.Datasource != service.ManagedFileDatasource ||
+	if _, err := store.get(ctx, bindingKey(p, baseID), &base); err != nil ||
+		base.User != p.User.ID || base.Workspace != p.Workspace || base.Datasource != baseID ||
 		base.Dialect != "pg" || base.BindingID == receipt.BindingID {
 		return ErrGateway
 	}
