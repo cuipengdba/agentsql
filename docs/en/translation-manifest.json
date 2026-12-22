@@ -14,7 +14,7 @@
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "0209589d0587f7d66f0f3a08be9960774aca08b160cc1bbb2ad359099f5bae12"
+      "source_sha256": "ce93c6609972601592318649495f7f7a5441c02878b266c74f7dbbfc87b7bd5f"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1775,6 +1775,11 @@
       "source": "docs/v6.20.0-bi-screen.md",
       "english": "docs/en/v6.20.0-bi-screen.md",
       "source_sha256": "a6fc2e3f7f16a95eac2e1f406f2efb382cb387ac739201d2e91e50d9f00deceb"
+    },
+    {
+      "source": "docs/mcp-row-access.md",
+      "english": "docs/en/mcp-row-access.md",
+      "source_sha256": "d23cb648480bd39b83df4f4ed444fcbdeaf9750d8f3c7d6e97da6d419d4d368f"
     }
   ]
 }
