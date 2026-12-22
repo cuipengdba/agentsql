@@ -78,7 +78,7 @@ func readFileUpload(w http.ResponseWriter, r *http.Request) (string, []byte, err
 }
 
 func (h *Handler) parseExcel(w http.ResponseWriter, r *http.Request, p Principal, token string) {
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -92,11 +92,7 @@ func (h *Handler) parseExcel(w http.ResponseWriter, r *http.Request, p Principal
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or unsupported CSV/XLSX file")
 		return
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
-		failure(w, err)
-		return
-	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -105,11 +101,7 @@ func (h *Handler) parseExcel(w http.ResponseWriter, r *http.Request, p Principal
 		failure(w, err)
 		return
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
-		failure(w, err)
-		return
-	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -140,11 +132,11 @@ func (h *Handler) stageUploadedFile(ctx context.Context, p Principal, filename s
 // used by the two-step importer publishes every parsed sheet with bounded
 // inferred fields; caller-supplied table names never reach this path.
 func (h *Handler) legacyUploadExcel(w http.ResponseWriter, r *http.Request, p Principal, token string) {
-	if h.service.ManagedFileDatasource == "" {
+	if h.service.managedFileID(r.Context(), p) == "" {
 		writeJSON(w, http.StatusServiceUnavailable, "Managed file import is not configured")
 		return
 	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -158,7 +150,7 @@ func (h *Handler) legacyUploadExcel(w http.ResponseWriter, r *http.Request, p Pr
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or unsupported CSV/XLSX file")
 		return
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -178,7 +170,7 @@ func (h *Handler) legacyUploadExcel(w http.ResponseWriter, r *http.Request, p Pr
 }
 
 func (h *Handler) importToDb(w http.ResponseWriter, r *http.Request, p Principal, token string) {
-	if h.service.ManagedFileDatasource == "" {
+	if h.service.managedFileID(r.Context(), p) == "" {
 		writeJSON(w, http.StatusServiceUnavailable, "Managed file import is not configured")
 		return
 	}
@@ -199,11 +191,11 @@ func (h *Handler) publishManagedFile(w http.ResponseWriter, r *http.Request, p P
 		failure(w, err)
 		return
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
-	binding, err := h.service.binding(r.Context(), p, h.service.ManagedFileDatasource)
+	binding, err := h.service.binding(r.Context(), p, h.service.managedFileID(r.Context(), p))
 	if err != nil || binding.Dialect != "pg" {
 		failure(w, ErrGateway)
 		return
@@ -258,15 +250,11 @@ func (h *Handler) publishManagedFile(w http.ResponseWriter, r *http.Request, p P
 				return
 			}
 		}
-		if err := h.currentIdentity(r.Context(), p, token); err != nil {
+		if err := h.fileAdmin(r.Context(), p, token); err != nil {
 			failure(w, err)
 			return
 		}
-		if err := h.service.semanticAdmin(r.Context(), p); err != nil {
-			failure(w, err)
-			return
-		}
-		current, currentErr := h.service.binding(r.Context(), p, h.service.ManagedFileDatasource)
+		current, currentErr := h.service.binding(r.Context(), p, h.service.managedFileID(r.Context(), p))
 		if currentErr != nil || current != binding {
 			failure(w, ErrGateway)
 			return
@@ -302,15 +290,11 @@ func (h *Handler) publishManagedFile(w http.ResponseWriter, r *http.Request, p P
 		defer cancel()
 		return errors.Join(cause, deleter.DeleteFile(recovery, p, child, result.OperationID))
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, undo(err))
 		return
 	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
-		failure(w, undo(err))
-		return
-	}
-	current, err := h.service.binding(r.Context(), p, h.service.ManagedFileDatasource)
+	current, err := h.service.binding(r.Context(), p, h.service.managedFileID(r.Context(), p))
 	if err != nil || current != binding {
 		failure(w, undo(ErrGateway))
 		return

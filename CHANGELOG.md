@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v8.10.2]
+
+- 数据源页面可检查网关和导入权限，一键初始化个人文件问数。已有托管 PostgreSQL 的用户可在同一页面查看配置状态。
+
 ## [v8.10.1]
 
 - HTTP MCP 查询可按当前用户和角色自动限制 PostgreSQL 单表可见行，缺少可信身份或角色范围冲突时拒绝执行。

@@ -79,6 +79,9 @@ func (s *Store) claimManagedFileReceipt(ctx context.Context, p Principal, filePa
 		auditKey.Kind, auditKey.Scope, auditKey.Owner, auditKey.ID, auditBody); err != nil {
 		return ErrUnavailable
 	}
+	if err := s.verifyFileAdminTx(ctx, tx, p); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return ErrUnavailable
 	}

@@ -137,6 +137,22 @@ func (s *Store) verifyManagedWorkspaceActor(ctx context.Context, tx *sql.Tx, p P
 	return nil
 }
 
+// The file library and managed import claims obey the same enterprise
+// enrollment guard, including changes committed after the HTTP preflight.
+func (s *Store) verifyFileAdminTx(ctx context.Context, tx *sql.Tx, p Principal) error {
+	if p.EmbeddedApp != "" {
+		return ErrUnauthenticated
+	}
+	if err := s.verifyManagedWorkspaceActor(ctx, tx, p); err != nil {
+		return err
+	}
+	var guards int
+	if tx.QueryRowContext(ctx, `SELECT count(*) FROM chatbi_objects WHERE scope=? AND owner='workspace' AND id='current' AND kind IN ('enterprise-access','enterprise-lock')`, p.Workspace).Scan(&guards) != nil || guards != 0 {
+		return ErrGateway
+	}
+	return nil
+}
+
 func (s *Store) verifyAPIKeyActor(ctx context.Context, tx *sql.Tx, p Principal) error {
 	if !p.User.ID.Valid() || !p.Workspace.Valid() || p.EmbeddedApp != "" {
 		return ErrUnauthenticated

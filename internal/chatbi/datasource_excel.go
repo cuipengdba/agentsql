@@ -61,7 +61,7 @@ func (h *Handler) claimNativeFileDatasource(w http.ResponseWriter, r *http.Reque
 	if !readBody(w, r, &request) {
 		return
 	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -104,7 +104,7 @@ func (h *Handler) createExcelDatasource(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid Excel datasource")
 		return
 	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
@@ -150,7 +150,7 @@ func (h *Handler) createExcelDatasource(w http.ResponseWriter, r *http.Request, 
 		}
 		selected[table.Name] = true
 	}
-	base, err := h.service.binding(r.Context(), p, h.service.ManagedFileDatasource)
+	base, err := h.service.binding(r.Context(), p, h.service.managedFileID(r.Context(), p))
 	if err != nil || base.Dialect != "pg" || base.BindingID == receipt.BindingID {
 		failure(w, ErrGateway)
 		return
@@ -190,15 +190,11 @@ func (h *Handler) createExcelDatasource(w http.ResponseWriter, r *http.Request, 
 		failure(w, ErrGateway)
 		return
 	}
-	if err := h.currentIdentity(r.Context(), p, token); err != nil {
+	if err := h.fileAdmin(r.Context(), p, token); err != nil {
 		failure(w, err)
 		return
 	}
-	if err := h.service.semanticAdmin(r.Context(), p); err != nil {
-		failure(w, err)
-		return
-	}
-	current, err := h.service.binding(r.Context(), p, h.service.ManagedFileDatasource)
+	current, err := h.service.binding(r.Context(), p, h.service.managedFileID(r.Context(), p))
 	if err != nil || current != base {
 		failure(w, ErrGateway)
 		return

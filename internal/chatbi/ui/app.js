@@ -8,6 +8,7 @@ import { setupDashboard } from './dashboard.js';
 import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { setupUserVariableEditor } from './user-variables.js';
+import { setupFileWorkspace } from './file-setup.js';
 import { renderSourceRelations } from './source-relations.js';
 import { recordID, setupExecutionDetails } from './execution.js';
 import { setupKeyMetrics } from './key-metrics.js';
@@ -78,8 +79,8 @@ Object.assign(copy['zh-CN'], {variablesNumber:'数值区间',variablesDate:'日�
 Object.assign(copy.en, {variablesNumber:'Number range',variablesDate:'Date range'});
 Object.assign(copy['zh-CN'], {usersDelete:'删除用户',usersDeleted:'用户已删除',confirmDeleteUser:'确定删除此用户及其在 AgentSQL 中的个人数据？此操作无法撤销。'});
 Object.assign(copy.en, {usersDelete:'Delete user',usersDeleted:'User deleted',confirmDeleteUser:'Delete this user and their private data in AgentSQL? This cannot be undone.'});
-Object.assign(copy['zh-CN'], {importFile:'导入 CSV/XLSX',importName:'数据源名称',importChoose:'选择文件（最多 4 MiB）',importPreview:'预览工作表',importSave:'导入并创建数据源',importRows:'行',importNoSheets:'请选择至少一个工作表。',importReady:'预览完成。选择工作表和字段类型后创建数据源。',importWorking:'正在通过受控网关导入并创建数据源…',importDone:'数据源已创建。',importFileChanged:'文件已更换，请重新预览。'});
-Object.assign(copy.en, {importFile:'Import CSV/XLSX',importName:'Datasource name',importChoose:'Choose a file (up to 4 MiB)',importPreview:'Preview sheets',importSave:'Import and create datasource',importRows:'rows',importNoSheets:'Select at least one sheet.',importReady:'Preview ready. Choose sheets and field types, then create the datasource.',importWorking:'Importing through the controlled gateway…',importDone:'Datasource created.',importFileChanged:'File changed. Preview it again.'});
+Object.assign(copy['zh-CN'], {fileStart:'Excel 文件问数',fileChecks:'导入检测',importFile:'导入 CSV/XLSX',importName:'数据源名称',importChoose:'选择文件（最多 4 MiB）',importPreview:'预览工作表',importSave:'导入并创建数据源',importRows:'行',importNoSheets:'请选择至少一个工作表。',importReady:'预览完成。选择工作表和字段类型后创建数据源。',importWorking:'正在通过受控网关导入并创建数据源…',importDone:'数据源已创建。',importFileChanged:'文件已更换，请重新预览。'});
+Object.assign(copy.en, {fileStart:'Ask about a spreadsheet',fileChecks:'Import checks',importFile:'Import CSV/XLSX',importName:'Datasource name',importChoose:'Choose a file (up to 4 MiB)',importPreview:'Preview sheets',importSave:'Import and create datasource',importRows:'rows',importNoSheets:'Select at least one sheet.',importReady:'Preview ready. Choose sheets and field types, then create the datasource.',importWorking:'Importing through the controlled gateway…',importDone:'Datasource created.',importFileChanged:'File changed. Preview it again.'});
 Object.assign(copy['zh-CN'], {deleteSource:'删除文件数据源',deleteSourcePrompt:'删除这个文件数据源及其托管表？此操作无法撤销。',sourceDeleted:'文件数据源已删除。'});
 Object.assign(copy.en, {deleteSource:'Delete file datasource',deleteSourcePrompt:'Delete this file datasource and its managed tables? This cannot be undone.',sourceDeleted:'File datasource deleted.'});
 Object.assign(copy['zh-CN'], {sourceSelect:'管理可查询的表',sourceSelectIntro:'仅已勾选的表会在此数据源中显示；取消全部勾选会关闭该数据源的查询。',sourceSelectSave:'保存选表',sourceSelectionSaved:'选表范围已保存。'});
@@ -321,7 +322,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(response.status===401&&token===requestToken){
     const fromModelSettings=isModelRequest(path)||(modelsVisible&&path==='/system/workspace');
     if($('account-dialog').open)$('account-dialog').close();
-    dashboard.setActor(null);clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
+    filePanel.clear();dashboard.setActor(null);clearConversation();token='';historyEpoch++;historyItems=[];renderHistory();
     saveSession('');if($('key-dialog').open)$('key-dialog').close();
     hideUsers();hideVariables();hideModels();chatSettings.hide();$('users-list').replaceChildren();$('variable-list').replaceChildren();
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
@@ -330,6 +331,8 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
   if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
+const filePanel=setupFileWorkspace({api,node,get:$,language:()=>lang,clearPreview:clearImportStage,
+  session:()=>token&&isAdmin&&sourceVisible&&!$('workspace').hidden?token:''});
 const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
 let keyMetricSessionReady=false;
 const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
@@ -470,7 +473,7 @@ async function history(){
 async function enter(signingIn=false){
   dashboard.setActor(null);
   keyMetricSessionReady=false;keyMetrics.clear();
-  clearImportStage();$('source-import-form').reset();
+  filePanel.clear();
   const requestToken=token;
   const user=await api('/user/info');
   enterprise.hide();enterprise.setAdmin(false);
@@ -521,7 +524,7 @@ async function enter(signingIn=false){
   assistants.setAdmin(isAdmin);
   chatSettings.setAdmin(isAdmin);
   assistants.setSources(sourceList);
-  $('source-import').hidden=!isAdmin;
+  $('file-start').hidden=$('source-import').hidden=!isAdmin;
   $('db-setup-steps').hidden=!isAdmin;
   if(signingIn&&!saveSession(requestToken))throw new Error('session-storage');
   keyMetricSessionReady=true;
@@ -1133,7 +1136,7 @@ const fileImportCopy={
     stage:'请重新预览当前文件，确认工作表、列名和字段类型。暂存有效期为 1 小时。',
     identity:'请以有权限的问数管理员账号重新登录后再导入。',
     gateway:'网关未能确认本次导入。请管理员核查当前账号的文件库绑定、读写授权和审计服务。',
-    setup:'请管理员检查问数服务的 managed_file_datasource_id、托管 PostgreSQL 和网关状态。',
+    setup:'请点击“重新检测”，核对托管 PostgreSQL 绑定和网关状态，再请管理员检查托管库写入权限。',
     details:'请填写有效的数据源名称（最多 50 字，不能含斜杠），说明最多 512 字。',
     duplicate:'名称或导入状态冲突。请先核对数据源列表，重名时可修改名称后再确认。',
     expired:'这次导入的暂存已失效或已领取。请先核对数据源列表，确认未创建后再预览。',
@@ -1147,7 +1150,7 @@ const fileImportCopy={
     stage:'Preview the file again and check the sheets, column names and types. Previews expire after one hour.',
     identity:'Sign in again with a Q&A administrator account before importing.',
     gateway:'The gateway could not confirm the import. Ask your administrator to check the file binding, read and write permissions, and audit service.',
-    setup:'Ask your administrator to check managed_file_datasource_id, managed PostgreSQL and the gateway.',
+    setup:'Click Recheck to verify the PostgreSQL binding and gateway. Ask your administrator to check write access to managed storage.',
     details:'Enter a name with up to 50 characters and no slashes. Limit the description to 512 characters.',
     duplicate:'The name or import state conflicts with an existing entry. Check the datasource list and change the name if needed.',
     expired:'This import expired or has been claimed. Check the datasource list before previewing the file again.',
@@ -1171,66 +1174,84 @@ function fileImportIssue(step,code){
 function importFailure(step,error){
   const message=fileImportHint(fileImportIssue(step,error.status));
   if(error.status===401&&!token)$('login-error').textContent=message;
-  else sourceStatus(message,true);
+  else if(step==='refresh')sourceStatus(message,true);
+  else filePanel.message(message,true);
 }
 async function previewImport(){
   const file=$('import-file').files?.[0],button=$('import-preview');
-  if(button.disabled||!sourceVisible||!isAdmin)return;
+  const ticket=filePanel.ticket();
+  if(button.disabled||!filePanel.active(ticket)||!filePanel.mode())return;
   clearImportStage();
   if(!file?.size||file.size>4*1024*1024||!/\.(csv|xlsx)$/i.test(file.name)||new TextEncoder().encode(file.name).length>128){
-    sourceStatus(fileImportHint('choose'),true);return;
+    filePanel.message(fileImportHint('choose'),true);return;
   }
-  const owner=token,epoch=sourceEpoch;
-  const current=()=>owner===token&&sourceVisible&&epoch===sourceEpoch&&file===$('import-file').files?.[0];
-  button.disabled=true;sourceStatus(t('sourceLoading'));
+  const current=()=>filePanel.active(ticket)&&file===$('import-file').files?.[0];
+  filePanel.lock(true);filePanel.message(t('sourceLoading'));
   try{
     const form=new FormData();form.append('file',file);
     const preview=await api('/datasource/parseExcel',form,'POST');
     if(!current())return;
     if(!preview?.filePath||!Array.isArray(preview.data)||!preview.data.length)throw new Error('preview');
-    importStage={...preview,file,epoch};renderImportStage(importStage.data);
+    importStage={...preview,file,ticket};renderImportStage(importStage.data);
     if(!$('import-name').value.trim())$('import-name').value=file.name.replace(/\.(csv|xlsx)$/i,'').trim().slice(0,50).replace(/[\uD800-\uDBFF]$/,'');
-    sourceStatus(t('importReady'));
+    filePanel.message(t('importReady'));
   }catch(error){
     if(current()||(!token&&error.status===401))importFailure('preview',error);
-  }finally{button.disabled=false;}
+  }finally{if(filePanel.active(ticket))filePanel.lock(false);}
 }
 async function saveImport(event){
   event.preventDefault();
   const owner=token,stage=importStage,button=$('import-save'),preview=$('import-preview');
-  if(button.disabled||preview.disabled||!sourceVisible||!isAdmin)return;
-  if(!stage||stage.epoch!==sourceEpoch||stage.file!==$('import-file').files?.[0]){
-    clearImportStage();sourceStatus(t('importFileChanged'),true);return;
+  const ticket=filePanel.ticket(),mode=filePanel.mode();
+  if(button.disabled||preview.disabled||!mode||!filePanel.active(ticket))return;
+  if(!stage||stage.ticket!==ticket||stage.file!==$('import-file').files?.[0]){
+    clearImportStage();filePanel.message(t('importFileChanged'),true);return;
   }
-  const name=$('import-name').value.trim(),description=$('import-description').value.trim();
+  const name=$('import-name').value.trim(),description=mode==='personal'?'':$('import-description').value.trim();
   if(!name||name.length>50||description.length>512||/[/\\\r\n\x00]/.test(name)||description.includes('\x00')){
-    sourceStatus(fileImportHint('details'),true);return;
+    filePanel.message(fileImportHint('details'),true);return;
   }
   const sections=[...$('import-sheets').querySelectorAll('.import-sheet')];
   const sheets=sections.map((section,index)=>({section,sheet:stage.data[index]})).filter(item=>item.section.querySelector('.import-sheet-choice').checked).map(({section,sheet})=>({sheetName:sheet.sheetName,fields:[...section.querySelectorAll('select')].map(select=>({fieldName:select.dataset.fieldName,fieldType:select.value}))}));
-  if(!sheets.length){sourceStatus(t('importNoSheets'),true);return;}
-  const inputs=[...$('source-import-form').querySelectorAll('button,input,select')].filter(input=>!input.disabled);
-  for(const input of inputs)input.disabled=true;
-  sourceStatus(t('importWorking'));
+  if(!sheets.length){filePanel.message(t('importNoSheets'),true);return;}
+  if(filePanel.needsSetup()&&!await filePanel.initialize())return;
+  const active=()=>filePanel.active(ticket)&&mode===filePanel.mode()&&stage===importStage;
+  if(!active())return;
+  filePanel.lock(true);
+  if(mode==='personal'){
+    filePanel.message(lang==='zh-CN'?'正在保存个人文件…':'Saving your file…');
+    try{
+      const file=await api('/agentsql/files/save',{filePath:stage.filePath,name,sheets});
+      if(active())filePanel.saved(file);
+    }catch(error){
+      if(!active())return;
+      if(error.status===409)filePanel.message(lang==='zh-CN'?'请检查名称是否重复或已达到 5 份文件的上限，重新检测后再试。':'Check for a duplicate name or the 5-file limit, then recheck.',true);
+      else if(error.status===422)filePanel.message(lang==='zh-CN'?'请重新预览并检查字段类型，含小数的列请选择浮点数。':'Preview again and check field types. Choose float for fractional values.',true);
+      else importFailure('personal',error);
+    }finally{if(filePanel.active(ticket))filePanel.lock(false);}
+    return;
+  }
+  filePanel.message(t('importWorking'));
   let step='publish';
   try{
     const filePath=stage.filePath;
     await api('/datasource/importToDb',{filePath,sheets});
     // Never claim a previous workspace's receipt under a new identity.
-    if(owner!==token||!isAdmin||stage!==importStage)return;
+    if(!active())return;
     step='claim';
     await api('/agentsql/datasource/claim-import',{filePath,name,description});
-    if(owner!==token||stage!==importStage)return;
+    if(!active())return;
     step='refresh';
     clearImportStage();$('source-import-form').reset();$('source-import').open=false;
     if(!sourceVisible)return;
     await enter();
     if(owner!==token||!sourceVisible)return;
+    void filePanel.load();
     $('source-search').value='';renderSourceList();renderAccessCheck();
     sourceStatus(t('importDone'));
   }catch(error){
-    if((owner===token&&sourceVisible)||(!token&&error.status===401))importFailure(step,error);
-  }finally{for(const input of inputs)input.disabled=false;}
+    if(active()||step==='refresh'&&owner===token&&sourceVisible||!token&&error.status===401)importFailure(step,error);
+  }finally{if(filePanel.active(ticket))filePanel.lock(false);}
 }
 
 function renderSourceList(){
@@ -1376,6 +1397,7 @@ async function showSources(){
   $('source-fields').replaceChildren();$('source-preview').replaceChildren();
   $('source-remarks')?.remove();$('source-relations')?.remove();
   const epoch=++sourceEpoch;sourceStatus(t('sourceLoading'));
+  if(isAdmin)void filePanel.load();
   const owner=token;
   try{
     const available=await api('/datasource/list');
@@ -1841,7 +1863,7 @@ async function startWorkspace(restored){
   }finally{button.disabled=false;$('password').value='';}
 }
 $('login-form').onsubmit=event=>{event.preventDefault();void startWorkspace(false);};
-$('logout').onclick=async()=>{dashboard.setActor(null);keyMetricSessionReady=false;enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
+$('logout').onclick=async()=>{filePanel.clear();dashboard.setActor(null);keyMetricSessionReady=false;enterprise.hide();enterprise.setAdmin(false);controller?.abort();clearConversation();suggestionEpoch++;try{await api('/login/logout',{});}finally{token='';saveSession('');location.reload();}};
 $('account-settings').onclick=()=>{$('account-form').reset();$('account-status').textContent='';$('account-dialog').showModal();};
 $('account-keys').onclick=()=>{keyStatus('');$('key-dialog').showModal();void loadAPIKeys();};
 $('key-close').onclick=()=>$('key-dialog').close();
@@ -1849,7 +1871,7 @@ $('key-create').onclick=async()=>{const button=$('key-create');button.disabled=t
 $('account-workspace').onchange=async event=>{
   const select=event.target,target=select.value;
   if(!target)return;
-  dashboard.setActor(null);keyMetricSessionReady=false;knowledge.hide();if(enterprise.visible())showQA();
+  filePanel.clear();dashboard.setActor(null);keyMetricSessionReady=false;knowledge.hide();if(enterprise.visible())showQA();
   select.disabled=true;controller?.abort();clearConversation();status(t('workspaceSwitching'));
   try{
     await api('/user/ws/'+encodeURIComponent(target),undefined,'PUT');
@@ -1857,6 +1879,7 @@ $('account-workspace').onchange=async event=>{
   }catch{
     try{const user=await api('/user/info');select.value=String(user.oid);dashboard.setActor(user);keyMetricSessionReady=true;}catch{/* The API already handles expired sessions. */}
     status(t('failed'),true);select.disabled=false;if(token)void loadSuggestions();
+    if(token&&isAdmin&&sourceVisible)void filePanel.load();
   }
 };
 $('account-close').onclick=()=>$('account-dialog').close();
@@ -2128,12 +2151,22 @@ $('variable-form').onsubmit=async event=>{
   catch{variableStatus(t('failed'),true);}finally{button.disabled=false;}
 };
 $('sources-nav').onclick=()=>{void showSources();};
+$('file-start').onclick=()=>{
+  if(!token||!isAdmin||controller)return;
+  void showSources();
+  $('source-import').open=true;
+  $('source-import').querySelector('summary').focus();
+  $('source-import').scrollIntoView({block:'start'});
+};
+new MutationObserver(()=>{
+  if($('sources').hidden||$('workspace').hidden)filePanel.clear();
+}).observe($('sources'),{attributes:true,attributeFilter:['hidden']});
 $('dashboards-nav').onclick=()=>{void showDashboards();};
 $('source-search-form').onsubmit=event=>{event.preventDefault();renderSourceList();};
 $('source-delete').onclick=()=>{void deleteSelectedSource();};
 $('source-select').onclick=()=>{void openTableChoices();};
 $('source-select-form').onsubmit=event=>{void saveTableChoices(event);};
-$('import-file').onchange=()=>{clearImportStage();sourceStatus(t('importFileChanged'));};
+$('import-file').onchange=()=>{clearImportStage();filePanel.message(t('importFileChanged'));};
 $('import-preview').onclick=()=>{void previewImport();};
 $('source-import-form').onsubmit=event=>{void saveImport(event);};
 $('semantic-terms').onclick=()=>{semanticKind='terms';semanticPage=1;$('semantic-search').value='';semanticStatus('');hideSemanticForm();void loadSemantics();};

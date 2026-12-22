@@ -26,14 +26,14 @@ func TestManagedFileEndpointRequiresBothCredentialsAndExplicitProvisioner(t *tes
 		f.handler.ServeHTTP(response, r)
 		return response.Code
 	}
-	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
+	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/check", "/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
 		require.Equal(t, http.StatusUnauthorized, request(path, "", ""))
 		require.Equal(t, http.StatusUnauthorized, request(path, f.agentKey, ""))
 		require.Equal(t, http.StatusUnauthorized, request(path, "invalid", "SQB1.fake"))
 	}
 	token, _, err := verifier.issue(binding, time.Now().UTC())
 	require.NoError(t, err)
-	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
+	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/check", "/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
 		require.Equal(t, http.StatusForbidden, request(path, f.agentKey, token), "ordinary schema cannot invoke managed files")
 	}
 	binding.SchemaName = "agentsql_files"
@@ -41,7 +41,7 @@ func TestManagedFileEndpointRequiresBothCredentialsAndExplicitProvisioner(t *tes
 	require.NoError(t, err)
 	token, _, err = verifier.issue(updated, time.Now().UTC())
 	require.NoError(t, err)
-	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
+	for _, path := range []string{"/api/v1/integrations/sqlbot/managed-files/check", "/api/v1/integrations/sqlbot/managed-files/import", "/api/v1/integrations/sqlbot/managed-files/delete"} {
 		require.Equal(t, http.StatusServiceUnavailable, request(path, f.agentKey, token), "cloud/demo without provisioner remains closed")
 	}
 }
