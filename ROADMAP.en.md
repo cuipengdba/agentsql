@@ -10,6 +10,12 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v8.10.3 plan · MCP user and role mapping
+
+v8.10.2 can filter supported single-table PostgreSQL queries by verified users and effective roles. See the [configuration and order example](docs/en/mcp-row-access.md).
+
+We plan to reuse trusted directory and gateway identities for connection checks, bulk employee and role scope mappings, change previews, review and rollback. Imports produce drafts. Cross-tenant, ambiguous or conflicting access blocks submission. Acceptance will cover two salespeople, a regional manager, an unauthorized user, revocation and rollback. This work is planned.
+
 ## Reliability and enterprise access plan
 
 Patches focus on regression testing. Enterprise access leads the next feature series. This table is a plan. See [release notes](https://github.com/cuipengdba/agentsql/releases) for delivered scope and test limits.
