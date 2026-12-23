@@ -5,13 +5,15 @@ import { request, requestWithRevision } from "@/api/client";
 import type { PolicyView } from "@/api/types";
 
 import { submitPolicyChanges } from "./commit";
-import { canEditScope, isScopeFilter, parseScope, previewScope, scopeError, scopeLabel, scopeRoleOptions, scopeUpdate } from "./mcpScope";
+import { canEditScope, isScopeFilter, parseScope, previewScope, scopeError, scopeLabel, scopePolicyError, scopeRoleOptions, scopeTargetError, scopeUpdate } from "./mcpScope";
 import type { ScopeRule } from "./mcpScope";
 import { ScopePreview } from "./MCPScopeEditor";
+import { MCPScopeHelp, MySQLScopeColumns } from "./MCPScopeHelp";
 
 vi.mock("@/api/client", () => ({ request: vi.fn(), requestWithRevision: vi.fn() }));
 
 const scope = { agentID: "a", datasourceID: "d", dialect: "postgres", level: "readonly" };
+const mysql = { ...scope, dialect: "mysql", database: "school" };
 const row: PolicyView = {
   id: "p1", agent_id: "a", datasource_id: "d", object_type: "table", action: "allow",
   object_name: "public.orders", revision: 4, created_at: "t0", updated_at: "t1",
@@ -65,6 +67,62 @@ describe("MCP row scope editor", () => {
     ]) expect(scopeUpdate({ ...row, ...change }, scope, rule)).toBeNull();
   });
 
+  it.each(["student_pay", "school.student_pay", "a".repeat(64)])("preserves MySQL table grant %s on conditional updates", async object_name => {
+    const before = { ...row, object_name };
+    expect(canEditScope(before, mysql)).toBe(true);
+    expect(canEditScope({ ...before, row_filter: encoded }, mysql)).toBe(true);
+    const after = scopeUpdate(before, mysql, rule)!;
+    expect(after).toEqual({ id: row.id, agent_id: "a", datasource_id: "d", action: "allow", object_type: "table", object_name, row_filter: encoded });
+    read.mockResolvedValueOnce({ data: before, revision });
+    write.mockResolvedValueOnce({ ...before, row_filter: encoded, revision: 5 });
+    const result = await submitPolicyChanges([{ kind: "update", id: row.id, before, after }], mysql, () => true);
+    expect(write).toHaveBeenCalledExactlyOnceWith({ method: "PUT", url: "/policies/p1", data: after,
+      headers: { "If-Match": revision }, suppressErrorMessage: true });
+    expect(result?.receipts[0].state).toBe("submitted");
+    expect(JSON.stringify(result)).not.toMatch(/mcp_scope|ACME|E101/);
+  });
+
+  it("explains unavailable MySQL scopes and never rewrites other databases or static filters", () => {
+    const grant = { ...row, object_name: "student_pay" };
+    for (const object_name of ["", "*", "school.*", "other.student_pay", "school.x.y", ".student_pay", "Student_pay",
+      "school.Student_pay", "student-pay", "1student_pay", " student_pay", "a".repeat(65), "`student_pay`"]) {
+      expect(scopePolicyError({ ...row, object_name }, mysql)).toContain("按人过滤");
+      expect(scopeUpdate({ ...row, object_name }, mysql, rule)).toBeNull();
+    }
+    for (const blocked of [
+      { level: "admin" }, { level: "readwrite" }, { dialect: "tidb" }, { dialect: "mariadb" },
+      { database: "School" }, { database: "a".repeat(65) }, { database: "" }, { database: undefined },
+    ]) {
+      expect(scopeTargetError({ ...mysql, ...blocked })).toBeTruthy();
+      expect(scopeUpdate(grant, { ...mysql, ...blocked }, rule)).toBeNull();
+    }
+    for (const blocked of [
+      { row_filter: "region = 'WEST'" }, { row_filter: "mcp_scope_v2:{}" }, { row_filter: encoded.slice(0, -1) },
+      { action: "deny" }, { object_type: "column" }, { columns: "id" }, { relation_binding_id: "r1" },
+      { agent_id: "other" }, { datasource_id: "other" }, { revision: 0 }, { updated_at: "" }, { legacy_unrepresentable: true },
+    ]) {
+      expect(scopePolicyError({ ...grant, ...blocked }, mysql)).toBeTruthy();
+      expect(scopeUpdate({ ...grant, ...blocked }, mysql, rule)).toBeNull();
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("shows localized MySQL setup steps, permission limits and the actual target error", () => {
+    const help = renderToStaticMarkup(<MCPScopeHelp target={mysql} locale="zh-CN" reason={null} canImport={false} pending={false} />);
+    expect(help).toContain("列策略须用 database.table");
+    expect(help).toContain("批量迁移需要策略、角色和用户管理权限");
+    expect(help).toContain("人员委托令牌");
+    const reason = scopeTargetError({ ...mysql, level: "admin" });
+    const en = renderToStaticMarkup(<MCPScopeHelp target={mysql} locale="en-US" reason={reason} canImport pending={false} />);
+    expect(en).toContain("dedicated read-only Agent");
+    expect(en).not.toContain("database.table");
+    const columns = renderToStaticMarkup(<MySQLScopeColumns locale="en-US" />);
+    expect(columns).toContain("VARBINARY");
+    expect(columns).toContain("reference access");
+    expect(columns).not.toMatch(/PostgreSQL|[\u3400-\u9fff]/);
+  });
+
   it("rejects malformed, duplicate, unknown and oversized mapping values", () => {
     for (const bad of [
       { tenant_column: "a.b" }, { owner_column: "tenant_code" }, { owner_column: "X" }, { tenant_value: "A B" },
@@ -94,6 +152,7 @@ describe("MCP row scope editor", () => {
     }
     expect(scopeLabel(encoded, "zh-CN")).toBe("MCP · 2 个角色 · 2 个用户");
     expect(scopeLabel(encoded, "en-US")).toBe("MCP · 2 roles · 2 users");
+    expect(scopeLabel(scopeUpdate(row, scope, { ...rule, roles: rule.roles.slice(0, 1), users: rule.users.slice(0, 1) })?.row_filter, "en-US")).toBe("MCP · 1 role · 1 user");
     expect(scopeLabel("region = 'X'", "zh-CN")).toBe("region = 'X'");
   });
 

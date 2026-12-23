@@ -215,10 +215,24 @@ func (pipeline *Pipeline) process(
 		var decision *model.PolicyDecision
 		if hasStoredRowFilter(storedPolicies) {
 			router, ok := pipeline.column.(ColumnAuthorizationRouter)
-			if datasource.DBType != "postgres" || !ok || isNilInterface(pipeline.column) || !router.ColumnAuthorizationEnabled(datasource) {
+			if !ok || isNilInterface(pipeline.column) || !router.ColumnAuthorizationEnabled(datasource) {
 				return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
 			}
-			decision, err = pipeline.resolver.ResolveWithPostgresRowPolicies(storedPolicies, run.agent.Level)
+			switch datasource.DBType {
+			case "postgres":
+				decision, err = pipeline.resolver.ResolveWithPostgresRowPolicies(storedPolicies, run.agent.Level)
+			case "mysql":
+				if !hasMCPScope(storedPolicies) || !hasB2ColumnPolicy(storedPolicies) {
+					return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
+				}
+				normalized, ok := MySQLScopePreflight(storedPolicies, datasource.Database)
+				if !ok {
+					return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
+				}
+				decision, err = pipeline.resolver.ResolveWithMySQLRowPolicies(normalized, run.agent.Level)
+			default:
+				return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
+			}
 		} else {
 			decision, err = pipeline.resolver.Resolve(storedPolicies, run.agent.Level)
 		}
@@ -257,6 +271,13 @@ func (pipeline *Pipeline) process(
 		}
 		if ast == nil {
 			return fmt.Errorf("parser returned nil AST")
+		}
+		if run.datasource.DBType == "mysql" && hasMCPScope(run.storedPolicies) {
+			for i, ref := range ast.Tables {
+				if ref.Schema == "" {
+					ast.Tables[i].Schema = run.datasource.Database
+				}
+			}
 		}
 		if run.agent.AccessCeiling == model.AgentAccessReadOnly && ast.StmtType != model.StmtType("SELECT") {
 			return &executor.AuthError{Reason: executor.ReasonStatementClassDenied}

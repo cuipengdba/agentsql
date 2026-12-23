@@ -115,6 +115,30 @@ func (repository *PolicyRepository) FinalizeColumnBindingTwoPhase(
 }
 
 func (repository *PolicyRepository) Create(ctx context.Context, policy model.Policy) (model.Policy, error) {
+	return repository.create(ctx, policy, nil)
+}
+
+// Review the candidate as stored, before committing it. The control-plane
+// fence always precedes any business metadata lock acquired by the review.
+type policyReview func(*sql.Tx) (func() error, error)
+
+func commitPolicy(tx *sql.Tx, review policyReview) error {
+	if review != nil {
+		release, err := review(tx)
+		if release != nil {
+			defer release()
+		}
+		if err != nil {
+			return rollbackPolicyTx(tx, err)
+		}
+		if release == nil {
+			return rollbackPolicyTx(tx, errors.New("missing policy catalog lease"))
+		}
+	}
+	return tx.Commit()
+}
+
+func (repository *PolicyRepository) create(ctx context.Context, policy model.Policy, review policyReview) (model.Policy, error) {
 	if ctx == nil {
 		return model.Policy{}, fmt.Errorf("create policy: %w", ErrNilContext)
 	}
@@ -143,7 +167,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`), policy.ID, tenantID, policy.AgentID, policy.
 	if _, err := tx.ExecContext(ctx, repository.bind(`UPDATE policies SET revision=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?`), policy.Revision, policy.ID, tenantID); err != nil {
 		return model.Policy{}, rollbackPolicyTx(tx, err)
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitPolicy(tx, review); err != nil {
 		return model.Policy{}, fmt.Errorf("commit policy %q: %w", policy.ID, err)
 	}
 	return repository.Get(ctx, policy.ID)
@@ -226,14 +250,14 @@ func (repository *PolicyRepository) listWith(ctx context.Context, queryer policy
 }
 
 func (repository *PolicyRepository) Update(ctx context.Context, policy model.Policy) (model.Policy, error) {
-	return repository.update(ctx, policy, 0, false)
+	return repository.update(ctx, policy, 0, false, nil)
 }
 
 func (repository *PolicyRepository) UpdateIfRevision(ctx context.Context, policy model.Policy, expected int64) (model.Policy, error) {
-	return repository.update(ctx, policy, expected, true)
+	return repository.update(ctx, policy, expected, true, nil)
 }
 
-func (repository *PolicyRepository) update(ctx context.Context, policy model.Policy, expected int64, compare bool) (model.Policy, error) {
+func (repository *PolicyRepository) update(ctx context.Context, policy model.Policy, expected int64, compare bool, review policyReview) (model.Policy, error) {
 	tenantID, tenantErr := repository.requireTenant(ctx, "update policy")
 	if tenantErr != nil {
 		return model.Policy{}, tenantErr
@@ -278,7 +302,7 @@ func (repository *PolicyRepository) update(ctx context.Context, policy model.Pol
 	if _, err := tx.ExecContext(ctx, repository.bind(`UPDATE policies SET revision=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`), next, policy.ID); err != nil {
 		return model.Policy{}, rollbackPolicyTx(tx, err)
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitPolicy(tx, review); err != nil {
 		return model.Policy{}, fmt.Errorf("commit policy %q: %w", policy.ID, err)
 	}
 	return repository.Get(ctx, policy.ID)
@@ -338,15 +362,18 @@ func (repository *PolicyRepository) mysqlColumnProtectedByTableAllow(
 	if policy.ObjectType != "column" {
 		return false, nil
 	}
-	var dbType string
-	if err := tx.QueryRowContext(ctx, repository.bind(`SELECT db_type FROM datasources WHERE id=? AND tenant_id=?`), policy.DatasourceID, tenantID).Scan(&dbType); err != nil {
+	var dbType, database string
+	if err := tx.QueryRowContext(ctx, repository.bind(`SELECT db_type,database FROM datasources WHERE id=? AND tenant_id=?`), policy.DatasourceID, tenantID).Scan(&dbType, &database); err != nil {
 		return false, err
 	}
 	if dbType != "mysql" {
 		return false, nil
 	}
+	// MySQL table grants may omit the datasource's default database, while
+	// enrolled column policies always use the qualified name.
+	table := strings.TrimPrefix(policy.ObjectName, database+".")
 	var tableAllows int
-	if err := tx.QueryRowContext(ctx, repository.bind(`SELECT COUNT(*) FROM policies WHERE tenant_id=? AND agent_id=? AND datasource_id=? AND object_type='table' AND object_name=? AND action='allow'`), tenantID, policy.AgentID, policy.DatasourceID, policy.ObjectName).Scan(&tableAllows); err != nil {
+	if err := tx.QueryRowContext(ctx, repository.bind(`SELECT COUNT(*) FROM policies WHERE tenant_id=? AND agent_id=? AND datasource_id=? AND object_type='table' AND object_name IN (?,?) AND action='allow'`), tenantID, policy.AgentID, policy.DatasourceID, policy.ObjectName, table).Scan(&tableAllows); err != nil {
 		return false, err
 	}
 	return tableAllows > 0, nil

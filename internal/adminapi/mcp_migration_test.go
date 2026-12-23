@@ -18,6 +18,63 @@ import (
 
 const migrationFixtureFilter = `mcp_scope_v1:{"tenant_column":"tenant_id","tenant_value":"T01","owner_column":"staff_id","roles":[{"role_id":"sales","scope":"self"},{"role_id":"east","scope":"fixed","column":"region","value":"EAST"}],"users":[{"user_id":"alice","value":"S001","restrict":true},{"user_id":"bob","value":"S002"}]}`
 
+func TestMySQLMCPScopeMigrationReviewRequiresExactEnrollment(t *testing.T) {
+	scope, err := rowfilter.ParseMCPScope(migrationFixtureFilter)
+	require.NoError(t, err)
+	alice := rbac.Principal{UserID: "alice", RoleIDs: []string{"east"}}
+	require.Equal(t, "tenant_id = 'T01' AND region = 'EAST' AND staff_id = 'S001'", mcpDisplayScope(scope, alice, "mysql"))
+	alice.RoleIDs = append(alice.RoleIDs, "sales")
+	require.Equal(t, "DENY", mcpDisplayScope(scope, alice, "mysql"))
+	fixture := func() store.MCPScopeSnapshot {
+		p := model.Policy{ID: "table", AgentID: "agent", DatasourceID: "source", TenantID: "our", ObjectType: "table", ObjectName: "orders", Action: "allow", Revision: 1}
+		column := p
+		column.ID, column.ObjectType, column.ObjectName = "column", "column", "app.orders"
+		column.RelationBinding = &model.RelationPolicyBinding{ID: "enrollment", PolicyID: column.ID, DatasourceID: p.DatasourceID,
+			SchemaName: "app", RelationName: "orders", Status: "healthy", StableObjectID: stringPointerAdmin("mysql:server:1"), CatalogFingerprint: stringPointerAdmin("digest")}
+		column.RelationBindingID = &column.RelationBinding.ID
+		for n, name := range []string{"id", "tenant_id", "staff_id", "region"} {
+			usage := "reference"
+			if n == 0 {
+				usage = "output"
+			}
+			column.ColumnPermissions = append(column.ColumnPermissions, model.PolicyColumnPermission{PolicyID: column.ID, RelationEnrollmentID: column.RelationBinding.ID,
+				ColumnOrdinal: n + 1, ColumnName: name, ColumnTypeDigest: "digest", Usage: usage, ParentRevision: column.Revision})
+		}
+		return store.MCPScopeSnapshot{Current: p, Policies: []model.Policy{p, column}, Datasource: model.Datasource{ID: p.DatasourceID, Database: "app", DBType: "mysql"}}
+	}
+	for _, name := range []string{"orders", "app.orders"} {
+		s := fixture()
+		s.Current.ObjectName = name
+		var review migrationResult
+		grant, refs := review.reviewTable(s, migrationFixtureFilter, scope)
+		require.Empty(t, review.Issues)
+		require.Equal(t, "column", grant.ID)
+		require.Equal(t, map[string][]string{"tenant_id": {"T01"}, "staff_id": {"S001", "S002"}, "region": {"EAST"}}, refs)
+	}
+	for _, corrupt := range []func(*store.MCPScopeSnapshot){
+		func(s *store.MCPScopeSnapshot) { s.Current.ObjectName = "elsewhere.orders" },
+		func(s *store.MCPScopeSnapshot) { s.Current.ObjectName = "app.*" },
+		func(s *store.MCPScopeSnapshot) { s.Current.ObjectName = "Orders" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].ObjectName = "orders" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].TenantID = "other" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].RelationBinding.SchemaName = "other" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].RelationBinding.Status = "stale" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].ColumnPermissions[0].Usage = "reference" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].ColumnPermissions[2].Usage = "output" },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].ColumnPermissions[2].ParentRevision++ },
+		func(s *store.MCPScopeSnapshot) { s.Policies[1].ColumnPermissions[3].RelationEnrollmentID = "another" },
+		func(s *store.MCPScopeSnapshot) {
+			s.Policies = append(s.Policies, model.Policy{ID: "extra", ObjectType: "table", ObjectName: "app.orders", Action: "allow"})
+		},
+	} {
+		s := fixture()
+		corrupt(&s)
+		var review migrationResult
+		grant, _ := review.reviewTable(s, migrationFixtureFilter, scope)
+		require.True(t, grant.ID == "" || len(review.Issues) > 0)
+	}
+}
+
 func TestMCPScopeMigrationPreviewRecomputesEffectivePeople(t *testing.T) {
 	actor := rbac.Principal{UserID: "admin", TenantID: "our"}
 	s := store.MCPScopeSnapshot{

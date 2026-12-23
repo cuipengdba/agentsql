@@ -2,9 +2,9 @@
 
 **语言 / Language:** [简体中文](INTEGRATIONS.md) | [English](en/INTEGRATIONS.md)
 
-> 当前正式版为 v8.10.3。先看[三种使用方式](PRODUCT_MODES.md)选择独立 MCP 网关或与自有问数联合使用，再从 [v8.10.3 Release](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3)核对正式资产、签名与验收边界。本文其余版本化章节保留对应历史能力的具体条件。
+> 当前正式版为 v8.10.4。先看[三种使用方式](PRODUCT_MODES.md)选择独立 MCP 网关或与自有问数联合使用，再从 [v8.10.4 Release](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.4)核对正式资产、签名与验收边界。本文其余版本化章节保留对应历史能力的具体条件。
 
-[MCP 身份接入与行权限批量迁移](mcp-row-access.md) · 适用于 HTTP MCP 专用只读 Agent 的 PostgreSQL 单表查询。独立问数仍按工作空间和网关绑定管理。
+[MCP 身份接入与行权限批量迁移](mcp-row-access.md) · v8.10.4 支持专用只读 Agent 经 HTTP MCP 查询 MySQL 和 PostgreSQL 单表。独立问数仍按工作空间和网关绑定管理。
 
 本文说明如何把 MCP 客户端接到 AgentSQL。身份、授权、规则、审批与能力边界见 [使用手册](USER_GUIDE.md)，首次部署见 [快速上手](GETTING_STARTED.md)；把决策事件外发到 Webhook、告警群或 Syslog 见 [通知外发指南](NOTIFICATIONS.md)。
 
@@ -73,6 +73,8 @@ curl -fsS -X POST http://127.0.0.1:7780/api/v1/auth/delegation-token \
 进程重启不会恢复 go-sdk 的内存 transport session。携带旧 `Mcp-Session-Id` 的请求会收到 HTTP 404 与 `Mcp-Session-Expired: 1`；客户端应丢弃旧 ID 并重新 `initialize`。新 session 不会读取旧 session 的事件。
 
 ### MCP 人员与角色行权限（v8.10.1）
+
+以下以 PostgreSQL 为例。MySQL 的元数据账号、列登记和受支持语句见[按人过滤配置](mcp-row-access.md)。
 
 销售团队可以共用一个 Agent。销售甲查询订单时只看自己的记录，华东经理只看华东订单。每个人须持有自己的凭证。只有固定 Agent Key 的客户端不能使用这项能力。请让企业后台按人取证和转发，模型只接收问题与允许的工具参数。
 

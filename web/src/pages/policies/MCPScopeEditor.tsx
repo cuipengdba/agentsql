@@ -3,10 +3,10 @@ import { Alert, AutoComplete, Button, Checkbox, Drawer, Input, Select, Space, Ta
 import { useEffect, useState } from "react";
 
 import type { PolicyInput, PolicyView } from "@/api/types";
-import english from "@/i18n/en.json";
 import type { AppLocale } from "@/i18n/locale";
 
-import { parseScope, previewScope, scopeError, scopeRoleOptions, scopeUpdate } from "./mcpScope";
+import { MySQLScopeColumns } from "./MCPScopeHelp";
+import { parseScope, previewScope, scopeError, scopeRoleOptions, scopeTranslate, scopeUpdate } from "./mcpScope";
 import type { ScopeRule, ScopeTarget } from "./mcpScope";
 
 const example: ScopeRule = {
@@ -15,12 +15,11 @@ const example: ScopeRule = {
   users: [{ user_id: "alice", value: "E101" }],
 };
 const blank: ScopeRule = { tenant_column: "", tenant_value: "", owner_column: "", roles: [], users: [] };
-const translate = (locale: AppLocale) => (zh: string) => locale === "en-US" ? (english as Record<string, string>)[zh] || zh : zh;
 
 export function ScopePreview({ rule, userID, roles, locale }: {
   rule: ScopeRule; userID: string; roles: string[]; locale: AppLocale;
 }) {
-  const tr = translate(locale);
+  const tr = scopeTranslate(locale);
   const preview = previewScope(rule, userID, roles);
   if ("reason" in preview) return <Alert showIcon type="warning" message={tr(preview.reason)} />;
   return <Alert showIcon type="info" message={tr("需同时满足以下条件")}
@@ -38,7 +37,7 @@ interface EditorProps {
 }
 
 export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQueue }: EditorProps) {
-  const tr = translate(locale);
+  const tr = scopeTranslate(locale);
   const [rule, setRule] = useState(() => policy.row_filter == null ? blank : parseScope(policy.row_filter));
   const [holder, setHolder] = useState("");
   const [roleIDs, setRoleIDs] = useState<string[]>([]);
@@ -70,12 +69,13 @@ export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQu
     extra={<Button type="primary" disabled={!ready} onClick={() => { if (ready && input) onQueue(input); }}>{tr("加入待提交")}</Button>}>
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Space wrap>
-        <Tag color="blue">PostgreSQL B2</Tag>
+        <Tag color="blue">{target.dialect === "mysql" ? "MySQL" : "PostgreSQL B2"}</Tag>
         <code>{policy.agent_id} / {policy.datasource_id} / {policy.object_name}</code>
         <Tag>{tr("策略修订")} {policy.revision}</Tag>
       </Space>
       <Alert showIcon type="info" message={tr("只用于专用只读 Agent 的单表查询。网关按 MCP 凭据持有人的当前用户 ID 和角色 ID 匹配。")}
         description={tr("租户条件始终生效。仅本人需要用户映射，固定范围默认不要求映射。无匹配角色或多个范围冲突时将拒绝查询。")} />
+      {target.dialect === "mysql" && <MySQLScopeColumns locale={locale} />}
       <details>
         <summary style={{ cursor: "pointer" }}>{tr("查看示例（不会写入策略）")}</summary>
         <p>{tr("例如租户为 ACME，销售角色 sales 限本人，用户 alice 的工号是 E101。若同时匹配东区角色 east，将因范围冲突被拒绝。")}</p>

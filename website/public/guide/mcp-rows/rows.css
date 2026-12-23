@@ -35,7 +35,13 @@ figcaption span{color:var(--teal)}
 
 .home{text-decoration:none}
 h1,h2{text-wrap:balance}
-article{scroll-margin-top:16px}
+article,h3{scroll-margin-top:16px}
+ol{padding-inline-start:1.6em;margin:10px 0 16px}
+li{padding-left:4px;margin:8px 0}
+li::marker{color:var(--teal);font-weight:700}
+.note{border-left:4px solid #b8780a;background:#fff6df;padding:13px 18px}
+.steps li{margin:15px 0}
+figure img{height:auto}
 #plan{border-color:#bd7207}
 #plan header small:last-child{background:#fff3d9;color:#7c4706;border-radius:5px;padding:2px 10px}
 .play{margin:20px 0;min-width:0;border:1px solid #bfdfd7;padding:10px 18px 18px;border-radius:10px}
@@ -56,7 +62,8 @@ legend{font-weight:700;color:#12384b}
  h1,h2{font-size:23px}header small{font-size:13px}
  :root{font-size:16px}td,th{padding:7px 5px;font-size:14px}
  .toc,.play{padding:10px}pre{font-size:14px;padding:12px}
- code{overflow-wrap:anywhere}pre code{overflow-wrap:normal}
+ ol{padding-inline-start:1.3em}.note{padding:10px 12px}
+ code{overflow-wrap:anywhere}pre,pre code{white-space:pre-wrap;overflow-wrap:anywhere}
  .play label{font-size:14px;padding:7px}
 }
 @media print{body,article{padding:0}nav,footer,.play{display:none}article{break-before:page}article:first-child{break-before:auto}pre{white-space:pre-wrap}figure{break-inside:avoid}figure img{max-height:140mm}}

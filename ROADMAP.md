@@ -10,6 +10,10 @@ AgentSQL 是独立 AI 问数 Agent 与独立 MCP Server 数据库安全网关的
 
 默认拒绝是各数据库适配的前提。连接或 PG 协议兼容不等于完整生产支持，也不自动获得 PostgreSQL B2 列级授权或 B5 跨请求事务能力。厂商版本、兼容模式、驱动、许可和部署拓扑变化后需要重新验证。
 
+## v8.10.4 · MySQL 按人过滤与行权限批量迁移
+
+同一条订单查询，销售只看本人订单，经理只看授权区域。智盾核验 HTTP MCP 用户身份，在 MySQL 或 PostgreSQL 单表查询中加入行限制。在「权限」里导入 CSV，逐人预览变更，提交后可用回执回退。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)
+
 ## v8.10.3 · MCP 身份接入与行权限批量迁移
 
 在网关「权限」中给一张 PostgreSQL 表配置行范围。用 CSV 把已有角色、人员与工号对应起来，提交前逐人核对变化。销售查自己的订单，经理查本区域，两人可以共用同一条查询。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)

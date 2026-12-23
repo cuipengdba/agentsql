@@ -114,11 +114,15 @@ func ParseMCPScope(filter string) (*MCPScope, error) {
 	return &c, nil
 }
 
-// Predicate receives only a verified local principal. Equal grants collapse.
+// ScopeTerm is a single equality. Engines must enforce every returned term
+// using the bound physical column, never an output alias.
+type ScopeTerm struct{ Column, Value string }
+
+// Terms receives only a verified local principal. Equal grants collapse.
 // Neither a second role nor an employee mapping can widen the selected scope.
-func (c *MCPScope) Predicate(userID string, roleIDs []string) (string, []string, error) {
+func (c *MCPScope) Terms(userID string, roleIDs []string) ([]ScopeTerm, error) {
 	if c == nil || !scopeID.MatchString(userID) {
-		return "", nil, ErrUnsupported
+		return nil, ErrUnsupported
 	}
 	member := map[string]bool{}
 	for _, id := range roleIDs {
@@ -142,12 +146,24 @@ func (c *MCPScope) Predicate(userID string, roleIDs []string) (string, []string,
 			k, v = c.OwnerColumn, owner
 		}
 		if v == "" || col != "" && (col != k || val != v) {
-			return "", nil, ErrUnsupported
+			return nil, ErrUnsupported
 		}
 		col, val = k, v
 	}
 	if col == "" || restrict && col == c.OwnerColumn && val != owner {
-		return "", nil, ErrUnsupported
+		return nil, ErrUnsupported
+	}
+	terms := []ScopeTerm{{c.TenantColumn, c.TenantValue}, {col, val}}
+	if restrict && col != c.OwnerColumn {
+		terms = append(terms, ScopeTerm{c.OwnerColumn, owner})
+	}
+	return terms, nil
+}
+
+func (c *MCPScope) Predicate(userID string, roleIDs []string) (string, []string, error) {
+	terms, err := c.Terms(userID, roleIDs)
+	if err != nil {
+		return "", nil, err
 	}
 	stmt, err := pg.Parse("SELECT 1")
 	if err != nil {
@@ -159,10 +175,8 @@ func (c *MCPScope) Predicate(userID string, roleIDs []string) (string, []string,
 		columns = append(columns, k)
 		args = append(args, pg.MakeAExprNode(pg.A_Expr_Kind_AEXPR_OP, []*pg.Node{pg.MakeStrNode("=")}, pg.MakeColumnRefNode([]*pg.Node{pg.MakeStrNode(k)}, -1), pg.MakeAConstStrNode(v, -1), -1))
 	}
-	add(c.TenantColumn, c.TenantValue)
-	add(col, val)
-	if restrict && col != c.OwnerColumn {
-		add(c.OwnerColumn, owner)
+	for _, term := range terms {
+		add(term.Column, term.Value)
 	}
 	stmt.Stmts[0].Stmt.GetSelectStmt().WhereClause = &pg.Node{Node: &pg.Node_BoolExpr{BoolExpr: &pg.BoolExpr{Boolop: pg.BoolExprType_AND_EXPR, Args: args}}}
 	out, err := pg.Deparse(stmt)

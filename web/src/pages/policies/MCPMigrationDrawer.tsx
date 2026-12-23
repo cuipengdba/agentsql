@@ -6,20 +6,19 @@ import { useEffect, useRef, useState } from "react";
 import { PolicyReviewError } from "@/api/policies";
 import type { MigrationResult } from "@/api/policies";
 import type { PolicyView } from "@/api/types";
-import english from "@/i18n/en.json";
 import type { AppLocale } from "@/i18n/locale";
 
+import { MySQLScopeColumns } from "./MCPScopeHelp";
 import { ImportError, migrationTemplate, parseMappingCSV, parseReceipt, previewMigration, readMappingFile, submitMigration } from "./mcpMigration";
 import type { Draft, Receipt, Review } from "./mcpMigration";
-import { parseScope, scopeError, scopeUpdate } from "./mcpScope";
+import { parseScope, scopeError, scopeTranslate, scopeUpdate } from "./mcpScope";
 import type { ScopeRule, ScopeTarget } from "./mcpScope";
 
-const translate = (locale: AppLocale) => (zh: string) => locale === "en-US" ? (english as Record<string, string>)[zh] || zh : zh;
 const full = { width: "100%" };
 const issueMessages = new Map([
   ["identity_unavailable", "请先启用人员委托或配置 MCP OAuth。仅共享 Agent Key 无法识别实际用户。"],
   ["agent_unavailable", "请核对专用只读 Agent 的状态、租户与有效期。"],
-  ["datasource_unavailable", "请核对同租户 PostgreSQL 数据源的可用状态。"],
+  ["datasource_unavailable", "请核对当前租户的数据源和默认数据库。"],
   ["columns_unavailable", "请核对表和列绑定，并为过滤条件中的列配置引用权限。"],
   ["invalid_scope", "请检查列名、业务值和范围格式。"],
   ["unknown_role", "未找到当前租户的角色，请核对角色 ID。"],
@@ -32,8 +31,8 @@ const issueMessages = new Map([
   ["missing_query_permission", "请检查人员是否具有 query.execute 权限。"],
 ]);
 
-export function MigrationPreview({ result, locale }: { result: MigrationResult; locale: AppLocale }) {
-  const tr = translate(locale);
+export function MigrationPreview({ result, locale, dialect }: { result: MigrationResult; locale: AppLocale; dialect: ScopeTarget["dialect"] }) {
+  const tr = scopeTranslate(locale);
   const { checks, changes, issues } = result;
   const scopeText = (value: string) => value === "DENY" ? <Tag color="error">{tr("拒绝查询")}</Tag>
     : value === "UNSCOPED" ? <Tag color="warning">{tr("未设置按人过滤")}</Tag> : <code>{value}</code>;
@@ -43,7 +42,7 @@ export function MigrationPreview({ result, locale }: { result: MigrationResult; 
     <Space wrap size={[2, 6]}>
       {check(checks.delegation || checks.oauth, "人员身份")}
       {check(checks.agent, "专用只读 Agent")}
-      {check(checks.datasource, "PostgreSQL 数据源")}
+      {check(checks.datasource, dialect === "mysql" ? "MySQL 数据源" : "PostgreSQL 数据源")}
       {check(checks.columns, "列授权")}
     </Space>
     <div>
@@ -54,7 +53,9 @@ export function MigrationPreview({ result, locale }: { result: MigrationResult; 
     {!result.ready && <Alert type="warning" showIcon message={tr("检查未通过，无法提交。")}
       description={<ul style={{ maxHeight: 180, overflow: "auto", paddingInlineStart: 18 }}>
         {issues.map(({ code, id }, index) => <li key={index}>{id && <code>{id} · </code>}
-          {tr(issueMessages.get(code) || "请复核配置及当前账号的管理权限。")}</li>)}
+          {tr(code === "columns_unavailable" && dialect === "mysql"
+            ? "请核对 MySQL 列授权登记、过滤列类型和业务值格式。"
+            : issueMessages.get(code) || "请复核配置及当前账号的管理权限。")}</li>)}
       </ul>} />}
     <strong>{tr("人员范围对照")} · {changes.length}</strong>
     <Table size="small" dataSource={changes} rowKey="user_id" style={{ overflowWrap: "anywhere" }}
@@ -83,7 +84,7 @@ type Props = {
 };
 
 export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, onClose }: Props) {
-  const tr = translate(locale);
+  const tr = scopeTranslate(locale);
   const existing = policy.row_filter == null ? undefined : parseScope(policy.row_filter);
   const [settings, setSettings] = useState({
     tenant_column: existing?.tenant_column ?? "", tenant_value: existing?.tenant_value ?? "", owner_column: existing?.owner_column ?? "",
@@ -185,7 +186,7 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
     </Space>}>
     <Space direction="vertical" size={16} style={{ ...full, overflowWrap: "anywhere" }}>
       <Space wrap>
-        <Tag color="blue">PostgreSQL B2</Tag><code>{policy.agent_id} / {policy.datasource_id} / {policy.object_name}</code>
+        <Tag color="blue">{target.dialect === "mysql" ? "MySQL" : "PostgreSQL B2"}</Tag><code>{policy.agent_id} / {policy.datasource_id} / {policy.object_name}</code>
         <Tag>{tr("策略修订")} {finished?.receipt?.revision ?? policy.revision}</Tag>
       </Space>
       {finished ? <Alert type="success" showIcon message={tr(finished.receipt ? "已提交行权限迁移" : "已完成行权限回退")}
@@ -196,6 +197,7 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
       : <>
         <Alert type="info" showIcon message={tr("按当前租户的用户和角色 ID 匹配，仅更新本条行过滤。")}
           description={tr("CSV 在本地解析。预览会把完整映射发给网关复核，不创建用户或授予角色。请勿上传令牌、密码或 SQL。")} />
+        {target.dialect === "mysql" && <MySQLScopeColumns locale={locale} />}
         <Space wrap>
           <Button icon={<DownloadOutlined />} onClick={() => download("agentsql-mcp-mapping.csv", migrationTemplate, "text/csv;charset=utf-8")}>
             {tr("下载 CSV 模板")}
@@ -228,7 +230,7 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
           {error && <Alert type="warning" showIcon message={tr(error)} />}
         </>}
         {problem && <Alert type="error" showIcon message={problem} />}
-        {review && <MigrationPreview result={review.result} locale={locale} />}
+        {review && <MigrationPreview result={review.result} locale={locale} dialect={target.dialect} />}
         {review?.result.ready && <Checkbox disabled={blocked} checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>
           {tr("已核对目标表与人员范围。提交将替换整条按人过滤，未保留的映射将被移除，可能扩大访问范围。")}
         </Checkbox>}

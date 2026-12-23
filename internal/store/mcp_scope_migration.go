@@ -72,43 +72,8 @@ func (s *Store) ReviewMCPScope(ctx context.Context, id string, revision int64, a
 	if current.Revision != revision {
 		return ErrRevisionMismatch
 	}
-	snap.Policies, err = repo.listWith(ctx, tx, " WHERE agent_id=? AND datasource_id=? ORDER BY id", current.AgentID, current.DatasourceID)
-	if err != nil {
-		return err
-	}
-	for _, p := range snap.Policies {
-		if p.ID == id {
-			snap.Current = p
-			break
-		}
-	}
-	if snap.Current.ID == "" || snap.Current.Revision != revision {
-		return ErrRevisionMismatch
-	}
 	locked := write && repo.dialect == DialectPostgres
-	if locked {
-		// Block changes to the current tenant, Agent and connection, including
-		// changes to its access ceiling, for the duration of the final review.
-		var one int
-		for _, q := range []struct {
-			sql  string
-			args []any
-		}{
-			{"SELECT 1 FROM tenants WHERE id=? AND status='active' FOR SHARE", []any{tenant}},
-			{"SELECT 1 FROM agents WHERE tenant_id=? AND id=? FOR SHARE", []any{tenant, current.AgentID}},
-			{"SELECT 1 FROM datasources WHERE tenant_id=? AND id=? FOR SHARE", []any{tenant, current.DatasourceID}},
-		} {
-			if err = tx.QueryRowContext(ctx, repo.bind(q.sql), q.args...).Scan(&one); err != nil {
-				return err
-			}
-		}
-	}
-	snap.Agent, err = s.Agents().getWith(ctx, tx, current.AgentID)
-	if err != nil {
-		return err
-	}
-	snap.Datasource, err = s.Datasources().getWith(ctx, tx, current.DatasourceID)
-	if err != nil {
+	if err = s.mcpPolicySnapshot(ctx, tx, current, tenant, locked, &snap); err != nil {
 		return err
 	}
 	if err = repo.mcpDirectory(ctx, tx, tenant, locked, &snap); err != nil {
@@ -149,6 +114,79 @@ func (s *Store) ReviewMCPScope(ctx context.Context, id string, revision int64, a
 		return err
 	}
 	return tx.Commit()
+}
+
+// SaveMySQLMCPScope checks a direct policy edit under the same mutation
+// fence and metadata lock as migration. A zero revision means create.
+func (s *Store) SaveMySQLMCPScope(ctx context.Context, candidate model.Policy, revision int64,
+	verify func(MCPScopeSnapshot) (func() error, error)) (model.Policy, error) {
+	repo := s.Policies()
+	tenant, err := repo.requireTenant(ctx, "MySQL MCP policy")
+	if err != nil {
+		return model.Policy{}, err
+	}
+	if verify == nil || candidate.RowFilter == nil || candidate.ObjectType != "table" || candidate.Action != "allow" || revision < 0 {
+		return model.Policy{}, errors.New("invalid MySQL MCP policy")
+	}
+	review := func(tx *sql.Tx) (func() error, error) {
+		var snap MCPScopeSnapshot
+		candidate.Revision = revision + 1
+		if err := s.mcpPolicySnapshot(ctx, tx, candidate, tenant, repo.dialect == DialectPostgres, &snap); err != nil {
+			return nil, err
+		}
+		if snap.Datasource.DBType != "mysql" || snap.Agent.Level != "readonly" {
+			return nil, ErrRevisionMismatch
+		}
+		return verify(snap)
+	}
+	if revision == 0 {
+		return repo.create(ctx, candidate, review)
+	}
+	return repo.update(ctx, candidate, revision, true, review)
+}
+
+func (s *Store) mcpPolicySnapshot(ctx context.Context, tx *sql.Tx, current model.Policy, tenant string, locked bool, snap *MCPScopeSnapshot) error {
+	repo := s.Policies()
+	var err error
+	snap.Policies, err = repo.listWith(ctx, tx, " WHERE agent_id=? AND datasource_id=? ORDER BY id", current.AgentID, current.DatasourceID)
+	if err != nil {
+		return err
+	}
+	for _, p := range snap.Policies {
+		if p.ID == current.ID {
+			snap.Current = p
+			break
+		}
+	}
+	if snap.Current.ID == "" || snap.Current.Revision != current.Revision {
+		return ErrRevisionMismatch
+	}
+	if locked {
+		// Block changes to the current tenant, Agent and connection, including
+		// changes to its access ceiling, for the duration of the final review.
+		var one int
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{"SELECT 1 FROM tenants WHERE id=? AND status='active' FOR SHARE", []any{tenant}},
+			{"SELECT 1 FROM agents WHERE tenant_id=? AND id=? FOR SHARE", []any{tenant, current.AgentID}},
+			{"SELECT 1 FROM datasources WHERE tenant_id=? AND id=? FOR SHARE", []any{tenant, current.DatasourceID}},
+		} {
+			if err = tx.QueryRowContext(ctx, repo.bind(q.sql), q.args...).Scan(&one); err != nil {
+				return err
+			}
+		}
+	}
+	snap.Agent, err = s.Agents().getWith(ctx, tx, current.AgentID)
+	if err != nil {
+		return err
+	}
+	snap.Datasource, err = s.Datasources().getWith(ctx, tx, current.DatasourceID)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Only read stable IDs, lifecycle and membership, never credential material.

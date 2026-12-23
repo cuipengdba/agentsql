@@ -2,7 +2,7 @@
 
 [Static example in Chinese](https://agentsql.cn/guide/mcp-rows/) · [MCP integration](INTEGRATIONS.md) · [Roadmap](../../ROADMAP.en.md) · [Chinese](../mcp-row-access.md)
 
-**AgentSQL v8.10.3 supports row filtering by user.** For supported single-table PostgreSQL queries, the application forwards verifiable user credentials. The gateway verifies the user’s identity and effective roles, then adds the configured row filters to the query. A client-supplied `X-Role: manager` header, a department name or a model-generated condition cannot grant access.
+**AgentSQL v8.10.4 supports row filtering by user.** For supported single-table MySQL and PostgreSQL queries, the application forwards verifiable user credentials. The gateway verifies the user’s identity and effective roles, then adds the configured row filters to the query. A client-supplied `X-Role: manager` header, a department name or a model-generated condition cannot grant access.
 
 Users can share one read-only Agent for the same orders table. Administrators manage access centrally, so developers can use one query endpoint for all roles. The integration effort depends on whether your system can forward credentials for each user and whether your tables have reliable tenant, employee or region fields. If you only have a shared key, set up user authentication first.
 
@@ -40,7 +40,28 @@ X-AgentSQL-User-Authorization: Bearer <user-delegation-token>
 
 If you already use OIDC or LDAP, map trusted groups to gateway roles with `auth.oidc.group_role_map` or `auth.ldap.group_role_map`. SCIM-managed accounts use their synchronized local roles. Check when role changes and revocations take effect. Review each business rule in the existing system individually.
 
-## Step 2. Configure row scopes on the Permissions page
+### Do employees need another account?
+
+The gateway manages database access. Q&A manages workspaces and conversations. Names do not link the two accounts. MCP-only users do not need a Q&A account. The gateway must identify the person and tenant, and map the person to an employee code for self access. Administrators can set up gateway accounts or manage users and groups with SCIM. There is no need to copy the application’s user table or passwords. Use login names to reconcile records and a stable identifier for managed identities.
+
+The gateway issues short-lived delegation tokens. To automate issuance, call the endpoint above with the current user’s own gateway session token. The delegation token is signed and readable. It does not carry client-supplied roles. Keep it away from the model. The gateway resolves current roles for the verified account. A username header from a custom sign-in system cannot be exchanged directly for a token. Establish trusted authentication first. Single sign-on alone does not synchronize product permissions.
+
+### Configure and verify MySQL
+
+Use an InnoDB table such as `app.orders` on MySQL 8.4.13 (`lower_case_table_names=0`). Set up a dedicated read-only Agent and data source in isolation before distributing its key.
+
+1. Configure database `app`. Grant the business account only `SELECT` on the table. Give a separate metadata account only global `PROCESS` to identify the physical table. Enable `column_authorization.enabled` and `column_authorization.mysql_single_table_enabled`. Key `mysql_metadata_accounts` by **data source ID** and load the password from an environment variable. See the [deployment guide](DEPLOY.md).
+2. Create exactly one table allow policy for `orders` or `app.orders` and one column allow policy for `app.orders`. Enroll the columns via `POST /api/v1/policies/{id}/bind-mysql` with the current `If-Match`. Allow output for `order_id` and reference for `status`, `tenant_id`, `staff_id`, `region` and any sort key.
+3. Select the Agent and MySQL source in Policies. Open the row scope editor or bulk migration on the table policy. If the controls are missing, check the running gateway and console versions, read-only Agent, table policy and management permissions. Use real gateway IDs in the CSV below, review the preview, apply and save the rollback receipt.
+4. Use each employee’s own HTTP MCP credentials to run `SELECT order_id FROM app.orders WHERE status = 'paid' OR status = 'shipped' ORDER BY orders.order_id LIMIT 20` with the `query` tool. Check that tenant and staff or region filters apply to both statuses. Revoke a role, retry and inspect the audit. Offline checks cannot prove access.
+
+![MySQL table policy controls with sample data](../screenshots/mysql-mcp-entry-zh.png)
+
+![MySQL bulk migration preview with sample data](../screenshots/mysql-mcp-review-zh.png)
+
+**MySQL limits.** Use supported single-table detail SELECTs with explicit output columns. Qualify sort keys with the table name or alias. Use LIMIT up to 10000 without OFFSET. Database and table names use lowercase ASCII letters, digits or underscores and start with a letter or underscore. Use VARCHAR (utf8mb4, utf8mb3 or ascii), VARBINARY or in-range integers for comparisons. Generated columns are excluded. Store employee codes with leading zeros as strings. Bound values match byte for byte. Case and trailing spaces matter. Raw filter fragments, joins, subqueries, CTEs, aggregates and writes are excluded. Re-enroll and review again after rebuilding the table. Use the rollback receipt instead of deleting the policy. For PostgreSQL, follow the next section.
+
+## Step 2. Configure row scopes on the Permissions page (PostgreSQL)
 
 Set up users, a dedicated read-only Agent and a read-only PostgreSQL connection in the same gateway tenant. In an isolated environment, follow the procedure verified on PostgreSQL 16. Enable column authorization with `column_authorization.enabled` and complete B2 column binding. Grant access to the exact table `public.orders`. Allow queries to return `order_id` and reference `status`, `tenant_id`, `staff_id` and `region`. Keep the database’s own row security policies in place.
 
@@ -62,7 +83,7 @@ The preview shows Alice with the East China role and an additional self-only res
 
 Have the sales rep and the manager use their own credentials to run the same query through the HTTP MCP `query` tool. Check the exact order IDs and audit IDs. Then test an unauthorized account, records belonging to another tenant and a session opened before a role was revoked. The gateway uses the roles currently in effect on the server, including inherited roles. Roles that resolve to the same scope can be combined. Conflicting scopes cause the gateway to deny the request without taking their union.
 
-**Current scope.** Configure a single protected physical table for each dedicated Agent and data source pair. Use fully qualified table names. Comparison columns must use supported `text` or `varchar` types. Business values must contain 1 to 64 ASCII letters, digits, underscores or hyphens. Each rule supports up to 32 roles and 128 users, with a total size limit of 16 KiB. Extension-free mode focuses on detail queries and has additional restrictions on aggregation, sorting and pagination. This path excludes JOINs, subqueries, CTEs, writes, temporary task keys, execution through approvals, stdio and standalone Q&A.
+**PostgreSQL scope.** Configure a single protected physical table for each dedicated Agent and data source pair. Use fully qualified table names. Comparison columns must use supported `text` or `varchar` types. Business values must contain 1 to 64 ASCII letters, digits, underscores or hyphens. Each rule supports up to 32 roles and 128 users, with a total size limit of 16 KiB. Extension-free mode focuses on detail queries and has additional restrictions on aggregation, sorting and pagination. This path excludes JOINs, subqueries, CTEs, writes, temporary task keys, execution through approvals, stdio and standalone Q&A.
 
 
 ## MCP identity checks and bulk row permission migration
@@ -85,7 +106,7 @@ Each `role` row refers to a gateway role. Use `self` for the employee owner fiel
 
 ![Reviewing individual scopes in the Chinese console with synthetic data and simulated responses](../../website/public/guide/mcp-rows/migration-zh.png)
 
-**Review limits.** Use one exact table and one healthy column grant per dedicated Agent and datasource pair, with up to 128 enrolled columns. Use supported text types and allow reference access to every filter column. A review stops if the tenant exceeds 4,096 users, 512 roles or 32,768 entries in any one of the user membership, role inheritance or role permission lists. Check directory size before importing.
+**Review limits.** Use one exact table and one healthy column grant per dedicated Agent and datasource pair, with up to 128 enrolled columns. Use the comparison types specified for each database and allow reference access to every filter column. A review stops if the tenant exceeds 4,096 users, 512 roles or 32,768 entries in any one of the user membership, role inheritance or role permission lists. Check directory size before importing.
 
 **Apply and roll back.** Confirm the migration. Download the rollback receipt immediately and verify with separate users. To restore, select the receipt on the same policy, run a fresh preview, review and confirm. The receipt is bound to the policy and its resulting revision. Further edits or signing key rotation invalidate it. Reload current state after conflicts. If the initial policy had no person scope, rollback denies everyone to avoid opening the table.
 

@@ -208,7 +208,8 @@ class AndroidDelivery(unittest.TestCase):
         self.assertEqual(mirror.android_artifact("v8.10.1"), "agentsql-v8.10.1-android.apk")
         self.assertEqual(mirror.android_artifact("v8.10.2"), "agentsql-v8.10.2-android.apk")
         self.assertEqual(mirror.android_artifact("v8.10.3"), "agentsql-v8.10.3-android.apk")
-        for tag in ("v8.10.4", "v7.19.1", "v7.20.01", "v7.20.11", "v7.21.0", "v8.0.0", "v8.1.1",
+        self.assertEqual(mirror.android_artifact("v8.10.4"), "agentsql-v8.10.4-android.apk")
+        for tag in ("v8.10.5", "v7.19.1", "v7.20.01", "v7.20.11", "v7.21.0", "v8.0.0", "v8.1.1",
                     "v8.01.0", "v8.10.0-rc1", "v8.11.0", "v8.1.0\n"):
             self.assertIsNone(mirror.android_artifact(tag))
 

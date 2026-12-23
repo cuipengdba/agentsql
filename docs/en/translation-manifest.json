@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "7929eae239b4c54d67b5c1aae1731c6cebbe4f8a54adc0b5183a0172f57393bd"
+      "source_sha256": "22d7dba17ee84cc5eb273e0c6c9f61e8597c90e7f124b66b3d12d97ed739525a"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "1f104aa1fdc945a44f37d88bda0fab4d363c2601b7c69bd025980a7229c10201"
+      "source_sha256": "42a30b7bb91420fdb171c8f8797e3bb2e483ed7366906e2babbae1f937218ea8"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "e893caca2e67ca4cb6ed2bf234df4ef8e7ee68fe349a1d55848a55d4c8bce55b"
+      "source_sha256": "f79195c1fc3e399b120abd630f72fe9d863e633b2680a687e2ea10d7f7c44ac5"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -124,7 +124,7 @@
     {
       "source": "docs/INTEGRATIONS.md",
       "english": "docs/en/INTEGRATIONS.md",
-      "source_sha256": "9d89c7781b7b2833e895e336f2f6326cc6679562fc47fedac6b5459cce5b2922"
+      "source_sha256": "b3f45e27b6616727736bafacd7d6427aff8c25c5d69d89195424fc623eae6248"
     },
     {
       "source": "docs/joint-case-kingbase-highgo.md",
@@ -509,7 +509,7 @@
     {
       "source": "docs/USER_GUIDE.md",
       "english": "docs/en/USER_GUIDE.md",
-      "source_sha256": "4bb0362503bff6a7bccfea414c168e929d0ac9d60ceda1b85a0a56dcc33a02f9"
+      "source_sha256": "1af9c15de1afed4df3f21ca92c9fc6f4862443a3a59d3c33e4cd9c0780a6a8eb"
     },
     {
       "source": "docs/v0.5-known-issues-task7.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "7362ad909b2f8738eca6eb3d8fc3ba6e9ed42e46a68cc0595532ded1c216eb76"
+      "source_sha256": "a6b86ec25bdce625d201af61902194d454b0647bdf6df3fd2815ad5e8bd3305c"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",
@@ -1779,7 +1779,7 @@
     {
       "source": "docs/mcp-row-access.md",
       "english": "docs/en/mcp-row-access.md",
-      "source_sha256": "56624a54ba0a9ef987d0ffba11700aecd4673673c09fc4fc5b846031d3d636fc"
+      "source_sha256": "6b4cfa4715f17c0665966faecb152021bc2cb22a730691995d007e7f856435ff"
     }
   ]
 }

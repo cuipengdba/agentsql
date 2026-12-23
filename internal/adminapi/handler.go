@@ -1387,29 +1387,61 @@ func validatePolicyInput(input policyInput) error {
 			return errPolicyRepresentationsConflict
 		}
 	}
-	if input.RowFilter != nil {
-		_, err = policy.NewResolver().ResolveWithPostgresRowPolicies([]model.Policy{policyFromInput(input)}, "readonly")
-	} else {
+	// Row policy validation depends on the stored datasource dialect and
+	// runs in savePolicy before any write.
+	if input.RowFilter == nil {
 		_, err = policy.NewResolver().Resolve([]model.Policy{policyFromInput(input)}, "readonly")
 	}
 	return err
 }
 
-func (handler *Handler) validateRowFilterDatasource(ctx context.Context, input policyInput) error {
-	if input.RowFilter == nil {
-		return nil
-	}
-	datasource, err := handler.deps.Runtime.Store.Datasources().Get(ctx, input.DatasourceID)
-	if err != nil || datasource.DBType != "postgres" {
-		return fmt.Errorf("row filters require a PostgreSQL datasource")
-	}
-	if rowfilter.IsMCPScope(input.RowFilter) {
-		agent, err := handler.deps.Runtime.Store.Agents().Get(ctx, input.AgentID)
-		if err != nil || agent.Level != "readonly" || agent.TenantID != datasource.TenantID {
-			return fmt.Errorf("MCP scope needs a dedicated read-only Agent")
+var errInvalidRowPolicy = errors.New("invalid row filter datasource or authorization")
+
+func (handler *Handler) savePolicy(ctx context.Context, input policyInput, revision int64) (model.Policy, error) {
+	normalizePolicyRepresentations(&input)
+	candidate := policyFromInput(input)
+	candidate.LegacyUnrepresentable = input.ColumnPermissions != nil && input.Columns == nil
+	metadata := handler.deps.Runtime.Store
+	if input.RowFilter != nil {
+		ds, err := metadata.Datasources().Get(ctx, input.DatasourceID)
+		if err != nil || (ds.DBType != "postgres" && ds.DBType != "mysql") {
+			return model.Policy{}, errInvalidRowPolicy
+		}
+		if rowfilter.IsMCPScope(input.RowFilter) {
+			agent, err := metadata.Agents().Get(ctx, input.AgentID)
+			if err != nil || agent.Level != "readonly" || agent.TenantID != ds.TenantID {
+				return model.Policy{}, errInvalidRowPolicy
+			}
+		}
+		if ds.DBType == "mysql" {
+			scope, err := rowfilter.ParseMCPScope(*input.RowFilter)
+			if err != nil || !handler.deps.Config.ColumnAuthorization.Enabled || !handler.deps.Config.ColumnAuthorization.MySQLSingleTableEnabled {
+				return model.Policy{}, errInvalidRowPolicy
+			}
+			if _, err := policy.NewResolver().ResolveWithMySQLRowPolicies([]model.Policy{candidate}, "readonly"); err != nil {
+				return model.Policy{}, errInvalidRowPolicy
+			}
+			return metadata.SaveMySQLMCPScope(ctx, candidate, revision, func(s store.MCPScopeSnapshot) (func() error, error) {
+				var review migrationResult
+				grant, required := review.reviewTable(s, *input.RowFilter, scope)
+				if len(review.Issues) != 0 || grant.ID == "" {
+					return nil, errInvalidRowPolicy
+				}
+				release, err := handler.deps.Runtime.VerifyMCPScopeColumns(ctx, s.Datasource, grant, required)
+				if err != nil {
+					return release, errInvalidRowPolicy
+				}
+				return release, nil
+			})
+		}
+		if _, err := policy.NewResolver().ResolveWithPostgresRowPolicies([]model.Policy{candidate}, "readonly"); err != nil {
+			return model.Policy{}, errInvalidRowPolicy
 		}
 	}
-	return nil
+	if revision == 0 {
+		return metadata.Policies().Create(ctx, candidate)
+	}
+	return metadata.Policies().UpdateIfRevision(ctx, candidate, revision)
 }
 
 func (handler *Handler) validateKeyPolicyDatasource(ctx context.Context, input policyInput) error {
@@ -1515,14 +1547,11 @@ func (handler *Handler) policiesCreate(writer http.ResponseWriter, request *http
 		handler.fail(writer, 422, "invalid key policy datasource")
 		return
 	}
-	if err := handler.validateRowFilterDatasource(request.Context(), input); err != nil {
+	created, err := handler.savePolicy(request.Context(), input, 0)
+	if errors.Is(err, errInvalidRowPolicy) {
 		handler.fail(writer, 422, "invalid row filter datasource")
 		return
 	}
-	normalizePolicyRepresentations(&input)
-	policyModel := policyFromInput(input)
-	policyModel.LegacyUnrepresentable = input.ColumnPermissions != nil && input.Columns == nil
-	created, err := handler.deps.Runtime.Store.Policies().Create(request.Context(), policyModel)
 	if err != nil {
 		handler.fail(writer, 409, "policy already exists or is invalid")
 		return
@@ -1584,14 +1613,11 @@ func (handler *Handler) policiesUpdate(writer http.ResponseWriter, request *http
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid key policy datasource")
 		return
 	}
-	if err := handler.validateRowFilterDatasource(request.Context(), input); err != nil {
+	updated, err := handler.savePolicy(request.Context(), input, expected)
+	if errors.Is(err, errInvalidRowPolicy) {
 		handler.fail(writer, http.StatusUnprocessableEntity, "invalid row filter datasource")
 		return
 	}
-	normalizePolicyRepresentations(&input)
-	policyModel := policyFromInput(input)
-	policyModel.LegacyUnrepresentable = input.ColumnPermissions != nil && input.Columns == nil
-	updated, err := handler.deps.Runtime.Store.Policies().UpdateIfRevision(request.Context(), policyModel, expected)
 	if err != nil {
 		if errors.Is(err, store.ErrRevisionMismatch) {
 			handler.fail(writer, http.StatusPreconditionFailed, "policy revision changed")

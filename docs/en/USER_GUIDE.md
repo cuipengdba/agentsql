@@ -309,6 +309,8 @@ Column-level policies must satisfy:
 
 Since v1.0.0, SELECT requests with column policies cannot fall back to table-only authorization. PostgreSQL requires an enabled, available B2 binder to validate column references in projections, predicates, JOINs and self-joins; when B2 is unavailable, requests fail closed before execution. HighGo and Vastbase cannot rely on column policies without equivalent column-binding evidence. MySQL requires its separate, restricted B2 subset to be enabled. The permissions page explains this boundary. Offline preflight can identify explicit denial or an unknown outcome; it does not establish authorization for actual execution.
 
+Select a MySQL source in Policies. Dedicated read-only Agents can use row filters and bulk migration on a table allow policy. See [credentials, column grants, migration and rollback](mcp-row-access.md).
+
 v3.4.0 verified B2 column authorization only for restricted single-table `SELECT` through the PostgreSQL-protocol path on the pinned KingbaseES V9R1C10 PG-mode single instance. Check the kernel version, B2 readiness, and live allowed/denied columns before connection; views, joins, functions and statements without provable column lineage remain denied. B5 affected-row semantics did not pass on this kernel, so gateway write and session entry points are closed. The Vastbase G100 Build 9 B2 probe did not pass, and column policies remain fail closed. Neither result implies complete PostgreSQL support; see [live acceptance](v3.4.0-acceptance.md).
 
 ### `row_filter`

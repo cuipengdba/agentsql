@@ -2,6 +2,11 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v8.10.4]
+
+- 同一条订单查询，销售只看本人订单，经理只看授权区域。智盾核验 HTTP MCP 用户身份，在 MySQL 或 PostgreSQL 单表查询中加入行限制。在「权限」里导入 CSV，逐人预览变更，提交后可用回执回退。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)
+- 支持 MySQL 8.4.13 InnoDB 单表明细查询。网关将原有 WHERE 条件整体分组，用参数绑定租户、人员和角色对应的业务值。按字节比较编码，保留大小写和尾空格差异。
+
 ## [v8.10.3]
 
 - 在网关「权限」中给一张 PostgreSQL 表配置行范围。用 CSV 把已有角色、人员与工号对应起来，提交前逐人核对变化。销售查自己的订单，经理查本区域，两人可以共用同一条查询。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)

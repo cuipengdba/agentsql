@@ -23,6 +23,39 @@ func WithMCPRoleCheck(ctx context.Context, check mcpRoleCheck) context.Context {
 	return context.WithValue(ctx, mcpRoleKey{}, check)
 }
 
+// MySQLScopePreflight uses the configured database on both sides of the static table check.
+// Keep the original rows intact for the locked snapshot comparison.
+func MySQLScopePreflight(rows []model.Policy, database string) ([]model.Policy, bool) {
+	if len(rows) != 2 {
+		return nil, false
+	}
+	normalized := slices.Clone(rows)
+	target := ""
+	for i, p := range normalized {
+		if p.Action != "allow" {
+			return nil, false
+		}
+		if p.ObjectType == "column" && p.RowFilter == nil {
+			continue
+		}
+		if p.ObjectType != "table" || !rowfilter.IsMCPScope(p.RowFilter) || target != "" {
+			return nil, false
+		}
+		name, ok := rowfilter.MySQLScopeTable(p.ObjectName, database)
+		if !ok {
+			return nil, false
+		}
+		target = name
+		normalized[i].ObjectName = name
+	}
+	for _, p := range normalized {
+		if p.ObjectName != target {
+			return nil, false
+		}
+	}
+	return normalized, target != ""
+}
+
 func hasMCPScope(policies []model.Policy) bool {
 	for _, p := range policies {
 		if rowfilter.IsMCPScope(p.RowFilter) {
@@ -37,7 +70,8 @@ func (run *pipelineRun) scopedPrincipal(ctx context.Context) ([]string, bool) {
 	r, a := run.request, run.agent
 	if check == nil || ctx.Err() != nil || run.isDemo() || r.MCPTool != "query" || r.ExplainOnly || r.RequireApproval ||
 		r.DelegatedUserID == "" || r.DelegatedTenantID == "" || r.DelegatedTenantID != a.TenantID || r.DelegatedBindingID != "" ||
-		a.Level != "readonly" || a.TaskGrantID != "" || run.datasource.DBType != "postgres" || run.datasource.TenantID != a.TenantID {
+		a.Level != "readonly" || a.TaskGrantID != "" || run.datasource.TenantID != a.TenantID ||
+		(run.datasource.DBType != "postgres" && run.datasource.DBType != "mysql") {
 		return nil, false
 	}
 	roles, ok := check(ctx, a.ID, a.TenantID, r.DelegatedUserID)
@@ -68,6 +102,20 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 		cfg, err := rowfilter.ParseMCPScope(*p.RowFilter)
 		if err != nil {
 			return denied
+		}
+		if run.datasource.DBType == "mysql" {
+			if _, ok := rowfilter.MySQLScopeTable(p.ObjectName, run.datasource.Database); !ok || len(revisions) != 0 {
+				return denied
+			}
+			if _, err := cfg.Terms(run.request.DelegatedUserID, roles); err != nil {
+				return denied
+			}
+			// Keep the template intact. The MySQL binder resolves its values on
+			// the locked catalog and sends them as separate driver parameters.
+			request.MySQLScopeUser = run.request.DelegatedUserID
+			request.MySQLScopeRoles = slices.Clone(roles)
+			revisions = append(revisions, p.Revision)
+			continue
 		}
 		filter, columns, err := cfg.Predicate(run.request.DelegatedUserID, roles)
 		if err != nil {

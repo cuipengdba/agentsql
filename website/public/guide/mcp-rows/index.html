@@ -2,17 +2,17 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MCP 用户与角色行权限配置 | AgentSQL</title>
-<meta name="description" content="用销售和区域经理的订单示例，了解 AgentSQL 如何核验 MCP 身份、按人过滤 PostgreSQL 数据，以及 v8.10.3 的权限迁移步骤。">
+<meta name="description" content="按销售与经理的订单示例，在 AgentSQL v8.10.4 中接入 MCP 人员身份，配置 MySQL 或 PostgreSQL 单表行权限，预览、迁移并回退人员映射。">
 <link rel="canonical" href="https://agentsql.cn/guide/mcp-rows/">
 <link rel="stylesheet" href="rows.css">
 </head><body><main>
-<article id="top"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
-<h1>同一条 MCP 查询，销售看本人，经理看区域</h1><nav class="toc"><a href="#orders">订单示例</a><a href="#auth">接入身份</a><a href="#policy">配置权限</a><a href="#verify">验证与限制</a><a href="#plan">批量迁移与回退</a></nav>
-<p><strong>AgentSQL v8.10.3 已支持按人过滤。</strong> 在支持的 PostgreSQL 单表查询中，业务系统传递可验证的人员凭证，网关核实人员与有效角色，再把预设的行条件加到查询中。客户端自己填的 <code>X-Role: manager</code>、部门名和模型生成的权限条件都不能授予权限。</p>
-<p>同一张订单表可以共用一个只读 Agent。管理员集中维护范围，开发人员无需给每种角色分别做查询接口。接入成本取决于现有系统能否按人传递凭证，以及业务表里是否有可靠的租户、工号或区域字段。仅有共享密钥时，需要先接通人员身份。</p>
+<article id="top"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.4</small></header>
+<h1>同一条 MCP 查询，销售看本人，经理看区域</h1><nav class="toc"><a href="#orders">订单示例</a><a href="#auth">接入身份</a><a href="#mysql">MySQL 配置</a><a href="#postgres">PostgreSQL 配置</a><a href="#policy">人员映射</a><a href="#verify">验证与限制</a><a href="#plan">批量迁移与回退</a></nav>
+<p>同一个只读 Agent 查询同一张订单表，销售 Alice 只能看到自己的订单，华东经理能看到华东团队的订单。管理员在网关集中维护角色和工号映射，客户端每次请求都要携带可验证的人员凭证。</p>
+<p><strong>v8.10.4 新增 MySQL 单表按人过滤和批量迁移。</strong> 如果权限页上只看到「编辑」「删除」，先确认运行的网关和控制台版本，再核对专用只读 Agent、默认库和表允许策略。<a href="#mysql">查看 MySQL 配置截图</a></p>
 <nav class="links"><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>
 <footer><a href="#top">回到目录</a><a href="#orders">订单示例 →</a></footer></article>
-<article id="orders"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
+<article id="orders"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.4</small></header>
 <h2>先看一张订单表</h2>
 <p>假设订单均满足原查询条件，订单 101 属于 T01 的华东销售 S001，102 属于 T01 的华东销售 S002，103 属于 T01 的华南销售 S003。另有一笔 104 属于其他租户。下表是同一条查询的预期结果，使用合成数据。</p>
 <fieldset class="play"><legend>换个身份看结果</legend>
@@ -32,24 +32,43 @@
 <tr><td>华东经理</td><td>租户 T01，区域 EAST</td><td>101、102</td></tr>
 <tr><td>华东角色且另限本人 S001</td><td>租户 T01，区域 EAST，同时要求工号 S001</td><td>101</td></tr>
 <tr><td>没有匹配角色或范围冲突</td><td>拒绝请求</td><td>不返回数据</td></tr></table>
+<p>下面是 PostgreSQL 的查询示例。MySQL 示例使用默认库中的 <code>orders</code> 表，见<a href="#mysql">MySQL 配置</a>。</p>
 <pre tabindex="0"><code>SELECT order_id FROM public.orders
 WHERE status = &#x27;paid&#x27; OR status = &#x27;shipped&#x27;
 LIMIT 20;</code></pre>
-<p>网关保留原查询中两个状态的分组，再叠加租户、已有独立静态条件和人员范围，重新检查列权限。无需在请求头传 SQL，也无需让模型编写安全条件。</p>
+<p>在这条 PostgreSQL 查询中，网关先将两个状态条件分组，再叠加租户、已有独立静态条件和人员范围，重新检查列权限。无需在请求头传 SQL，也无需让模型编写安全条件。</p>
 <footer><a href="#top">回到目录</a><a href="#auth">接入身份 →</a></footer></article>
-<article id="auth"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
+<article id="auth"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.4</small></header>
 <h2>第一步　接入当前用户</h2>
-<p><strong>方式一　人员委托。</strong> 在测试环境先检查所有普通 HTTP MCP 客户端能否发送双凭证。启用 <code>server.console_enabled</code> 和 <code>mcp.delegation.require_human_token</code>，后者影响整个部署的普通 HTTP MCP 入口。具有 <code>query.execute</code> 的用户登录网关，在「任务授权 → MCP 用户身份委托」为指定 Agent 签发令牌。也可由可信后台使用该用户本人的控制台登录令牌调用 <code>POST /api/v1/auth/delegation-token</code>，请求体为 <code>{&quot;agent_id&quot;:&quot;&lt;agent-id&gt;&quot;}</code>。</p>
-<p>对 <code>/mcp</code> 或 <code>/mcp/2026-07-28</code> 的每次请求，除协议要求的其他请求头外，还要携带以下两个身份头。令牌最长有效 30 分钟，绑定指定 Agent。有状态会话换人须重新初始化。</p>
+<h3>已经有统一登录，还需要传什么？</h3>
+<p>可把企业账号对应到同一租户中的网关用户，再按当前有效的网关角色授权。若登录名可能被回收复用，请用身份源的稳定标识对应网关用户 ID。例如 OIDC 可用签发方和 <code>sub</code> 共同标识用户。人员离职或工号改派时，先撤销旧账号的访问并复核映射。</p>
+<p>仅传登录名、工号、<code>X-Role: manager</code> 或共享 Agent Key，无法证明当前用户是谁。模型生成的 SQL 条件也不能授予权限。请从下面两条接入路径中选一条，使用 HTTPS，由可信客户端或后台保管凭证。凭证不得写入提示词、工具参数或日志。</p>
+<p>已有 OIDC 或 LDAP 时，可通过 <code>auth.oidc.group_role_map</code> 或 <code>auth.ldap.group_role_map</code> 将受信组映射到网关角色。SCIM 管理的账号按已同步的本地角色处理。请单独核实角色同步和撤权时点。</p>
+<h3 id="delegation">方式一　普通 HTTP MCP 与人员委托</h3>
+<ol>
+<li>在测试环境启用 <code>server.console_enabled</code> 和 <code>mcp.delegation.require_human_token</code>。后者影响整个部署的普通 HTTP MCP 入口，启用前请确认现有客户端都能发送两个身份头。</li>
+<li>有 <code>query.execute</code> 权限的用户登录网关，进入「任务授权 → MCP 用户身份委托」，选择或输入目标 Agent ID，点击「签发用户令牌」。</li>
+<li>也可由可信后台使用<strong>当前用户本人的控制台登录令牌</strong>调用以下接口。签发对象由登录会话确定，请求体只需指定 Agent。</li>
+</ol>
+<pre tabindex="0"><code>POST /api/v1/auth/delegation-token
+Authorization: Bearer &lt;console-session-token&gt;
+Content-Type: application/json
+
+{"agent_id":"&lt;agent-id&gt;"}</code></pre>
+<p>对 <code>/mcp</code> 或 <code>/mcp/2026-07-28</code> 的每次请求，除协议要求的其他请求头外，还要携带这两个身份头。第二个头须使用刚签发的委托令牌。</p>
 <pre tabindex="0"><code>Authorization: Bearer &lt;agent-api-key&gt;
 X-AgentSQL-User-Authorization: Bearer &lt;user-delegation-token&gt;</code></pre>
-<p><strong>方式二　企业 OAuth。</strong> 另行配置 <code>/mcp/oauth</code>，使用为该资源签发的人员访问令牌及 <code>X-AgentSQL-Agent-Key</code>。需核对 OIDC 签发方、受众、作用域、租户和受管账号。不能直接转发普通业务登录令牌。两种方式选其一，均使用 HTTPS，凭证不进入提示词、工具参数或日志。</p>
-<p>已有 OIDC 或 LDAP 时，可通过 <code>auth.oidc.group_role_map</code> 或 <code>auth.ldap.group_role_map</code> 将受信组映射到网关角色。SCIM 管理的账号按已同步的本地角色处理。请单独核实角色同步和撤权时点。原系统的业务规则仍需逐项核对。</p>
+<p>委托令牌绑定指定 Agent，最长有效 30 分钟。退出网关、停用账号或撤销查询权限后，原令牌失效。有状态会话换人须重新初始化。</p>
+<h3 id="oauth">方式二　企业 OAuth</h3>
+<p>为独立入口 <code>/mcp/oauth</code> 配置 OIDC 签发方、租户和同租户的受管 OIDC 账号。授权服务器签发的人员访问令牌，其受众须包含准确的 <code>resource_url</code>，权限范围须包含 <code>required_scope</code>。普通业务系统的登录令牌、控制台会话和人员委托令牌均不能直接替代它。</p>
+<pre tabindex="0"><code>Authorization: Bearer &lt;user-access-token&gt;
+X-AgentSQL-Agent-Key: &lt;agent-api-key&gt;</code></pre>
+<p>这里的 <code>Authorization</code> 放人员访问令牌，Agent Key 使用单独的请求头。<a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">查看 MCP 接入参数</a></p>
 <footer><a href="#top">回到目录</a><a href="#policy">配置权限 →</a></footer></article>
-<article id="policy"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
+<article id="policy"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.4</small></header>
 <h2>第二步　在权限页配置行范围</h2>
-<p>准备同一网关租户下的用户、专用只读 Agent 和 PostgreSQL 只读连接。在隔离环境按 PostgreSQL 16 的已验证路径启用列授权 <code>column_authorization.enabled</code>，完成 B2 列绑定。为 <code>public.orders</code> 配置精确表权限，允许输出 <code>order_id</code> 和引用 <code>status</code>、<code>tenant_id</code>、<code>staff_id</code>、<code>region</code>。请保留数据库自身的行安全策略。</p>
-<p>在网关控制台进入「权限」，找到该表允许策略，点「按人过滤」。用户和角色用网关实际 ID，区分大小写。以下值仅作示范。</p>
+<p>在同一网关租户内准备用户、专用只读 Agent 和只读数据源。每个 Agent 与数据源组合只配置一张受保护的物理表。先在隔离环境完成登记和验证，再向应用发放密钥。不要为配置行权限临时开放整张表。</p>
+<p>按所用数据库先完成<a href="#mysql">MySQL 列授权</a>或<a href="#postgres">PostgreSQL B2 绑定</a>。再在「权限」中找到表允许策略，点击「按人过滤」。填写网关实际返回的用户 ID 和角色 ID，区分大小写。以下 ID 和业务值均为示例。</p>
 <table>
 <tr><th>配置项</th><th>示例</th><th>生效方式</th></tr>
 <tr><td>租户列、租户值</td><td><code>tenant_id</code>、<code>T01</code></td><td>所有范围都限制在业务租户 T01</td></tr>
@@ -57,13 +76,39 @@ X-AgentSQL-User-Authorization: Bearer &lt;user-delegation-token&gt;</code></pre>
 <tr><td>角色范围「仅本人」</td><td><code>sales</code></td><td>按工号过滤，缺少映射则拒绝</td></tr>
 <tr><td>角色范围「固定范围」</td><td><code>east</code>，<code>region</code>，<code>EAST</code></td><td>只看华东，默认不要求工号</td></tr>
 <tr><td>给指定用户额外收窄</td><td>勾选「固定范围内也仅限本人」</td><td>同时满足区域和本人条件</td></tr></table>
+<h3 id="postgres">PostgreSQL 16　使用 schema.table</h3>
+<p>启用 <code>column_authorization.enabled</code>，确认 B2 可用。给 <code>public.orders</code> 配置精确表允许策略，完成同表的列授权绑定。登记 <code>order_id</code> 为输出列，登记 <code>status</code>、<code>tenant_id</code>、<code>staff_id</code>、<code>region</code> 为引用列。比较列使用受支持的 <code>text</code> 或 <code>varchar</code>。保留数据库自身的行安全策略。</p>
 <figure><a href="mcp-row-scope-zh.png"><img loading="lazy" alt="权限页按人过滤，使用合成数据" src="mcp-row-scope-zh.png"></a><figcaption>华东角色叠加本人限制的模拟预览 · 点击放大</figcaption></figure>
 <p>图中模拟的是 Alice 持有华东角色并额外限本人。预览只演算本条规则。提交会替换该授权上的行过滤，请先保存原配置、检查已有静态条件和其他允许策略。核对后点「加入待提交」，再点「确认并串行提交」。遇到修订冲突时重新读取并复核。</p>
+<h3 id="mysql">MySQL　从表授权到按人过滤</h3>
+<p>下面用默认库 <code>order_demo</code> 的 InnoDB 表 <code>orders</code> 演示配置。测试环境按 MySQL 8.4.13 准备。控制台截图使用合成数据和模拟接口响应。</p>
+<ol class="steps">
+<li><strong>准备两套数据库账号。</strong> 业务账号只授予所需的 <code>SELECT</code>，独立目录账号只授予实例级 <code>PROCESS</code>，两者连接同一 MySQL 实例。目录密码由环境变量提供。以下配置中的 <code>order_demo</code> 是数据源 ID，示例将其设为和默认库同名。
+<pre tabindex="0"><code>column_authorization:
+  enabled: true
+  mysql_single_table_enabled: true
+  mysql_metadata_accounts:
+    order_demo:
+      username: agentsql_identity
+      password_env: AGENTSQL_MYSQL_IDENTITY_PASSWORD</code></pre>
+<a href="https://gitee.com/dbaer/agentsql/blob/main/docs/DEPLOY.md">查看部署与目录账号说明</a></li>
+<li><strong>分别保存表策略和列策略。</strong> 进入「权限」，选择专用只读 Agent 和 MySQL 数据源。表允许策略可写 <code>orders</code> 或 <code>order_demo.orders</code>，同一张表只保留一种写法。列允许策略必须写 <code>order_demo.orders</code>，本例列清单为 <code>id,total,tenant_id,staff_id,region</code>。已有精确表允许策略时，沿用原策略。</li>
+<li><strong>在列策略行点击「登记列授权」。</strong> 本例登记 <code>id</code>、<code>total</code> 为输出列，<code>tenant_id</code>、<code>staff_id</code>、<code>region</code> 为引用列。查询本身使用的过滤或排序列也须有相应引用权限。请按部署说明重启网关并核对列授权就绪状态。</li>
+</ol>
+<figure><a href="mysql-policies-zh.png"><img loading="lazy" alt="权限页中 orders 表允许策略显示按人过滤和批量迁移，order_demo.orders 列策略显示登记列授权" src="mysql-policies-zh.png"></a><figcaption>表策略行配置人员范围，列策略行登记列授权。点击图片可放大。</figcaption></figure>
+<p class="note"><strong>找不到入口？</strong> 检查是否选中只读 Agent 和 MySQL 数据源，并具备 <code>strategy.manage</code>。库名、表名须使用小写简单标识符，只能指向默认库。跨库、通配符、拒绝策略和已有静态行过滤均不能直接用于此功能。缺少列授权时请先完成登记，切勿通过删除限制扩大访问。</p>
+<ol class="steps" start="4">
+<li><strong>在表策略行点击「按人过滤」。</strong> 填入 <code>tenant_id</code>、<code>T01</code> 和 <code>staff_id</code>。添加角色 <code>sales</code>，范围选择「仅本人」。添加用户映射 <code>alice</code> → <code>S001</code>。在「模拟持有人」输入 <code>alice</code> 并选择 <code>sales</code>，应看到租户与工号两个条件。</li>
+<li><strong>复核并提交。</strong> 勾选确认，点击「加入待提交」和「提交变更」，核对目标后点击「确认并串行提交」。如果要一次导入多人，可改用<a href="#plan">批量迁移</a>。该操作会替换整条人员映射。</li>
+</ol>
+<figure><a href="mysql-scope-zh.png"><img loading="lazy" width="760" alt="MySQL 按人过滤示例，Alice 的模拟结果同时限制租户 T01 和工号 S001" src="mysql-scope-zh.png"></a><figcaption>模拟持有人仅预览当前规则。仍需用真实账号验证查询结果。</figcaption></figure>
+<p><strong>过滤列要求。</strong> 租户、归属和固定范围列均须为非生成列。<code>VARCHAR</code> 仅支持 utf8mb4、utf8mb3 或 ascii，与 <code>VARBINARY</code> 一样按字节精确匹配。<code>S001</code>、<code>s001</code> 和尾部带空格的值各不相同。整数列按取值范围填写规范十进制值。需要保留工号前导零时，请用支持的文本列。</p>
+<pre tabindex="0"><code>SELECT id FROM orders LIMIT 20</code></pre>
 <footer><a href="#top">回到目录</a><a href="#verify">验证与限制 →</a></footer></article>
-<article id="verify"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
+<article id="verify"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.4</small></header>
 <h2>第三步　用真实账号验证</h2>
 <p>让销售和经理各用自己的凭证通过 HTTP MCP 的 <code>query</code> 查询同一张表，核对具体订单号与审计 ID。再验证未授权账号、跨租户记录和撤销角色后的旧会话。以主机实际生效的网关角色为准，包括继承角色。多条角色导向相同范围时可合并，范围冲突时拒绝，不会把两个范围并起来。</p>
-<p><strong>当前范围。</strong> 每个专用 Agent 与数据源组合只配置一张受保护的物理表。使用完整表名。比较列使用受支持的 <code>text</code> 或 <code>varchar</code>，业务值为 1 至 64 个英文字母、数字、下划线或短横线。每条规则最多 32 个角色、128 个用户、16 KiB。免扩展模式以明细查询为主，聚合和排序分页有额外限制。JOIN、子查询、CTE、写入、临时任务密钥、审批执行、stdio 和独立问数等不在此路径内。</p>
+<p><strong>当前范围。</strong> 业务值限 1 至 64 个英文字母、数字、下划线或短横线，也须符合实际列类型和长度。每条规则最多 32 个角色、128 个用户，编码后不超过 16 KiB。PostgreSQL 免扩展模式以明细查询为主，聚合和排序分页有额外限制。JOIN、子查询、CTE、写入、临时任务密钥、审批执行、stdio 和独立问数等不在此路径内。</p>
 <footer><a href="#top">回到目录</a><a href="#plan">批量迁移与回退 →</a></footer></article>
 <article id="plan"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>操作指南</small></header>
 <h2>MCP 身份接入与行权限批量迁移</h2>
@@ -76,8 +121,9 @@ user,alice,,,S001,true
 user,bob,,,S002,false</code></pre>
 <p>每行 <code>role</code> 对应一个网关角色。<code>self</code> 按归属列匹配本人工号，<code>fixed</code> 要填固定列和值。每行 <code>user</code> 将一个网关用户 ID 对应到唯一工号，<code>restrict=true</code> 在固定范围上再限制本人。<code>false</code> 不会取消 <code>self</code> 限制。文件描述该策略的完整目标映射，请核对未出现在新文件中的旧用户。模板和回退文件含人员信息，只交给受信管理员。</p>
 <p><strong>检查并预览。</strong> 填写租户列 <code>tenant_id</code>、业务租户值 <code>T01</code> 和归属列 <code>staff_id</code>，选择 CSV。点击「检查并预览」，核对委托或 OAuth 配置、Agent、数据源与列权限，再逐人比较变更前后的范围。遇到无效 ID、重复工号、角色冲突或缺少授权，请先更正原文件或网关配置。检查针对当前配置和人员映射，实际客户端仍须用自己的凭证联调。</p>
-<figure><a href="migration-zh.png"><img loading="lazy" alt="MCP 权限批量迁移人员范围对照" src="migration-zh.png"></a><figcaption>迁移前后的四个账号 · 中文控制台使用合成数据和模拟响应</figcaption></figure>
-<p><strong>预检边界。</strong> 每个专用 Agent 与数据源组合使用一张精确授权的表和一条健康的列授权，支持最多 128 个登记列。仅使用受支持的文本比较列，每个条件列都需要引用权限。当前租户超过 4096 个用户、512 个角色，或用户角色、角色继承、权限关联任一项超过 32768 条时，预检停止，不按截断结果授权。请先核对目录规模。</p>
+<figure><a href="mysql-migration-zh.png"><img loading="lazy" width="790" alt="MySQL 批量迁移预览，核对销售、区域经理和无权限用户的可见范围" src="mysql-migration-zh.png"></a><figcaption>MySQL 迁移预览 · 四个合成账号，使用模拟响应</figcaption></figure>
+<figure><a href="migration-zh.png"><img loading="lazy" alt="MCP 权限批量迁移人员范围对照" src="migration-zh.png"></a><figcaption>PostgreSQL 迁移预览 · 四个合成账号，使用模拟响应</figcaption></figure>
+<p><strong>预检边界。</strong> 每个专用 Agent 与数据源组合使用一张精确授权的表和一条健康的列授权，支持最多 128 个登记列。请按前述数据库要求选择比较列，每个条件列都需要引用权限。当前租户超过 4096 个用户、512 个角色，或用户角色、角色继承、权限关联任一项超过 32768 条时，预检停止，不按截断结果授权。请先核对目录规模。</p>
 <p><strong>提交与回退。</strong> 确认迁移后立即下载回退回执，按前述方法用不同账号复查。需要恢复时，在原策略中选择回执，重新检查并预览，复核后确认回退。回执绑定原策略和提交后的修订，后续编辑或签名密钥更换会使旧回执失效。遇到冲突请重新读取当前策略。首次设置前没有按人范围时，回退将拒绝全部人员访问，避免自动放开全表。</p>
 <p><strong>交付检查。</strong> 在审计中核对操作人与变更记录，再核对授权用户的订单范围、未授权用户拒绝、撤权和回退结果。迁移仅更新这一条策略，不会自动同步原系统的后续改动。</p>
 <nav class="links"><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>

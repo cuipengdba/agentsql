@@ -22,7 +22,7 @@ func (resolver *Resolver) Resolve(
 	policies []model.Policy,
 	level string,
 ) (*model.PolicyDecision, error) {
-	return resolver.resolve(policies, level, false)
+	return resolver.resolve(policies, level, "")
 }
 
 // ResolveWithPostgresRowPolicies validates the narrow PostgreSQL row-rule
@@ -30,10 +30,16 @@ func (resolver *Resolver) Resolve(
 // must also route the exact SELECT through the active B2 binder; this coarse
 // decision alone cannot authorize or execute a row-filtered SQL.
 func (resolver *Resolver) ResolveWithPostgresRowPolicies(policies []model.Policy, level string) (*model.PolicyDecision, error) {
-	return resolver.resolve(policies, level, true)
+	return resolver.resolve(policies, level, "postgres")
 }
 
-func (resolver *Resolver) resolve(policies []model.Policy, level string, allowRowFilters bool) (*model.PolicyDecision, error) {
+// ResolveWithMySQLRowPolicies admits only structured scopes. The selected
+// database and physical table still require verification by the MySQL binder.
+func (resolver *Resolver) ResolveWithMySQLRowPolicies(policies []model.Policy, level string) (*model.PolicyDecision, error) {
+	return resolver.resolve(policies, level, "mysql")
+}
+
+func (resolver *Resolver) resolve(policies []model.Policy, level string, dialect string) (*model.PolicyDecision, error) {
 	if resolver == nil {
 		return nil, fmt.Errorf("resolve policies: nil resolver")
 	}
@@ -73,10 +79,13 @@ func (resolver *Resolver) resolve(policies []model.Policy, level string, allowRo
 		}
 		if stored.RowFilter != nil {
 			parts := strings.Split(stored.ObjectName, ".")
-			if !allowRowFilters || objectType != "table" || action != "allow" || stored.Columns != nil ||
+			exact := dialect == "postgres" && len(parts) == 2 && parts[0] != "" && parts[1] != "" && parts[0] != "*" && parts[1] != "*"
+			if dialect == "mysql" && rowfilter.IsMCPScope(stored.RowFilter) {
+				exact = rowfilter.MySQLScopeName(stored.ObjectName)
+			}
+			if !exact || objectType != "table" || action != "allow" || stored.Columns != nil ||
 				stored.RelationBindingID != nil || stored.RelationBinding != nil ||
-				len(stored.ColumnPermissions) != 0 || len(stored.ColumnStaging) != 0 || stored.LegacyUnrepresentable ||
-				len(parts) != 2 || parts[0] == "" || parts[1] == "" || parts[0] == "*" || parts[1] == "*" {
+				len(stored.ColumnPermissions) != 0 || len(stored.ColumnStaging) != 0 || stored.LegacyUnrepresentable {
 				return nil, fmt.Errorf("resolve policy at position %d: row filter requires an exact B2 table allow", index)
 			}
 			if rowfilter.IsMCPScope(stored.RowFilter) {
