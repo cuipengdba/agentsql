@@ -1,4 +1,4 @@
-"""Offline Android release checks. No account, production key or network."""
+"""Offline release mirror checks. No account, production key or network."""
 import base64
 import hashlib
 import importlib.util
@@ -13,6 +13,80 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("mirror", Path(__file__).with_name("sync-gitee-release.py"))
 mirror = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mirror)
+
+
+class ProjectDescription(unittest.TestCase):
+    def setUp(self):
+        self.tag = "v8.10.3"
+        self.gh = {"tag_name": self.tag, "draft": False, "prerelease": False}
+        self.gt = {"tag_name": self.tag, "target_commitish": "a" * 40, "prerelease": False}
+        self.project = {"id": 1, "name": "AgentSQL", "full_name": "dbaer/agentsql",
+                        "homepage": "https://agentsql.cn", "private": False, "default_branch": "main",
+                        "description": "正文 v1.2.3 · https://agentsql.cn · 当前正式版 v5.0.0"}
+        self.writes = []
+        self.apply = True
+        self.interrupt = False
+
+    def api(self, url, **options):
+        if url == mirror.GITHUB_API + "/releases/latest":
+            return self.gh
+        if url == mirror.GITEE_API + "/latest":
+            return self.gt
+        self.assertEqual(url, mirror.GITEE_PROJECT)
+        if options.get("method") == "PATCH":
+            self.assertEqual(options["token"], "mock")
+            self.writes.append(options["fields"])
+            if self.apply:
+                self.project.update(options["fields"])
+            if self.interrupt:
+                raise mirror.ReadInterrupted("no response")
+        else:
+            self.assertNotIn("token", options)
+        return self.project.copy()
+
+    def sync(self):
+        ref = "refs/tags/" + self.tag
+        with patch.dict(mirror.os.environ, {"GITEE_TOKEN": "mock"}), \
+             patch.object(mirror, "refs", return_value={ref: "b" * 40, ref + "^{}": "a" * 40}), \
+             patch.object(mirror, "api", side_effect=self.api), patch.object(mirror.time, "sleep"):
+            return mirror.sync_description(self.tag)
+
+    def test_preserves_text_and_replay_is_read_only(self):
+        self.assertEqual(self.sync()["previous"], "v5.0.0")
+        self.assertEqual(self.sync()["description"], "verified unchanged")
+        self.assertEqual(self.writes, [{"name": "AgentSQL",
+                                      "description": "正文 v1.2.3 · https://agentsql.cn · 当前正式版 v8.10.3"}])
+
+    def test_historical_run_cannot_reset_latest(self):
+        self.gh["tag_name"] = "v8.11.0"
+        self.assertIn("skipped", self.sync()["description"])
+        self.assertEqual(self.writes, [])
+
+    def test_mismatched_or_unstable_release_is_rejected(self):
+        for report, key, value in ((self.gh, "prerelease", True), (self.gh, "draft", True),
+                                   (self.gt, "prerelease", True), (self.gt, "tag_name", "v8.10.2"),
+                                   (self.gt, "target_commitish", "b" * 40)):
+            with self.subTest(key=key), patch.dict(report, {key: value}), self.assertRaises(mirror.MirrorError):
+                self.sync()
+        self.assertEqual(self.writes, [])
+
+    def test_preserves_custom_text_and_newer_release(self):
+        for text in ("custom", "当前正式版 v9.0.0", "当前正式版 v5.0.0 · 当前正式版 v8.10.2"):
+            self.project["description"] = text
+            with self.assertRaises(mirror.MirrorError):
+                self.sync()
+        self.assertEqual(self.writes, [])
+
+    def test_interrupted_write_verified_without_replay(self):
+        self.interrupt = True
+        self.assertEqual(self.sync()["description"], "verified updated")
+        self.assertEqual(len(self.writes), 1)
+
+    def test_failed_anonymous_readback_fails_workflow(self):
+        self.apply = False
+        with self.assertRaisesRegex(mirror.MirrorError, "verification failed"):
+            self.sync()
+        self.assertEqual(len(self.writes), 1)
 
 
 class AndroidDelivery(unittest.TestCase):
