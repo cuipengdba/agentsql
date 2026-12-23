@@ -165,8 +165,16 @@ func (identity *Identity) VerifyEmbedded(ctx context.Context, token string) (Pri
 	}
 	mac := hmac.New(sha256.New, []byte(app.AppSecret))
 	_, _ = mac.Write([]byte(parts[0] + "." + parts[1]))
-	if !hmac.Equal(signature, mac.Sum(nil)) {
+	if !hmac.Equal(signature, mac.Sum(nil)) || identity.checkDirectory(ctx, user) != nil {
 		return deny()
+	}
+	if user.GatewayIdentity != nil {
+		current, rev, err := identity.embeddedApplication(ctx, user.Workspace, claims)
+		now = identity.now().Unix()
+		if err != nil || rev != revision || current.ID != app.ID || current.AppSecret != app.AppSecret ||
+			claims.Expires != 0 && claims.Expires <= now || claims.Expires == 0 && claims.Issued < now-maxAge {
+			return deny()
+		}
 	}
 	return Principal{User: user, Workspace: user.Workspace, EmbeddedApp: app.ID,
 		EmbeddedRevision: revision, EmbeddedType: app.Type, VisitorScope: claims.Visitor}, nil

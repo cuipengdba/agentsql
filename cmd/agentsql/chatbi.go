@@ -361,7 +361,7 @@ func newChatBICommand(logger zerolog.Logger) *cobra.Command {
 	}}
 	historyImport.Flags().StringVar(&importHistoryPath, "from", "", "private metadata-only SQLBot history export")
 	_ = historyImport.MarkFlagRequired("from")
-	root.AddCommand(preflight, importCommand, initCommand, configure, newChatBIConnectCommand(&configuration), rotateBinding, revokeBinding, historyPreflight, historyImport, verifyModel, serve)
+	root.AddCommand(preflight, importCommand, initCommand, configure, newChatBIConnectCommand(&configuration), newChatBISyncUsersCommand(&configuration), rotateBinding, revokeBinding, historyPreflight, historyImport, verifyModel, serve)
 	return root
 }
 

@@ -114,7 +114,7 @@ func (h *Handler) legacyUserCreate(w http.ResponseWriter, r *http.Request, p Pri
 // Managed creation reserves the account and writes the management audit in the
 // same transaction; an audit failure never leaves a login-capable account.
 func (s *Store) CreateUserManaged(ctx context.Context, user User, p Principal) error {
-	if err := validateUser(user); err != nil || !p.User.ID.Valid() || p.EmbeddedApp != "" {
+	if err := validateUser(user); err != nil || user.GatewayIdentity != nil || !p.User.ID.Valid() || p.EmbeddedApp != "" {
 		return ErrInvalidAccountChange
 	}
 	account := s.accountKey(user.Account)

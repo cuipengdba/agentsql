@@ -36,7 +36,8 @@ func (identity *Identity) changePassword(ctx context.Context, id ID, account, cu
 		return ErrInvalidAccountChange
 	}
 	user, revision, err := identity.store.User(ctx, id)
-	if err != nil || user.Account != account || user.Origin != 0 || !user.canUse(user.Workspace) || !passwordMatches(user, current) {
+	if err != nil || user.Account != account || user.Origin != 0 || !user.canUse(user.Workspace) ||
+		!passwordMatches(user, current) || identity.checkDirectory(ctx, user) != nil {
 		return ErrUnauthenticated
 	}
 	settings, err := identity.store.ChatSettings(ctx)

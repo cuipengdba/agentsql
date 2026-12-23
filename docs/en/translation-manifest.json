@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "a6b86ec25bdce625d201af61902194d454b0647bdf6df3fd2815ad5e8bd3305c"
+      "source_sha256": "12c949b019f15211b97d4708a55b4682484006239045a5cbe9a8c1ac13f42919"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",
@@ -1785,6 +1785,11 @@
       "source": "docs/mcp-cas-bridge.md",
       "english": "docs/en/mcp-cas-bridge.md",
       "source_sha256": "608b13334e1b21a0886651207089fde4607cf3c56ecda3d6eaf84edb1d040d21"
+    },
+    {
+      "source": "docs/CHATBI-DIRECTORY.md",
+      "english": "docs/en/CHATBI-DIRECTORY.md",
+      "source_sha256": "452b13a30ad3c4bc0e678da7c2d4172f1a330ee23eaa5cfec9fea78cafe2b093"
     }
   ]
 }

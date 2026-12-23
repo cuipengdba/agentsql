@@ -330,6 +330,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/b5/reconciliation", handler.b5Reconcile)
 	mux.HandleFunc("GET /api/v1/integrations/notifications", handler.notificationsGet)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/resolve", handler.sqlbotResolve)
+	mux.HandleFunc("POST /api/v1/integrations/sqlbot/identity-status", handler.sqlbotIdentityStatus)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/managed-files/import", handler.sqlbotManagedFileImport)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/managed-files/check", handler.sqlbotManagedFileImport)
 	mux.HandleFunc("POST /api/v1/integrations/sqlbot/managed-files/delete", handler.sqlbotManagedFileDelete)
@@ -391,9 +392,10 @@ func bootstrapRBAC(service *rbac.Service, username, password string) error {
 
 func (handler *Handler) adminAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		// This exact route authenticates its connector credential and Agent Key
-		// inside sqlbotResolve. No management route accepts connector credentials.
+		// Each of these exact routes authenticates its own connector credential.
+		// No management route accepts connector credentials.
 		if request.Method == http.MethodPost && (request.URL.Path == "/api/v1/integrations/sqlbot/resolve" ||
+			request.URL.Path == "/api/v1/integrations/sqlbot/identity-status" ||
 			request.URL.Path == "/api/v1/integrations/sqlbot/managed-files/import" ||
 			request.URL.Path == "/api/v1/integrations/sqlbot/managed-files/check" ||
 			request.URL.Path == "/api/v1/integrations/sqlbot/managed-files/delete") {

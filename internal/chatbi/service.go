@@ -404,6 +404,10 @@ func (service *Service) live(ctx context.Context, p Principal) error {
 	if err != nil || user.AuthRevision != p.User.AuthRevision || !user.canUse(p.Workspace) {
 		return ErrUnauthenticated
 	}
+	if user.GatewayIdentity != nil && (p.User.GatewayIdentity == nil || p.User.GatewayIdentity.Subject != user.GatewayIdentity.Subject ||
+		service.Identity.checkDirectory(ctx, user) != nil) {
+		return ErrUnauthenticated
+	}
 	if p.EmbeddedApp != "" {
 		if !p.EmbeddedApp.Valid() || p.EmbeddedRevision < 1 || user.Admin {
 			return ErrUnauthenticated

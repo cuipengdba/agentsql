@@ -140,15 +140,17 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 		return
 	}
 	var input struct {
-		BindingID      string  `json:"binding_id"`
-		WorkspaceID    string  `json:"workspace_id"`
-		DatasourceName string  `json:"datasource_name"`
-		SQLBotUserID   string  `json:"sqlbot_user_id"`
-		MobileCode     *string `json:"mobile_oidc_code,omitempty"`
-		MobileProof    *string `json:"mobile_oidc_proof,omitempty"`
+		BindingID       string  `json:"binding_id"`
+		WorkspaceID     string  `json:"workspace_id"`
+		DatasourceName  string  `json:"datasource_name"`
+		SQLBotUserID    string  `json:"sqlbot_user_id"`
+		ExpectedSubject string  `json:"expected_subject,omitempty"`
+		MobileCode      *string `json:"mobile_oidc_code,omitempty"`
+		MobileProof     *string `json:"mobile_oidc_proof,omitempty"`
 	}
 	if decodeJSON(writer, request, &input) != nil || input.BindingID != b.ID || input.WorkspaceID != b.WorkspaceID ||
-		input.DatasourceName != b.DatasourceName || input.SQLBotUserID != b.SQLBotUserID {
+		input.DatasourceName != b.DatasourceName || input.SQLBotUserID != b.SQLBotUserID ||
+		input.ExpectedSubject != "" && input.ExpectedSubject != sqlbotDirectorySubject(b) {
 		handler.fail(writer, http.StatusForbidden, "SQLBot identity or datasource mapping unavailable")
 		return
 	}

@@ -53,7 +53,9 @@ func (identity *Identity) VerifyAsk(ctx context.Context, token string) (Principa
 		return deny()
 	}
 	var key AccountAPIKey
-	if _, err := identity.store.get(ctx, apiKeyObject(reference["id"], reference["uid"]), &key); err != nil ||
+	keyObject := apiKeyObject(reference["id"], reference["uid"])
+	_, keyDigest, err := identity.store.getWithDigest(ctx, keyObject, &key)
+	if err != nil ||
 		key.ID != reference["id"] || key.Owner != reference["uid"] || key.AccessKey != claim.Access || !key.Status || len(key.SecretKey) < 32 {
 		return deny()
 	}
@@ -67,8 +69,9 @@ func (identity *Identity) VerifyAsk(ctx context.Context, token string) (Principa
 		return deny()
 	}
 	now := identity.now().Unix()
+	var expiry int64
 	if claim.Expiry != "" {
-		expiry, err := claim.Expiry.Int64()
+		expiry, err = claim.Expiry.Int64()
 		if err != nil || expiry <= now {
 			return deny()
 		}
@@ -80,8 +83,15 @@ func (identity *Identity) VerifyAsk(ctx context.Context, token string) (Principa
 		}
 	}
 	user, _, err := identity.store.User(ctx, key.Owner)
-	if err != nil || user.ID != key.Owner || !user.canUse(user.Workspace) {
+	if err != nil || user.ID != key.Owner || !user.canUse(user.Workspace) || identity.checkDirectory(ctx, user) != nil {
 		return deny()
+	}
+	if user.GatewayIdentity != nil {
+		// The owner check can outlive concurrent key deletion or suspension.
+		if _, after, err := identity.store.getWithDigest(ctx, keyObject, &key); err != nil || after != keyDigest ||
+			expiry > 0 && expiry <= identity.now().Unix() {
+			return deny()
+		}
 	}
 	return Principal{User: user, Workspace: user.Workspace}, nil
 }
