@@ -277,6 +277,64 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 	require.NotEqual(t, aliceDigest, bobDigest, "identical input SQL must bind distinct employee predicates")
 	allowed(manager, rows, [][]string{{"ORD_01"}, {"ORD_03"}})
 	allowed(alice, "SELECT order_id FROM scope_fixture.orders", [][]string{{"ORD_01"}, {"ORD_04"}})
+	// Exercise the same migration API as the console against an enrolled source.
+	// Verify the delivered rows, not just the policy stored in the control plane.
+	{
+		revision := func() string {
+			p, err := runtime.Store.Policies().Get(ctx, scope.ID)
+			require.NoError(t, err)
+			return policyETag(scope.ID, p.Revision)
+		}
+		migrate := func(op, rule, etag, digest, proof string, status int) migrationResult {
+			t.Helper()
+			body := map[string]string{"operation": op, "row_filter": rule}
+			if digest != "" {
+				body["digest"] = digest
+			}
+			if proof != "" {
+				body["rollback_proof"] = proof
+			}
+			raw, err := json.Marshal(body)
+			require.NoError(t, err)
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/api/v1/policies/"+scope.ID+"/mcp-migration", bytes.NewReader(raw))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", root)
+			req.Header.Set("If-Match", etag)
+			res, err := server.Client().Do(req)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, status, res.StatusCode, op)
+			var reply adminE2EEnvelope[migrationResult]
+			if status == http.StatusOK {
+				require.NoError(t, json.NewDecoder(res.Body).Decode(&reply))
+			}
+			return reply.Data
+		}
+		initial := revision()
+		changed := strings.Replace(filter, "E101", "E103", 1)
+		proposal := migrate("preview", changed, initial, "", "", http.StatusOK)
+		require.True(t, proposal.Ready, "%v", proposal.Issues)
+		require.NotEmpty(t, proposal.Digest)
+		require.Equal(t, initial, revision())
+		allowed(alice, rows, aliceRows)
+		applied := migrate("apply", changed, initial, proposal.Digest, "", http.StatusOK)
+		require.NotEmpty(t, applied.RollbackProof)
+		require.NotEmpty(t, applied.RollbackFilter)
+		newTag := revision()
+		require.NotEqual(t, initial, newTag)
+		allowed(alice, rows, [][]string{{"ORD_03"}})
+		allowed(bob, rows, [][]string{{"ORD_02"}, {"ORD_06"}})
+		migrate("apply", changed, initial, proposal.Digest, "", http.StatusPreconditionFailed)
+		revert := migrate("rollback-preview", applied.RollbackFilter, newTag, "", applied.RollbackProof, http.StatusOK)
+		require.True(t, revert.Ready, "%v", revert.Issues)
+		require.NotEmpty(t, revert.Digest)
+		migrate("rollback", applied.RollbackFilter, newTag, revert.Digest, applied.RollbackProof, http.StatusOK)
+		require.NotEqual(t, newTag, revision())
+		allowed(alice, rows, aliceRows)
+		allowed(manager, rows, [][]string{{"ORD_01"}, {"ORD_03"}})
+		t.Log("reviewed migration, stale revision denial and scoped rollback verified")
+	}
 	denied := func(reply scopeMCPReply) {
 		t.Helper()
 		require.Nil(t, check(reply, http.StatusOK).Result)

@@ -2,6 +2,10 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v8.10.3]
+
+- 在网关「权限」中给一张 PostgreSQL 表配置行范围。用 CSV 把已有角色、人员与工号对应起来，提交前逐人核对变化。销售查自己的订单，经理查本区域，两人可以共用同一条查询。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)
+
 ## [v8.10.2]
 
 - 数据源页面可检查网关和导入权限，一键初始化个人文件问数。已有托管 PostgreSQL 的用户可在同一页面查看配置状态。

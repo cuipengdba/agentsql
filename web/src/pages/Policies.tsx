@@ -16,6 +16,8 @@ import type { AppLocale } from "@/i18n/locale";
 
 import { PostgresColumnEnrollment } from "./policies/PostgresColumnEnrollment";
 import { MCPScopeEditor } from "./policies/MCPScopeEditor";
+import { MCPMigrationDrawer } from "./policies/MCPMigrationDrawer";
+import { canMigrate } from "./policies/mcpMigration";
 import { canEditScope, isScopeFilter, scopeLabel } from "./policies/mcpScope";
 import { enrollmentColumns } from "./policies/postgresEnrollment";
 import { PolicyDataTags } from "./PolicyDataTags";
@@ -70,10 +72,12 @@ export function Policies() {
   const datasources = useResourcePage(listDatasources);
   const [selection, setSelection] = useState<Selection>({});
   const [canManageTags, setCanManageTags] = useState(false);
+  const [canImportScope, setCanImportScope] = useState(false);
   useEffect(() => {
     let active = true;
     void me().then(({ permissions }) => {
       if (active) setCanManageTags(permissions.includes("strategy.manage") && permissions.includes("datasource.manage"));
+      if (active) setCanImportScope(canMigrate(permissions));
     }).catch(() => {
       if (active) setCanManageTags(false);
     });
@@ -83,11 +87,12 @@ export function Policies() {
 
   // Only a scope change resets drafts and receipts, including A → B → A.
   return <ScopedPolicies key={JSON.stringify(scope)} {...scope} agents={agents} datasources={datasources}
-    selection={selection} setSelection={setSelection} canManageTags={canManageTags} />;
+    selection={selection} setSelection={setSelection} canManageTags={canManageTags} canImportScope={canImportScope} />;
 }
 
-function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection, setSelection, canManageTags }: PolicyScope & {
+function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection, setSelection, canManageTags, canImportScope }: PolicyScope & {
   canManageTags: boolean;
+  canImportScope: boolean;
   agents: ResourcePage<AgentView>;
   datasources: ResourcePage<DatasourceView>;
   selection: Selection;
@@ -96,6 +101,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
   const locale = useLocaleStore((state) => state.locale);
   const [postgresPolicy, setPostgresPolicy] = useState<PolicyView | null>(null);
   const [scopePolicy, setScopePolicy] = useState<PolicyView | null>(null);
+  const [migration, setMigration] = useState<PolicyView | null>(null);
   const [tagPolicy, setTagPolicy] = useState<PolicyView | null>(null);
   const [form] = Form.useForm<PolicyFormValues>();
   const objectType = Form.useWatch("object_type", form) as PolicyFormValues["object_type"] | undefined;
@@ -342,6 +348,8 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         </Button>}
       {canEditScope(row, scopeTarget) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id)}
         onClick={() => setScopePolicy(row)}>{localeText("按人过滤", "MCP row scope", locale)}</Button>}
+      {canImportScope && canEditScope(row, scopeTarget) && <Button type="link" size="small" disabled={busy || loading || failed || changes.length > 0}
+        onClick={() => setMigration(row)}>{localeText("批量迁移", "Bulk migration", locale)}</Button>}
       {!isScopeFilter(row.row_filter) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id && isScopeFilter(item.after?.row_filter))}
         icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button>}
       <Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}
@@ -422,6 +430,9 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         </Form>
       </Drawer>
 
+      {migration && canImportScope && <MCPMigrationDrawer policy={migration} target={scopeTarget} locale={locale}
+        disabled={busy || loading || failed || changes.length > 0} onBusy={setBindingBusy}
+        onClose={refreshList => { setMigration(null); if (refreshList) void load(); }} />}
       {scopePolicy && <MCPScopeEditor policy={scopePolicy} target={scopeTarget} locale={locale}
         disabled={busy || loading || failed} onClose={() => setScopePolicy(null)}
         onQueue={input => {
