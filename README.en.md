@@ -10,11 +10,11 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.3](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.3 (Gitee)](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.3) · [Original downloads on GitHub](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
-**v8.10.3** · MCP identity checks and bulk row permission migration
+**MCP identity checks and bulk row permission migration**
 
 Use a CSV file to map existing roles and people to employee IDs and row scopes for one PostgreSQL table. Review each person’s access before applying. Sales reps and regional managers can use the same query and see different orders. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)
 
@@ -90,10 +90,10 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.3) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v8.10.3/install.sh
+curl -fsSLo install.sh https://gitee.com/dbaer/agentsql/raw/v8.10.3/scripts/install.sh
 # Verify install.sh against the signed release manifest before running it.
 sudo sh ./install.sh install --version v8.10.3
 ```
@@ -101,7 +101,7 @@ sudo sh ./install.sh install --version v8.10.3
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v8.10.3/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.3
+curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.10.3/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.3
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.
@@ -122,6 +122,6 @@ The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component
 
 ## Community and project
 
-[Historical Releases](https://github.com/cuipengdba/agentsql/releases) · [CHANGELOG](CHANGELOG.en.md) · [Roadmap](ROADMAP.en.md) · [Issues](https://github.com/cuipengdba/agentsql/issues) · [Discussions](https://github.com/cuipengdba/agentsql/discussions) · [Contributing](CONTRIBUTING.en.md)
+[Historical Releases](https://gitee.com/dbaer/agentsql/releases) · [CHANGELOG](CHANGELOG.en.md) · [Roadmap](ROADMAP.en.md) · [Issues](https://github.com/cuipengdba/agentsql/issues) · [Discussions](https://github.com/cuipengdba/agentsql/discussions) · [Contributing](CONTRIBUTING.en.md)
 
 Current source is released under [Apache-2.0](LICENSE) with a [NOTICE](NOTICE). The license does not grant rights to the AgentSQL name or logo. Report unfixed vulnerabilities privately through [SECURITY.en.md](SECURITY.en.md); do not put real credentials or connection strings in public issues.
