@@ -338,8 +338,14 @@ def sync(tag, check_only, wait_seconds):
             "url": f"{GITEE}/releases/tag/{tag}"}
 
 
-def sync_description(tag):
-    """Update only the version suffix after a successful, public stable mirror."""
+def version_number(tag):
+    if not re.fullmatch(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag):
+        raise MirrorError("Expected a stable version number")
+    return tuple(map(int, tag[1:].split(".")))
+
+
+def sync_description(tag, *, allow_upstream=False):
+    """A metadata-only dispatch may explicitly credit a newer upstream release."""
     latest = api(f"{GITHUB_API}/releases/latest", token=os.environ.get("GH_TOKEN", ""))
     if latest["draft"] is not False or latest["prerelease"] is not False:
         raise MirrorError("Expected a stable GitHub release")
@@ -350,29 +356,35 @@ def sync_description(tag):
     github_refs = refs(GITHUB, tag)
     source = github_refs.get(ref + "^{}", github_refs.get(ref, ""))
     release = api(f"{GITEE_API}/latest")
-    if (not re.fullmatch(r"[a-f0-9]{40}", source) or release["tag_name"] != tag or
-            release["prerelease"] is not False or release["target_commitish"] != source):
+    # GitHub's web UI can set target_commitish to a branch. Use the public tag
+    # for its commit. Never disguise a conflicting Gitee release as a lagging one.
+    pending = allow_upstream and version_number(release["tag_name"]) < version_number(tag)
+    if (not re.fullmatch(r"[a-f0-9]{40}", source) or release["prerelease"] is not False or
+            (not pending and (release["tag_name"] != tag or release["target_commitish"] != source))):
         raise MirrorError("Gitee latest must match the stable GitHub tag and commit")
 
     project = api(GITEE_PROJECT)
     if project["full_name"] != "dbaer/agentsql" or project["private"] is not False:
         raise MirrorError("Unexpected Gitee project")
     text = project["description"]
-    suffix = re.search(r"当前正式版\s+(v[0-9]+\.[0-9]+\.[0-9]+)\s*\Z", text)
+    suffix = re.search(r"(?:GitHub )?当前正式版\s+(v[0-9]+\.[0-9]+\.[0-9]+)(\s*)\Z", text)
     if not suffix or text.count("当前正式版") != 1:
         raise MirrorError("Review the missing or ambiguous Gitee version suffix")
     old = suffix.group(1)
     # Gitee clears an omitted homepage on PATCH. Retain custom URLs and repair
     # the missing official link even if an earlier write already set the tag.
     homepage = project["homepage"] or "https://agentsql.cn"
-    if old == tag and project["homepage"] == homepage:
+    marker = "GitHub 当前正式版 " if pending else "当前正式版 "
+    updated = text[:suffix.start()] + marker + tag + suffix.group(2)
+    if updated == text and project["homepage"] == homepage:
         return {"tag": tag, "description": "verified unchanged"}
-    if old != tag and tuple(map(int, old[1:].split("."))) >= tuple(map(int, tag[1:].split("."))):
+    if version_number(old) > version_number(tag):
         raise MirrorError("Refusing a Gitee description downgrade")
     token = os.environ.get("GITEE_TOKEN", "")
     if not token:
         raise MirrorError("The GITEE_TOKEN release secret is not configured")
-    updated = text[:suffix.start(1)] + tag + text[suffix.end(1):]
+    if api(f"{GITHUB_API}/releases/latest", token=os.environ.get("GH_TOKEN", ""))["tag_name"] != tag:
+        raise MirrorError("Latest GitHub release changed before the description update")
     try:
         api(GITEE_PROJECT, method="PATCH", token=token,
             fields={"name": project["name"], "description": updated, "homepage": homepage})
@@ -398,12 +410,18 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Verify public Git references and signed assets without publishing")
     mode.add_argument("--description-only", action="store_true", help="Reconcile only the Gitee stable version suffix")
+    parser.add_argument("--allow-upstream", action="store_true", help="Label a newer stable release as GitHub-only")
     parser.add_argument("--wait-for-tag", type=int, default=0)
     args = parser.parse_args()
+    if args.allow_upstream and not args.description_only:
+        parser.error("--allow-upstream requires --description-only")
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag) or not 0 <= args.wait_for_tag <= 300:
         parser.error("an exact stable release tag and a wait of up to 300 seconds are required")
     try:
-        result = sync_description(args.tag) if args.description_only else sync(args.tag, args.check, args.wait_for_tag)
+        if args.description_only:
+            result = sync_description(args.tag, allow_upstream=args.allow_upstream)
+        else:
+            result = sync(args.tag, args.check, args.wait_for_tag)
         print(json.dumps(result, ensure_ascii=False))
     except MirrorError as exc:
         parser.exit(1, f"{exc}\n")

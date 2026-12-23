@@ -47,12 +47,46 @@ class ProjectDescription(unittest.TestCase):
             self.assertNotIn("token", options)
         return self.project.copy()
 
-    def sync(self):
+    def sync(self, *, allow_upstream=False):
         ref = "refs/tags/" + self.tag
         with patch.dict(mirror.os.environ, {"GITEE_TOKEN": "mock"}), \
              patch.object(mirror, "refs", return_value={ref: "b" * 40, ref + "^{}": "a" * 40}), \
              patch.object(mirror, "api", side_effect=self.api), patch.object(mirror.time, "sleep"):
-            return mirror.sync_description(self.tag)
+            return mirror.sync_description(self.tag, allow_upstream=allow_upstream)
+
+    def test_web_release_then_mirror_catches_up(self):
+        self.gh["target_commitish"] = "main"
+        self.gt["tag_name"] = "v8.9.8"
+        with self.assertRaises(mirror.MirrorError):
+            self.sync()
+        self.assertEqual(self.writes, [])
+        self.sync(allow_upstream=True)
+        self.assertTrue(self.project["description"].endswith(" · GitHub 当前正式版 v8.10.3"))
+        self.assertEqual(self.sync(allow_upstream=True)["description"], "verified unchanged")
+        self.gt["tag_name"] = self.tag
+        self.sync()
+        self.assertEqual(self.project["description"], "正文 v1.2.3 · https://agentsql.cn · 当前正式版 v8.10.3")
+        self.assertEqual(len(self.writes), 2)
+        self.assertEqual(self.sync(allow_upstream=True)["description"], "verified unchanged")
+
+    def test_upstream_mode_rejects_conflicts_and_downgrades(self):
+        for key, value in (("target_commitish", "b" * 40), ("tag_name", "v8.11.0"),
+                           ("tag_name", "v8.10.2-rc1"), ("prerelease", True)):
+            with self.subTest(key=key), patch.dict(self.gt, {key: value}), self.assertRaises(mirror.MirrorError):
+                self.sync(allow_upstream=True)
+        self.assertEqual(self.writes, [])
+
+    def test_release_changed_before_writing(self):
+        original = self.api
+
+        def advance(url, **options):
+            if url == mirror.GITEE_PROJECT:
+                self.gh["tag_name"] = "v8.10.4"
+            return original(url, **options)
+
+        with patch.object(self, "api", side_effect=advance), self.assertRaises(mirror.MirrorError):
+            self.sync(allow_upstream=True)
+        self.assertEqual(self.writes, [])
 
     def test_preserves_text_and_replay_is_read_only(self):
         self.assertEqual(self.sync()["previous"], "v5.0.0")
