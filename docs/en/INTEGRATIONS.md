@@ -2,9 +2,9 @@
 
 **Language:** [English](INTEGRATIONS.md) | [Simplified Chinese](../INTEGRATIONS.md)
 
-> The current official release is v8.10.3. Start with [three usage modes](PRODUCT_MODES.md) to choose an independent MCP gateway or combined use with native Q&A, then verify the official assets, signatures, and acceptance limits in the [v8.10.3 Release](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3). The remaining versioned sections retain the specific conditions of their historical capabilities.
+> The current official release is v8.10.4. Start with [three usage modes](PRODUCT_MODES.md) to choose an independent MCP gateway or combined use with native Q&A, then verify the official assets, signatures, and acceptance limits in the [v8.10.4 Release](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.4). The remaining versioned sections retain the specific conditions of their historical capabilities.
 
-[MCP identity checks and bulk row permission migration](mcp-row-access.md) · This applies to single-table PostgreSQL queries through a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
+[MCP identity checks and bulk row permission migration](mcp-row-access.md) · v8.10.4 supports single-table MySQL and PostgreSQL queries via a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
 
 This article explains how to connect the MCP client to AgentSQL. For identity, authorization, rules, approval and capability boundaries, see the [ user manual ](USER_GUIDE.md). For first-time deployment, see [ for quick start ](GETTING_STARTED.md). For outsourcing decision-making events to Webhook, alarm groups or Syslog, see [ notification outgoing guide ](NOTIFICATIONS.md).
 
@@ -73,6 +73,8 @@ Starting from v1.1.0, approval application and execution, and B5 cross-request s
 Process restart will not restore go-sdk's memory transport session. Requests carrying the old `Mcp-Session-Id` will receive an HTTP 404 with `Mcp-Session-Expired: 1`; the client should discard the old ID and retry `initialize`. The new session will not read events from the old session.
 
 ### MCP row access by user and role (v8.10.1)
+
+The following example uses PostgreSQL. See the [row access guide](mcp-row-access.md) for the MySQL metadata account, column enrollment and supported statements.
 
 One sales assistant can share an Agent across users. A salesperson sees their own orders and an East region manager sees orders for that region. Each person needs a separate credential. A fixed Agent Key alone cannot identify a person. Have the application backend acquire and forward credentials per user. Keep credentials out of model input and tool arguments.
 

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'workspace.dart';
 
 const managedChannel = MethodChannel('cn.agentsql.mobile/managed');
-const clientBuild = 81003;
+const clientBuild = 81004;
 
 class ClientPolicy {
   const ClientPolicy(this.ask, this.gateway, this.ring);

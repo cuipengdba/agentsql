@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/cuipengdba/agentsql/internal/model"
@@ -162,7 +163,8 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 			if !checks.Agent {
 				result.issue("agent_unavailable", "")
 			}
-			checks.Datasource = s.Datasource.TenantID == actor.TenantID && s.Datasource.DBType == "postgres"
+			checks.Datasource = s.Datasource.TenantID == actor.TenantID &&
+				(s.Datasource.DBType == "postgres" || s.Datasource.DBType == "mysql")
 			if !checks.Datasource {
 				result.issue("datasource_unavailable", "")
 			}
@@ -174,6 +176,14 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 					result.issue("directory_limit", "")
 				} else if err := result.reviewPeople(actor, s, proposal, checks.Delegation); err != nil {
 					return out, err
+				}
+				if p.RowFilter != nil {
+					if !rowfilter.IsMCPScope(p.RowFilter) {
+						result.issue("policy_conflict", p.ID)
+					}
+					if sameMigrationScope(*p.RowFilter, proposal) {
+						result.issue("unchanged", p.ID)
+					}
 				}
 				grant, refs := result.reviewTable(s, in.RowFilter, proposal)
 				if checks.Datasource && checks.Agent && grant.ID != "" && h.deps.Config.ColumnAuthorization.Enabled {
@@ -301,9 +311,9 @@ func (result *migrationResult) reviewPeople(actor rbac.Principal, s store.MCPSco
 		}
 		before := "UNSCOPED"
 		if old != nil {
-			before = mcpDisplayScope(old, principal)
+			before = mcpDisplayScope(old, principal, s.Datasource.DBType)
 		}
-		after := mcpDisplayScope(next, principal)
+		after := mcpDisplayScope(next, principal, s.Datasource.DBType)
 		if matched && after == "DENY" {
 			if self && !mapped {
 				result.issue("missing_user_mapping", u.ID)
@@ -321,7 +331,20 @@ func (result *migrationResult) reviewPeople(actor rbac.Principal, s store.MCPSco
 	return nil
 }
 
-func mcpDisplayScope(cfg *rowfilter.MCPScope, person rbac.Principal) string {
+func mcpDisplayScope(cfg *rowfilter.MCPScope, person rbac.Principal, dialect string) string {
+	if dialect == "mysql" {
+		// Display only. The MySQL execution path binds these terms as
+		// parameters and never accepts this text as a predicate.
+		terms, err := cfg.Terms(person.UserID, person.RoleIDs)
+		if err != nil {
+			return "DENY"
+		}
+		labels := make([]string, 0, len(terms))
+		for _, term := range terms {
+			labels = append(labels, term.Column+" = '"+term.Value+"'")
+		}
+		return strings.Join(labels, " AND ")
+	}
 	predicate, _, err := cfg.Predicate(person.UserID, person.RoleIDs)
 	if err != nil {
 		return "DENY"
@@ -347,40 +370,50 @@ func sameMigrationScope(current string, proposed *rowfilter.MCPScope) bool {
 	return slices.Equal(previous.Roles, candidate.Roles) && slices.Equal(previous.Users, candidate.Users)
 }
 
-func (result *migrationResult) reviewTable(s store.MCPScopeSnapshot, filter string, rule *rowfilter.MCPScope) (model.Policy, map[string]bool) {
+func (result *migrationResult) reviewTable(s store.MCPScopeSnapshot, filter string, rule *rowfilter.MCPScope) (model.Policy, map[string][]string) {
 	var grant model.Policy
 	p := s.Current
-	if p.RowFilter != nil {
-		if !rowfilter.IsMCPScope(p.RowFilter) {
+	p.RowFilter = &filter
+	resolve := policy.NewResolver().ResolveWithPostgresRowPolicies
+	qualified := p.ObjectName
+	mysql := s.Datasource.DBType == "mysql"
+	if mysql {
+		resolve = policy.NewResolver().ResolveWithMySQLRowPolicies
+		var ok bool
+		qualified, ok = rowfilter.MySQLScopeTable(p.ObjectName, s.Datasource.Database)
+		if !ok {
 			result.issue("policy_conflict", p.ID)
-		}
-		if sameMigrationScope(*p.RowFilter, rule) {
-			result.issue("unchanged", p.ID)
+			return grant, nil
 		}
 	}
-	p.RowFilter = &filter
-	if _, err := policy.NewResolver().ResolveWithPostgresRowPolicies([]model.Policy{p}, "readonly"); err != nil {
+	if _, err := resolve([]model.Policy{p}, "readonly"); err != nil {
 		result.issue("policy_conflict", p.ID)
 		return grant, nil
 	}
-	required := map[string]bool{rule.TenantColumn: true, rule.OwnerColumn: true}
+	// Validate every mapped value, including dormant mappings. Even a
+	// deny-all recovery scope needs an enrolled owner column.
+	required := map[string][]string{rule.TenantColumn: {rule.TenantValue}, rule.OwnerColumn: nil}
+	for _, u := range rule.Users {
+		required[rule.OwnerColumn] = append(required[rule.OwnerColumn], u.Value)
+	}
 	for _, r := range rule.Roles {
 		if r.Scope == "fixed" {
-			required[r.Column] = true
+			required[r.Column] = append(required[r.Column], r.Value)
 		}
 	}
 	for _, other := range s.Policies {
 		if other.ID == p.ID {
 			continue
 		}
-		if other.ObjectName != p.ObjectName || other.Action != "allow" || rowfilter.IsMCPScope(other.RowFilter) {
+		if other.ObjectName != qualified || other.Action != "allow" || rowfilter.IsMCPScope(other.RowFilter) ||
+			other.TenantID != p.TenantID || other.DatasourceID != p.DatasourceID || other.AgentID != p.AgentID {
 			result.issue("policy_conflict", other.ID)
 			continue
 		}
-		if other.ObjectType == "table" && other.RowFilter != nil {
+		if !mysql && other.ObjectType == "table" && other.RowFilter != nil {
 			continue
 		}
-		if other.ObjectType != "column" || grant.ID != "" {
+		if other.ObjectType != "column" || grant.ID != "" || other.RowFilter != nil {
 			result.issue("policy_conflict", other.ID)
 			continue
 		}
@@ -388,14 +421,14 @@ func (result *migrationResult) reviewTable(s store.MCPScopeSnapshot, filter stri
 	}
 	b := grant.RelationBinding
 	if b == nil || b.Status != "healthy" || b.StableObjectID == nil || b.CatalogFingerprint == nil || grant.RelationBindingID == nil ||
-		*grant.RelationBindingID != b.ID || b.PolicyID != grant.ID || b.SchemaName+"."+b.RelationName != p.ObjectName ||
+		*grant.RelationBindingID != b.ID || b.PolicyID != grant.ID || b.SchemaName+"."+b.RelationName != qualified ||
 		b.DatasourceID != p.DatasourceID || len(grant.ColumnStaging) > 0 {
 		return model.Policy{}, nil
 	}
 	found := map[string]bool{}
 	output := false
 	for _, permission := range grant.ColumnPermissions {
-		if permission.ParentRevision != grant.Revision || permission.RelationEnrollmentID != b.ID {
+		if permission.PolicyID != grant.ID || permission.ParentRevision != grant.Revision || permission.RelationEnrollmentID != b.ID {
 			return model.Policy{}, nil
 		}
 		if permission.Usage == "reference" {

@@ -19,9 +19,11 @@ import (
 // catalog obtained without a live PreparedMySQLColumnSelect is not an
 // authorization proof.
 type MySQLBoundColumn struct {
-	Ordinal    int
-	Name       string
-	TypeDigest string
+	Ordinal      int
+	Name         string
+	TypeDigest   string
+	MCPScopeSafe bool `json:"-"`
+	scopeType    string
 }
 
 type MySQLBoundCatalog struct {
@@ -43,6 +45,7 @@ type PreparedMySQLColumnSelect struct {
 	inspector      *MySQLColumnIdentityInspector
 	outputs        []string
 	sqlText        string
+	scopeArgs      []any
 	catalogs       []MySQLBoundCatalog
 	requireMySQL84 bool
 	closed         bool
@@ -202,7 +205,7 @@ func (prepared *PreparedMySQLColumnSelect) Execute(ctx context.Context, rowLimit
 	started := time.Now()
 	timed, cancel := prepared.executor.timeoutContext(ctx)
 	defer cancel()
-	rows, err := prepared.tx.QueryContext(timed, prepared.sqlText)
+	rows, err := prepared.tx.QueryContext(timed, prepared.sqlText, prepared.scopeArgs...)
 	if err != nil {
 		return model.QueryResult{}, mysqlDatabaseError(timed, DBStageQuery, "execute MySQL bound SELECT", err)
 	}
@@ -309,8 +312,9 @@ WHERE BINARY TABLE_SCHEMA=BINARY ? AND BINARY TABLE_NAME=BINARY ? ORDER BY ORDIN
 		}
 		serialized, _ := json.Marshal([]any{columnType, nullable, charset, collation})
 		digest := sha256.Sum256(serialized)
+		scopeType := mysqlScopeType(columnType, charset)
 		catalog.Columns = append(catalog.Columns, MySQLBoundColumn{Ordinal: ordinal, Name: name,
-			TypeDigest: hex.EncodeToString(digest[:])})
+			TypeDigest: hex.EncodeToString(digest[:]), scopeType: scopeType, MCPScopeSafe: scopeType != ""})
 	}
 	if rows.Err() != nil || len(catalog.Columns) == 0 {
 		return MySQLBoundCatalog{}, NewCapabilityFailure("AUTH_MYSQL_COLUMN_CATALOG_UNPROVEN")

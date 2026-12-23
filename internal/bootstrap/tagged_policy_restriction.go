@@ -25,14 +25,20 @@ func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model
 
 // VerifyMCPScopeColumns keeps the catalog lease until the metadata commit.
 // No user-supplied SQL or business rows are involved in this check.
-func (runtime *Runtime) VerifyMCPScopeColumns(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string]bool) (func() error, error) {
+func (runtime *Runtime) VerifyMCPScopeColumns(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string][]string) (func() error, error) {
 	if runtime == nil || runtime.business == nil || len(required) == 0 || runtime.B2Status().State != B2StateActive || !runtime.B2Ready() {
+		return nil, store.ErrTaggedColumnRevision
+	}
+	if datasource.DBType == "mysql" {
+		return runtime.verifyMySQLMCPScope(ctx, datasource, policy, required)
+	}
+	if datasource.DBType != "postgres" {
 		return nil, store.ErrTaggedColumnRevision
 	}
 	return runtime.verifyEnrolledPolicy(ctx, datasource, policy, required)
 }
 
-func (runtime *Runtime) verifyEnrolledPolicy(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string]bool) (func() error, error) {
+func (runtime *Runtime) verifyEnrolledPolicy(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string][]string) (func() error, error) {
 	binding := policy.RelationBinding
 	if binding == nil || binding.CatalogFingerprint == nil || binding.StableObjectID == nil {
 		return nil, store.ErrTaggedColumnRevision
@@ -81,7 +87,7 @@ func (runtime *Runtime) verifyEnrolledPolicy(ctx context.Context, datasource mod
 		}
 		if use.Usage == "output" {
 			proven[ordinal] = true
-			if required[use.Name] && (use.TypeOID == 25 || use.TypeOID == 1043) &&
+			if _, needed := required[use.Name]; needed && (use.TypeOID == 25 || use.TypeOID == 1043) &&
 				(use.CollationOID == 100 || use.CollationOID == 950 || use.CollationOID == 951) {
 				references[use.Name] = true
 			}

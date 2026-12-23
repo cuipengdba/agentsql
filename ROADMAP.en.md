@@ -10,6 +10,10 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v8.10.4 · MySQL row access by user and bulk migration
+
+Sales reps see their own orders and managers see their assigned region with the same query. The gateway verifies each HTTP MCP user and filters single-table MySQL or PostgreSQL queries. Import a CSV in Policies, preview each change and save the receipt for rollback. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)
+
 ## v8.10.3 · MCP identity checks and bulk row permission migration
 
 Use a CSV file to map existing roles and people to employee IDs and row scopes for one PostgreSQL table. Review each person’s access before applying. Sales reps and regional managers can use the same query and see different orders. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)

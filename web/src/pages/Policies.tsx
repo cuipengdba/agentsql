@@ -16,9 +16,10 @@ import type { AppLocale } from "@/i18n/locale";
 
 import { PostgresColumnEnrollment } from "./policies/PostgresColumnEnrollment";
 import { MCPScopeEditor } from "./policies/MCPScopeEditor";
+import { MCPScopeHelp } from "./policies/MCPScopeHelp";
 import { MCPMigrationDrawer } from "./policies/MCPMigrationDrawer";
 import { canMigrate } from "./policies/mcpMigration";
-import { canEditScope, isScopeFilter, scopeLabel } from "./policies/mcpScope";
+import { isScopeFilter, scopeLabel, scopePolicyError, scopeTargetError, scopeTranslate } from "./policies/mcpScope";
 import { enrollmentColumns } from "./policies/postgresEnrollment";
 import { PolicyDataTags } from "./PolicyDataTags";
 
@@ -71,15 +72,13 @@ export function Policies() {
   const agents = useResourcePage(listAgents);
   const datasources = useResourcePage(listDatasources);
   const [selection, setSelection] = useState<Selection>({});
-  const [canManageTags, setCanManageTags] = useState(false);
-  const [canImportScope, setCanImportScope] = useState(false);
+  const [permissions, setPermissions] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     void me().then(({ permissions }) => {
-      if (active) setCanManageTags(permissions.includes("strategy.manage") && permissions.includes("datasource.manage"));
-      if (active) setCanImportScope(canMigrate(permissions));
+      if (active && Array.isArray(permissions)) setPermissions(permissions);
     }).catch(() => {
-      if (active) setCanManageTags(false);
+      if (active) setPermissions([]);
     });
     return () => { active = false; };
   }, []);
@@ -87,18 +86,20 @@ export function Policies() {
 
   // Only a scope change resets drafts and receipts, including A → B → A.
   return <ScopedPolicies key={JSON.stringify(scope)} {...scope} agents={agents} datasources={datasources}
-    selection={selection} setSelection={setSelection} canManageTags={canManageTags} canImportScope={canImportScope} />;
+    selection={selection} setSelection={setSelection} permissions={permissions} />;
 }
 
-function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection, setSelection, canManageTags, canImportScope }: PolicyScope & {
-  canManageTags: boolean;
-  canImportScope: boolean;
+function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection, setSelection, permissions }: PolicyScope & {
+  permissions: string[];
   agents: ResourcePage<AgentView>;
   datasources: ResourcePage<DatasourceView>;
   selection: Selection;
   setSelection: (value: Selection) => void;
 }) {
   const locale = useLocaleStore((state) => state.locale);
+  const canManageScope = permissions.includes("strategy.manage");
+  const canManageTags = canManageScope && permissions.includes("datasource.manage");
+  const canImportScope = canMigrate(permissions);
   const [postgresPolicy, setPostgresPolicy] = useState<PolicyView | null>(null);
   const [scopePolicy, setScopePolicy] = useState<PolicyView | null>(null);
   const [migration, setMigration] = useState<PolicyView | null>(null);
@@ -327,7 +328,20 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
   const busy = saving || bindingBusy;
   const selectedDatasource = selection.datasource;
   const postgresScope = { agentID, datasourceID, dialect: selectedDatasource?.db_type };
-  const scopeTarget = { ...postgresScope, level: selection.agent?.level };
+  const scopeTarget = { ...postgresScope, database: selectedDatasource?.database, level: selection.agent?.level };
+  const scopeUnavailable = scopeTargetError(scopeTarget) || (!canManageScope ? "请核对登录状态和策略管理权限。" : null);
+  const tr = scopeTranslate(locale);
+  const scopeActions = (row: PolicyView) => {
+    if (scopeUnavailable || row.object_type !== "table") return null;
+    const reason = scopePolicyError(row, scopeTarget);
+    if (reason) return <small>{tr(reason)}</small>;
+    return <Space size={4} wrap>
+      <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id)}
+        onClick={() => setScopePolicy(row)}>{tr("按人过滤")}</Button>
+      {canImportScope && <Button type="link" size="small" disabled={busy || loading || failed || changes.length > 0}
+        onClick={() => setMigration(row)}>{tr("批量迁移")}</Button>}
+    </Space>;
+  };
   const columns: TableProps<PolicyView>["columns"] = [
     { title: "对象类型", dataIndex: "object_type", width: 150, render: (value: string) => <Tag color={objectTypeMeta[value as keyof typeof objectTypeMeta]?.color}>{configLabel(objectTypeMeta, value)}</Tag> },
     { title: "对象名", dataIndex: "object_name", width: 220, ellipsis: true, render: (value: string) => <code>{value}</code> },
@@ -346,10 +360,7 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         && <Button type="link" size="small" disabled={changes.length > 0 || saving} onClick={() => setTagPolicy(row)}>
           {localeText("数据标签", "Data tags", locale)}
         </Button>}
-      {canEditScope(row, scopeTarget) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id)}
-        onClick={() => setScopePolicy(row)}>{localeText("按人过滤", "MCP row scope", locale)}</Button>}
-      {canImportScope && canEditScope(row, scopeTarget) && <Button type="link" size="small" disabled={busy || loading || failed || changes.length > 0}
-        onClick={() => setMigration(row)}>{localeText("批量迁移", "Bulk migration", locale)}</Button>}
+      {scopeActions(row)}
       {!isScopeFilter(row.row_filter) && <Button type="link" size="small" disabled={busy || loading || failed || changes.some(item => item.id === row.id && isScopeFilter(item.after?.row_filter))}
         icon={<EditOutlined />} onClick={() => openEdit(row)}>编辑</Button>}
       <Popconfirm title="加入待删除清单？" onConfirm={() => queueDelete(row)}
@@ -374,9 +385,8 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
       {!agentID || !datasourceID ? <div className="cfg-empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先选择 Agent 与数据源" /></div> : <>
         {receipts.length > 0 && <SubmissionResult receipts={receipts} locale={locale}
           refresh={() => void load()} loading={loading} disabled={busy} />}
-        {scopeTarget.dialect === "postgres" && scopeTarget.level === "readonly" && <Alert className="cfg-inline-alert" type="info" showIcon
-          message="MCP 按人过滤仅适用于专用只读 Agent 的 PostgreSQL B2 单表查询。"
-          description="在已有的 schema.table 允许策略上选择「按人过滤」。保留独立的静态行过滤策略，不要为配置此功能临时开放整张表。" />}
+        <MCPScopeHelp target={scopeTarget} locale={locale} reason={scopeUnavailable}
+          canImport={canImportScope} pending={changes.length > 0} />
         <div className="cfg-policy-search">
           <Input.Search allowClear aria-label="按对象名或策略 ID 搜索" placeholder="按对象名或策略 ID 搜索"
             disabled={busy} value={state.text} onChange={event => void policies.search(event.target.value)}
@@ -404,7 +414,8 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         <section className="cfg-scope-filter" style={{ display: "block", marginTop: 20 }}>
           <strong>SQL 策略离线预检</strong>
           <p>按已保存的策略解析对象并运行支持的静态规则；仅能明确拒绝或给出待验证结论，不连接业务库，也不执行 SQL。待提交变更不参与预检。</p>
-          <Input.TextArea value={preflightSQL} onChange={(event) => { setPreflightSQL(event.target.value); clearPreflight(); }} rows={3} maxLength={16_384} placeholder="SELECT id FROM public.customers LIMIT 10" />
+          <Input.TextArea value={preflightSQL} onChange={(event) => { setPreflightSQL(event.target.value); clearPreflight(); }} rows={3} maxLength={16_384}
+            placeholder={scopeTarget.dialect === "mysql" ? "SELECT id FROM customers LIMIT 10" : "SELECT id FROM public.customers LIMIT 10"} />
           <Button style={{ marginTop: 8 }} onClick={() => void runPreflight()} loading={preflightLoading} disabled={!preflightSQL.trim() || busy}>运行离线预检</Button>
           {preflightResult ? <Alert style={{ marginTop: 12 }} showIcon type={preflightResult.decision === "deny" ? "error" : "warning"}
             message={preflightResult.decision === "deny" ? "明确拒绝" : "尚不能确认允许"}
@@ -430,10 +441,10 @@ function ScopedPolicies({ agentID, datasourceID, agents, datasources, selection,
         </Form>
       </Drawer>
 
-      {migration && canImportScope && <MCPMigrationDrawer policy={migration} target={scopeTarget} locale={locale}
+      {migration && !scopeUnavailable && canImportScope && <MCPMigrationDrawer policy={migration} target={scopeTarget} locale={locale}
         disabled={busy || loading || failed || changes.length > 0} onBusy={setBindingBusy}
         onClose={refreshList => { setMigration(null); if (refreshList) void load(); }} />}
-      {scopePolicy && <MCPScopeEditor policy={scopePolicy} target={scopeTarget} locale={locale}
+      {scopePolicy && !scopeUnavailable && <MCPScopeEditor policy={scopePolicy} target={scopeTarget} locale={locale}
         disabled={busy || loading || failed} onClose={() => setScopePolicy(null)}
         onQueue={input => {
           if (busy || loading || failed || changes.some(item => item.id === scopePolicy.id)) return;

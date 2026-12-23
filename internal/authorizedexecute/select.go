@@ -57,6 +57,8 @@ type ColumnAuthorizationRequest struct {
 	MySQLTwoTableEnabled  bool
 	MySQLMetadataUsername string
 	MySQLMetadataPassword string
+	MySQLScopeUser        string
+	MySQLScopeRoles       []string
 }
 
 type authorizedSelectRequest struct {

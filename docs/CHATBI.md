@@ -4,7 +4,7 @@
 
 AgentSQL 独立提供问数工作台、Go 问数服务和模型编排。问数服务按当前授权选择表结构、生成候选 SQL，网关核验权限、执行查询、脱敏结果并写入审计。按本指南安装 AgentSQL 并配置模型与数据源，即可使用独立问数。[三种使用方式](PRODUCT_MODES.md) · [v4.26.0 验收范围](v4.26.0-acceptance.md)
 
-[MCP 身份接入与行权限批量迁移](mcp-row-access.md) · 适用于 HTTP MCP 专用只读 Agent 的 PostgreSQL 单表查询。独立问数仍按工作空间和网关绑定管理。
+[MCP 身份接入与行权限批量迁移](mcp-row-access.md) · v8.10.4 支持专用只读 Agent 经 HTTP MCP 查询 MySQL 和 PostgreSQL 单表。独立问数仍按工作空间和网关绑定管理。
 
 ## 安装与启动
 

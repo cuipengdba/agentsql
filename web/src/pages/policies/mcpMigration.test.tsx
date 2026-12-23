@@ -82,14 +82,15 @@ describe("MCP migration CSV", () => {
 });
 
 describe("MCP migration review", () => {
-  it("posts only after checking the policy ETag and keeps that revision through apply and rollback", async () => {
-    read.mockResolvedValueOnce({ data: policy, revision: etag });
+  it.each(["public.orders", "orders"])("checks the ETag and preserves %s through preview, apply and rollback", async object_name => {
+    const grant = { ...policy, object_name };
+    read.mockResolvedValueOnce({ data: grant, revision: etag });
     post.mockResolvedValueOnce(checked).mockResolvedValueOnce({ ...checked, revision: 5, rollback_filter: deny, rollback_proof: proof });
-    const review = await previewMigration(policy, draft);
+    const review = await previewMigration(grant, draft);
     expect(post).toHaveBeenCalledTimes(1);
     const receipt = await submitMigration(review);
-    expect(receipt).toMatchObject({ policy_id: "p1", revision: 5, rollback_filter: deny, rollback_proof: proof });
-    const updated = { ...policy, ...draft, revision: 5 };
+    expect(receipt).toMatchObject({ policy_id: "p1", object_name, revision: 5, rollback_filter: deny, rollback_proof: proof });
+    const updated = { ...grant, ...draft, revision: 5 };
     for (const change of [{ revision: 4 }, { id: "p2" }, { agent_id: "other" }, { datasource_id: "other" },
       { revision: 6 }, { object_name: "another.table" }]) {
       expect(() => parseReceipt(JSON.stringify(receipt), { ...updated, ...change })).toThrow();
@@ -133,14 +134,28 @@ describe("MCP migration review", () => {
 
   it("renders translated readiness checks and scope comparison without exposing the digest or proof", () => {
     const result = { ...checked, ready: false, rollback_proof: proof, issues: [{ code: "role_conflict", id: "alice" }] };
-    const zh = renderToStaticMarkup(<MigrationPreview result={result} locale="zh-CN" />);
-    const en = renderToStaticMarkup(<MigrationPreview result={result} locale="en-US" />);
+    const zh = renderToStaticMarkup(<MigrationPreview result={result} locale="zh-CN" dialect="postgres" />);
+    const en = renderToStaticMarkup(<MigrationPreview result={result} locale="en-US" dialect="postgres" />);
     expect(zh).toContain("角色范围冲突");
+    expect(zh).toContain("PostgreSQL 数据源");
     expect(en).toContain("MCP identity");
     for (const page of [zh, en]) {
       expect(page).toContain("staff_id=S001");
       expect(page).not.toContain(proof);
       expect(page).not.toContain(digest);
     }
+  });
+
+  it("identifies MySQL readiness failures without PostgreSQL guidance", () => {
+    const result = { ...checked, ready: false, checks: { ...checked.checks, columns: false, datasource: false },
+      issues: [{ code: "columns_unavailable" }, { code: "datasource_unavailable" }] };
+    const zh = renderToStaticMarkup(<MigrationPreview result={result} locale="zh-CN" dialect="mysql" />);
+    const en = renderToStaticMarkup(<MigrationPreview result={result} locale="en-US" dialect="mysql" />);
+    expect(zh).toContain("MySQL 数据源");
+    expect(zh).toContain("过滤列类型");
+    expect(en).toContain("MySQL data source");
+    expect(en).toContain("filter column types");
+    expect(en).not.toMatch(/[\u3400-\u9fff]/);
+    expect(zh + en).not.toMatch(/PostgreSQL|B2/);
   });
 });

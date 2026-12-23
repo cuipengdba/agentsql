@@ -45,6 +45,7 @@ func WithColumnAuthorization(ctx context.Context, request ColumnAuthorizationReq
 		return nil
 	}
 	request.Policies = clonePolicies(request.Policies)
+	request.MySQLScopeRoles = append([]string(nil), request.MySQLScopeRoles...)
 	if request.Agent.Owner != nil {
 		value := *request.Agent.Owner
 		request.Agent.Owner = &value

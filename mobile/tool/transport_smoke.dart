@@ -31,7 +31,7 @@ Future<void> main(List<String> args) async {
   final parent = HttpOverrides.current;
   await HttpOverrides.runZoned(() async {
     final workspace = Workspace('https://pilot.example', exchange: local);
-    check(await workspace.inspect() == 'v8.10.3', 'version');
+    check(await workspace.inspect() == 'v8.10.4', 'version');
     final sources = await workspace.login('analyst', 'Synthetic-password-1');
     check(sources.single.id == '10', 'personal mapping');
     check(workspace.sessionLabel.length == 8, 'device session');

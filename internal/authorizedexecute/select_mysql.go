@@ -52,6 +52,17 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		}
 		relations[0] = single
 	}
+	var target *parser.MySQLColumnSelectShape
+	if !joined {
+		target = &single
+	}
+	rowScope, err := resolveMySQLScope(ctx, &request, target)
+	if err != nil {
+		return AuthorizedSelectResult{}, err
+	}
+	if !joined {
+		relations[0] = single
+	}
 	rowLimit := request.RowLimit
 	if rowLimit <= 0 {
 		rowLimit = 1_000
@@ -101,6 +112,8 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 	var prepared *businessdb.PreparedMySQLColumnSelect
 	if joined {
 		prepared, err = mysql.PrepareMySQLColumnJoin(ctx, request.SQL, join, inspector)
+	} else if rowScope.digest != "" {
+		prepared, err = mysql.PrepareMySQLScopedSelect(ctx, request.SQL, single, inspector, rowScope.values)
 	} else {
 		prepared, err = mysql.PrepareMySQLColumnSelect(ctx, request.SQL, single, inspector)
 	}
@@ -120,6 +133,13 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 	input, identityRequests, err := mysqlColumnAuthorizationInput(request, relations, prepared.Catalogs(), outputs, nonce)
 	if err != nil {
 		return AuthorizedSelectResult{}, err
+	}
+	if rowScope.digest != "" {
+		if err := rowScope.validateCatalog(prepared.Catalog()); err != nil {
+			return AuthorizedSelectResult{}, err
+		}
+		input.AppliedRowFilterDigest = rowScope.digest
+		input.AppliedRowFilterRelation = rowScope.relation
 	}
 	maskPlans, maskErr := redactor.BuildIdentityPlan(identityRequests)
 	if maskErr == nil {
@@ -148,6 +168,9 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonAuthorizationProofInvalid}
 	}
 	observe(request.Observe, PhaseExecute)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	raw, err := prepared.Execute(ctx, rowLimit)
 	if err != nil {
 		return AuthorizedSelectResult{}, fixedExecutionError(err)
@@ -183,6 +206,9 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonFinalFenceFailed}
 	}
 	observe(request.Observe, PhaseAudit)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	if err := request.DurableAudit(ctx, audit, &masked, report); err != nil {
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonAuditUnavailable}
 	}
@@ -191,6 +217,9 @@ func (gateway *Gateway) authorizedMySQLSelect(ctx context.Context, request autho
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonFinalFenceFailed}
 	}
 	observe(request.Observe, PhaseSeal)
+	if request.CheckMCPScope != nil && request.CheckMCPScope(ctx) != nil {
+		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonRowFilterUnsupported}
+	}
 	seal := newDeliverySeal(encoded)
 	if !seal.Verify(encoded) {
 		return AuthorizedSelectResult{}, &AuthError{Reason: ReasonDeliverySealFailed}

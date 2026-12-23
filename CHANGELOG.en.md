@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.4]
+
+- Sales reps see their own orders and managers see their assigned region with the same query. The gateway verifies each HTTP MCP user and filters single-table MySQL or PostgreSQL queries. Import a CSV in Policies, preview each change and save the receipt for rollback. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)
+- The MySQL 8.4.13 path supports single-table InnoDB detail queries. The gateway groups existing WHERE conditions and binds tenant, user and role scope values separately. Byte comparisons distinguish case and trailing spaces.
+
 ## [v8.10.3]
 
 - Use a CSV file to map existing roles and people to employee IDs and row scopes for one PostgreSQL table. Review each person’s access before applying. Sales reps and regional managers can use the same query and see different orders. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)

@@ -2,12 +2,54 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMySQLMCPScopeDirectEditReviewIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	agent, _ := createPolicyDependencies(t, s)
+	ds, err := s.Datasources().Create(ctx, model.Datasource{ID: "mysql-scope", Name: "MySQL", DBType: "mysql",
+		Host: "127.0.0.1", Port: 3306, Database: "app", Username: "reader", ConnLimit: 2, StmtTimeoutMS: 5000, RowLimit: 100}, "synthetic-password")
+	require.NoError(t, err)
+	p := model.Policy{ID: "scope", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "table", ObjectName: "orders", Action: "allow",
+		RowFilter: pointer(`mcp_scope_v1:{"tenant_column":"tenant_id","tenant_value":"A","owner_column":"staff","roles":[],"users":[]}`)}
+	col, err := s.Policies().Create(ctx, model.Policy{ID: "column", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "column", ObjectName: "app.orders", Action: "allow"})
+	require.NoError(t, err)
+	unavailable := errors.New("catalog unavailable")
+	var released int
+	review := func(snapshot MCPScopeSnapshot) (func() error, error) {
+		require.Equal(t, ds.ID, snapshot.Datasource.ID)
+		require.Equal(t, agent.ID, snapshot.Agent.ID)
+		require.Equal(t, p.RowFilter, snapshot.Current.RowFilter)
+		require.Len(t, snapshot.Policies, 2)
+		return func() error { released++; return nil }, unavailable
+	}
+	_, err = s.SaveMySQLMCPScope(ctx, p, 0, review)
+	require.ErrorIs(t, err, unavailable)
+	_, err = s.Policies().Get(ctx, p.ID)
+	require.ErrorIs(t, err, ErrNotFound)
+	unavailable = nil
+	created, err := s.SaveMySQLMCPScope(ctx, p, 0, review)
+	require.NoError(t, err)
+	require.ErrorIs(t, s.Policies().DeleteIfRevision(ctx, col.ID, col.Revision), ErrPolicyDeleteWouldWiden)
+	col.ObjectName = "app.other"
+	_, err = s.Policies().UpdateIfRevision(ctx, col, col.Revision)
+	require.ErrorIs(t, err, ErrPolicyUpdateWouldWiden)
+	p.RowFilter = pointer(strings.Replace(*p.RowFilter, `"A"`, `"B"`, 1))
+	unavailable = errors.New("catalog changed")
+	_, err = s.SaveMySQLMCPScope(ctx, p, created.Revision, review)
+	require.ErrorIs(t, err, unavailable)
+	current, err := s.Policies().Get(ctx, p.ID)
+	require.NoError(t, err)
+	require.Equal(t, created, current)
+	require.Equal(t, 3, released)
+}
 
 func TestMCPScopeMigrationCommitAndAuditAreAtomic(t *testing.T) {
 	ctx := context.Background()

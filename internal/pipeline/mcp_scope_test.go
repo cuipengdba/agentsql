@@ -12,6 +12,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMySQLScopePreflightResolvesOnlyTheDedicatedTable(t *testing.T) {
+	scope := "mcp_scope_v1:{}"
+	table := model.Policy{ObjectName: "orders", ObjectType: "table", Action: "allow", RowFilter: &scope}
+	column := model.Policy{ObjectName: "app.orders", ObjectType: "column", Action: "allow"}
+	rows := []model.Policy{column, table}
+	normalized, ok := MySQLScopePreflight(rows, "app")
+	require.True(t, ok)
+	require.Equal(t, "app.orders", normalized[1].ObjectName)
+	require.Equal(t, "orders", rows[1].ObjectName)
+	other, denied := column, column
+	other.ObjectName = "another.orders"
+	denied.Action = "deny"
+	for _, bad := range [][]model.Policy{{table}, {table, table}, {table, other}, {table, denied}, {column, column}, {table, column, column}} {
+		_, ok = MySQLScopePreflight(bad, "app")
+		require.False(t, ok)
+	}
+}
+
 func TestMCPScopeSnapshotAndLiveFence(t *testing.T) {
 	raw := `mcp_scope_v1:{"tenant_column":"tenant","tenant_value":"ACME","owner_column":"owner","roles":[{"role_id":"staff","scope":"self"}],"users":[{"user_id":"a","value":"E1"},{"user_id":"b","value":"E2"}]}`
 	agent := model.Agent{ID: "agent", TenantID: "t", Level: "readonly", Status: "active"}

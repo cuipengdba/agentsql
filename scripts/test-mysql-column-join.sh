@@ -27,6 +27,15 @@ fi
 
 docker exec -i "$fixture" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root' <<SQL
 CREATE DATABASE app;
+CREATE TABLE app.scope_orders(order_id BIGINT PRIMARY KEY, tenant_code VARCHAR(32) NOT NULL, owner_id VARCHAR(32) NOT NULL,
+  region VARCHAR(32) NOT NULL, status VARCHAR(16) NOT NULL, private_note VARCHAR(32) NOT NULL, unsafe_code DECIMAL(8,2) DEFAULT 1.25)
+  ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO app.scope_orders(order_id,tenant_code,owner_id,region,status,private_note) VALUES
+(101,'ACME','E101','EAST','paid','HIDDEN_NOTE'),(102,'ACME','E102','WEST','paid','HIDDEN_NOTE'),
+(103,'ACME','E103','EAST','shipped','HIDDEN_NOTE'),(104,'ACME','E101','EAST','pending','HIDDEN_NOTE'),
+(105,'OTHER','E101','EAST','paid','HIDDEN_NOTE'),(106,'ACME','E102','WEST','shipped','HIDDEN_NOTE'),
+(107,'acme','E101','EAST','paid','HIDDEN_NOTE'),(108,'ACME','e101','east','paid','HIDDEN_NOTE'),
+(109,'ACME','E101 ','EAST ','paid','HIDDEN_NOTE');
 CREATE TABLE app.customers(id BIGINT PRIMARY KEY, phone VARCHAR(24) NOT NULL) ENGINE=InnoDB;
 CREATE TABLE app.orders(id BIGINT PRIMARY KEY, customer_id BIGINT NOT NULL) ENGINE=InnoDB;
 INSERT INTO app.customers VALUES (1,'13800005678'),(2,'13800009876');
@@ -40,3 +49,8 @@ SQL
 printf 'MySQL community fixture %s\n' "$server_version"
 AGENTSQL_MYSQL_IDENTITY_E2E=1 AGENTSQL_MYSQL_JOIN_E2E=1 AGENTSQL_TEST_MYSQL_FIXTURE_NAME="$name" \
   go test -v ./internal/mcpserver -run '^TestMySQLColumnMCPRealServer$' -count=1 -timeout 4m
+
+scope_log=$(mktemp)
+trap 'rm -f "$scope_log"; docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
+AGENTSQL_MYSQL_SCOPE_E2E=1 go test -v ./internal/adminapi -run '^TestMySQLMCPScopeRealServer$' -count=1 -timeout 4m | tee "$scope_log"
+grep -q '^--- PASS: TestMySQLMCPScopeRealServer ' "$scope_log"

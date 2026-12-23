@@ -1,5 +1,6 @@
 import { currentPrincipal, listRoles } from "@/api/governance";
 import type { PolicyInput, PolicyView } from "@/api/types";
+import english from "@/i18n/en.json";
 import type { AppLocale } from "@/i18n/locale";
 
 export type ScopeRole = { role_id: string } & (
@@ -13,14 +14,16 @@ export interface ScopeRule {
   roles: ScopeRole[];
   users: ScopeUser[];
 }
-export type ScopeTarget = { agentID: string; datasourceID: string; dialect?: string; level?: string };
+export type ScopeTarget = { agentID: string; datasourceID: string; dialect?: string; database?: string; level?: string };
 
 const prefix = "mcp_scope_v1:";
 const maxBytes = 16_384;
 const id = /^[A-Za-z0-9._:@-]{1,128}$/;
 const code = /^[A-Za-z0-9_-]{1,64}$/;
 const simpleName = /^[a-z_][a-z0-9_]{0,62}$/;
+const mysqlName = /^[a-z_][a-z0-9_]{0,63}$/;
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+export const scopeTranslate = (locale: AppLocale) => (zh: string) => locale === "en-US" ? (english as Record<string, string>)[zh] || zh : zh;
 
 export function isScopeFilter(value?: string | null): boolean {
   // Unknown revisions and malformed entries must never fall back to the SQL text editor.
@@ -37,16 +40,44 @@ export async function scopeRoleOptions() {
     .map(role => ({ value: role.id, label: role.name + " · " + role.id }));
 }
 
-export function canEditScope(row: PolicyView, target: ScopeTarget): boolean {
+export function scopeTargetError(target: ScopeTarget) {
+  if (target.dialect !== "postgres" && target.dialect !== "mysql")
+    return "请选择 MySQL 或 PostgreSQL 数据源。";
+  if (target.level !== "readonly") return "请选择专用只读 Agent。";
+  if (target.dialect === "mysql" && (!target.database || !mysqlName.test(target.database)))
+    return "请核对 MySQL 数据源的默认库名。库名须为小写简单标识符。";
+  return null;
+}
+
+export function scopePolicyError(row: PolicyView, target: ScopeTarget) {
+  const targetError = scopeTargetError(target);
+  if (targetError) return targetError;
+  if (!target.agentID || !target.datasourceID || row.agent_id !== target.agentID || row.datasource_id !== target.datasourceID ||
+      !row.id || row.id === "." || row.id === ".." || typeof row.object_name !== "string" || !Number.isSafeInteger(row.revision) ||
+      (row.revision ?? 0) < 1 || !row.created_at || !row.updated_at)
+    return "请刷新并核对策略范围与修订。";
+  if (row.action !== "allow" || row.object_type !== "table") return "按人过滤仅适用于表允许策略。";
   const names = row.object_name.split(".");
-  return target.dialect === "postgres" && target.level === "readonly" &&
-    !!target.agentID && !!target.datasourceID && row.agent_id === target.agentID &&
-    row.datasource_id === target.datasourceID && !!row.id && row.id !== "." && row.id !== ".." &&
-    row.action === "allow" && row.object_type === "table" && names.length === 2 &&
-    names.every(name => simpleName.test(name)) && row.columns == null && row.relation_binding_id == null &&
-    !row.legacy_unrepresentable && !row.column_permissions?.length &&
-    Number.isSafeInteger(row.revision) && (row.revision ?? 0) > 0 && !!row.created_at && !!row.updated_at &&
-    (row.row_filter == null || isScopeFilter(row.row_filter));
+  if (target.dialect === "mysql") {
+    // A bare table resolves in the selected database. Preserve the saved name on writes.
+    if (names.length > 2 || !names.every(name => mysqlName.test(name)))
+      return "按人过滤需要精确的小写表名或 database.table。";
+    if (names.length === 2 && names[0] !== target.database)
+      return "按人过滤仅支持当前数据源默认库中的表。";
+  } else if (names.length !== 2 || !names.every(name => simpleName.test(name))) {
+    return "按人过滤需要精确的小写 schema.table。";
+  }
+  if (row.columns != null || row.relation_binding_id != null || row.legacy_unrepresentable || row.column_permissions?.length)
+    return "请在独立的表授权上配置按人过滤。";
+  if (row.row_filter != null) {
+    if (!isScopeFilter(row.row_filter)) return "已有静态行过滤，无法直接覆盖为按人过滤。";
+    if (!parseScope(row.row_filter)) return "无法识别规则格式，请刷新并核对策略版本。";
+  }
+  return null;
+}
+
+export function canEditScope(row: PolicyView, target: ScopeTarget): boolean {
+  return scopePolicyError(row, target) === null;
 }
 
 function fields(obj: unknown, keys: string[], other: string[] = []): boolean {
@@ -61,7 +92,7 @@ export function scopeError(rule: ScopeRule) {
     return "无法识别规则格式，请刷新并核对策略版本。";
   }
   if (!simpleName.test(rule.tenant_column) || !simpleName.test(rule.owner_column) || rule.tenant_column === rule.owner_column)
-    return "租户列和归属列须为不同的小写 PostgreSQL 简单列名，不能使用保留字。";
+    return "租户列和归属列须为不同的小写简单列名，不能使用保留字。";
   if (!code.test(rule.tenant_value)) return "租户值须为 1 至 64 个英文字母、数字、下划线或短横线。";
   if (rule.roles.length > 32 || rule.users.length > 128) return "每条规则最多配置 32 个角色和 128 个用户。";
   const roleIDs = new Set<string>();
@@ -104,12 +135,12 @@ export function scopeLabel(value: string | null | undefined, locale: AppLocale):
   if (!value || !isScopeFilter(value)) return value || "—";
   const rule = parseScope(value);
   if (!rule) return locale === "en-US" ? "MCP · Unrecognized rule" : "MCP · 无法识别规则";
-  return locale === "en-US" ? `MCP · ${rule.roles.length} roles · ${rule.users.length} users`
+  return locale === "en-US" ? `MCP · ${rule.roles.length} ${rule.roles.length === 1 ? "role" : "roles"} · ${rule.users.length} ${rule.users.length === 1 ? "user" : "users"}`
     : `MCP · ${rule.roles.length} 个角色 · ${rule.users.length} 个用户`;
 }
 
 export function scopeUpdate(row: PolicyView, target: ScopeTarget, rule: ScopeRule): PolicyInput | null {
-  if (!canEditScope(row, target) || (row.row_filter != null && !parseScope(row.row_filter)) || scopeError(rule)) return null;
+  if (!canEditScope(row, target) || scopeError(rule)) return null;
   return {
     id: row.id, agent_id: row.agent_id, datasource_id: row.datasource_id,
     action: "allow", object_type: "table", object_name: row.object_name,

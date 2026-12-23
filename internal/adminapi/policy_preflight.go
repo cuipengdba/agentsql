@@ -3,6 +3,7 @@ package adminapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
@@ -10,6 +11,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/parser"
 	"github.com/cuipengdba/agentsql/internal/pipeline"
 	"github.com/cuipengdba/agentsql/internal/policy"
+	"github.com/cuipengdba/agentsql/internal/rowfilter"
 	"github.com/cuipengdba/agentsql/internal/store"
 )
 
@@ -70,7 +72,19 @@ func (handler *Handler) policiesPreflight(writer http.ResponseWriter, request *h
 		handler.internal(writer, err)
 		return
 	}
-	decision, err := policy.NewResolver().Resolve(rows, agent.Level)
+	resolver := policy.NewResolver()
+	resolve := resolver.Resolve
+	mysqlScope := datasource.DBType == "mysql" && slices.ContainsFunc(rows, func(p model.Policy) bool { return rowfilter.IsMCPScope(p.RowFilter) })
+	if mysqlScope {
+		var ok bool
+		rows, ok = pipeline.MySQLScopePreflight(rows, datasource.Database)
+		if !ok {
+			handler.ok(writer, policyPreflightView{Decision: "deny", Reason: "按人范围未绑定到唯一的当前库表", Objects: []policyPreflightObject{}, LiveCheck: true})
+			return
+		}
+		resolve = resolver.ResolveWithMySQLRowPolicies
+	}
+	decision, err := resolve(rows, agent.Level)
 	if err != nil {
 		handler.internal(writer, err)
 		return
@@ -87,6 +101,9 @@ func (handler *Handler) policiesPreflight(writer http.ResponseWriter, request *h
 	}
 	view := policyPreflightView{Decision: "unknown", Reason: "表策略仅通过离线候选检查；列级授权、动态规则、业务库状态和审计仍须真实网关验证", Objects: make([]policyPreflightObject, 0, len(ast.Tables)), LiveCheck: true}
 	for _, object := range ast.Tables {
+		if mysqlScope && object.Schema == "" {
+			object.Schema = datasource.Database
+		}
 		item := policyPreflightObject{Schema: object.Schema, Table: object.Table, State: "candidate", AllowPolicyIDs: []string{}, DenyPolicyIDs: []string{}}
 		for _, row := range rows {
 			if row.ObjectType == "column" || !policy.MatchesAnyTable([]string{row.ObjectName}, object) {

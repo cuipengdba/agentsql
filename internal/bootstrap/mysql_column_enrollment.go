@@ -18,6 +18,71 @@ type MySQLColumnGrant struct {
 	Usage  string `json:"usage"`
 }
 
+// verifyMySQLMCPScope runs inside the control-plane mutation fence. Retain
+// the same InnoDB metadata lock through the policy commit, as for enrollment.
+func (runtime *Runtime) verifyMySQLMCPScope(ctx context.Context, ds model.Datasource, grant model.Policy, required map[string][]string) (func() error, error) {
+	b := grant.RelationBinding
+	account, configured := runtime.mysqlAccounts[ds.ID]
+	password, present := os.LookupEnv(account.PasswordEnv)
+	if !runtime.mysqlColumnEnabled || !runtime.b2.allow(ds) || !configured || !present ||
+		b == nil || b.SchemaName != ds.Database || b.DatasourceID != ds.ID || grant.DatasourceID != ds.ID ||
+		grant.ObjectName != ds.Database+"."+b.RelationName {
+		return nil, store.ErrTaggedColumnRevision
+	}
+	lease, err := runtime.business.BindMySQLColumnCatalog(ctx, ds, runtime.secret, account.Username, password, ds.Database, b.RelationName)
+	if err != nil {
+		return nil, errors.Join(store.ErrTaggedColumnRevision, err)
+	}
+	if !mysqlScopeGrantMatches(grant, lease.Catalog(), required) {
+		_ = lease.Close()
+		return nil, store.ErrTaggedColumnRevision
+	}
+	return lease.Close, nil
+}
+
+func mysqlScopeGrantMatches(grant model.Policy, catalog executor.MySQLColumnCatalog, required map[string][]string) bool {
+	b := grant.RelationBinding
+	if b == nil || b.Status != "healthy" || b.StableObjectID == nil || b.CatalogFingerprint == nil ||
+		catalog.Schema != b.SchemaName || catalog.Table != b.RelationName || catalog.ServerUUID == "" ||
+		catalog.TableID <= 0 || catalog.Fingerprint == "" || catalog.Fingerprint != *b.CatalogFingerprint ||
+		fmt.Sprintf("mysql:%s:%d", catalog.ServerUUID, catalog.TableID) != *b.StableObjectID {
+		return false
+	}
+	columns := make(map[int]bool)
+	refs := make(map[string]bool)
+	output := false
+	for _, p := range grant.ColumnPermissions {
+		if p.ColumnOrdinal <= 0 || p.ColumnOrdinal > len(catalog.Columns) ||
+			p.ParentRevision != grant.Revision || p.RelationEnrollmentID != b.ID || p.PolicyID != grant.ID {
+			return false
+		}
+		col := catalog.Columns[p.ColumnOrdinal-1]
+		if col.Ordinal != p.ColumnOrdinal || col.Name != p.ColumnName || col.TypeDigest == "" || col.TypeDigest != p.ColumnTypeDigest {
+			return false
+		}
+		columns[col.Ordinal] = true
+		switch p.Usage {
+		case "output":
+			output = true
+		case "reference":
+			if values, needed := required[col.Name]; needed {
+				if !col.MCPScopeSafe {
+					return false
+				}
+				for _, value := range values {
+					if !col.AcceptsScopeValue(value) {
+						return false
+					}
+				}
+				refs[col.Name] = true
+			}
+		default:
+			return false
+		}
+	}
+	return output && len(columns) <= store.MaxTaggedPolicyColumns && len(refs) == len(required)
+}
+
 // BindMySQLColumnPolicy is the administrative two-phase enrollment boundary.
 // The first catalog read holds no control lock. The second revalidates while
 // the metadata CAS is held, and keeps the business MDL until commit returns.
