@@ -150,7 +150,16 @@ origin_fail=0
 while IFS= read -r hit; do
   case "$hit" in
     https://agentsql.cn/*|https://github.com/*|https://raw.githubusercontent.com/*|https://gitee.com/dbaer/agentsql|https://beian.miit.gov.cn*|https://beian.mps.gov.cn*|http://127.0.0.1:*|mailto:*) ;;
-    https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md|https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md) ;;
+    https://gitee.com/dbaer/agentsql/*)
+      # Only project documents, release pages and the tagged quickstart script.
+      mirror_path=${hit#https://gitee.com/dbaer/agentsql/}
+      if [[ $mirror_path =~ ^blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/(en/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.md(#[^/?#]+)?$ ||
+            $mirror_path =~ ^blob/main/(LICENSE|NOTICE|SECURITY(\.en)?\.md)$ ||
+            $mirror_path =~ ^releases(/tag/v[0-9]+\.[0-9]+\.[0-9]+)?$ ||
+            $mirror_path =~ ^raw/v[0-9]+\.[0-9]+\.[0-9]+/scripts/quickstart\.sh$ ]]; then
+        continue
+      fi
+      printf '      非白名单引用: %s\n' "$hit"; origin_fail=1 ;;
     *) printf '      非白名单引用: %s\n' "$hit"; origin_fail=1 ;;
   esac
 done < <(grep -RhoE --include='*.html' --include='security.txt' 'https?://[^"<>()[:space:]]+|mailto:[^"<>()[:space:]]+' "$SITE_ROOT" 2>/dev/null | sort -u)
