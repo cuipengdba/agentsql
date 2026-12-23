@@ -10,7 +10,7 @@
 <h1>同一条 MCP 查询，销售看本人，经理看区域</h1><nav class="toc"><a href="#orders">订单示例</a><a href="#auth">接入身份</a><a href="#policy">配置权限</a><a href="#verify">验证与限制</a><a href="#plan">批量迁移与回退</a></nav>
 <p><strong>AgentSQL v8.10.3 已支持按人过滤。</strong> 在支持的 PostgreSQL 单表查询中，业务系统传递可验证的人员凭证，网关核实人员与有效角色，再把预设的行条件加到查询中。客户端自己填的 <code>X-Role: manager</code>、部门名和模型生成的权限条件都不能授予权限。</p>
 <p>同一张订单表可以共用一个只读 Agent。管理员集中维护范围，开发人员无需给每种角色分别做查询接口。接入成本取决于现有系统能否按人传递凭证，以及业务表里是否有可靠的租户、工号或区域字段。仅有共享密钥时，需要先接通人员身份。</p>
-<nav class="links"><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/mcp-row-access.md">GitHub 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>
+<nav class="links"><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>
 <footer><a href="#top">回到目录</a><a href="#orders">订单示例 →</a></footer></article>
 <article id="orders"><header><a class="home" href="/"><b>Agent<span>SQL</span></b></a><small>MCP 网关</small><small>v8.10.3</small></header>
 <h2>先看一张订单表</h2>
@@ -80,6 +80,6 @@ user,bob,,,S002,false</code></pre>
 <p><strong>预检边界。</strong> 每个专用 Agent 与数据源组合使用一张精确授权的表和一条健康的列授权，支持最多 128 个登记列。仅使用受支持的文本比较列，每个条件列都需要引用权限。当前租户超过 4096 个用户、512 个角色，或用户角色、角色继承、权限关联任一项超过 32768 条时，预检停止，不按截断结果授权。请先核对目录规模。</p>
 <p><strong>提交与回退。</strong> 确认迁移后立即下载回退回执，按前述方法用不同账号复查。需要恢复时，在原策略中选择回执，重新检查并预览，复核后确认回退。回执绑定原策略和提交后的修订，后续编辑或签名密钥更换会使旧回执失效。遇到冲突请重新读取当前策略。首次设置前没有按人范围时，回退将拒绝全部人员访问，避免自动放开全表。</p>
 <p><strong>交付检查。</strong> 在审计中核对操作人与变更记录，再核对授权用户的订单范围、未授权用户拒绝、撤权和回退结果。迁移仅更新这一条策略，不会自动同步原系统的后续改动。</p>
-<nav class="links"><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/mcp-row-access.md">GitHub 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>
-<footer><a href="#top">回到目录</a><a href="https://github.com/cuipengdba/agentsql/blob/main/docs/mcp-row-access.md">配置手册</a></footer></article>
+<nav class="links"><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">Gitee 图文版</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/INTEGRATIONS.md">MCP 接入参数</a><a href="/">AgentSQL 官网</a></nav>
+<footer><a href="#top">回到目录</a><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">配置手册</a></footer></article>
 </main></body></html>
