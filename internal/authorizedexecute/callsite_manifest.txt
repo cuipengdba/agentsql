@@ -7,6 +7,9 @@ internal/store/
 # bound parameters. These files never open business datasource connections.
 internal/chatbi/store.go
 internal/chatbi/identity.go
+# Reviewed identity links read local encrypted user and binding records, then
+# atomically update the user and insert a management audit with bound values.
+internal/chatbi/directory_sync.go
 internal/chatbi/setup.go
 internal/chatbi/semantics.go
 internal/chatbi/chat_parameters.go
