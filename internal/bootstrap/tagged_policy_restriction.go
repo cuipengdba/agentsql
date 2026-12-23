@@ -20,7 +20,23 @@ func (runtime *Runtime) RestrictTaggedPolicy(ctx context.Context, actorID, tagKe
 }
 
 func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model.Datasource, policy model.Policy) (func() error, error) {
+	return runtime.verifyEnrolledPolicy(ctx, datasource, policy, nil)
+}
+
+// VerifyMCPScopeColumns keeps the catalog lease until the metadata commit.
+// No user-supplied SQL or business rows are involved in this check.
+func (runtime *Runtime) VerifyMCPScopeColumns(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string]bool) (func() error, error) {
+	if runtime == nil || runtime.business == nil || len(required) == 0 || runtime.B2Status().State != B2StateActive || !runtime.B2Ready() {
+		return nil, store.ErrTaggedColumnRevision
+	}
+	return runtime.verifyEnrolledPolicy(ctx, datasource, policy, required)
+}
+
+func (runtime *Runtime) verifyEnrolledPolicy(ctx context.Context, datasource model.Datasource, policy model.Policy, required map[string]bool) (func() error, error) {
 	binding := policy.RelationBinding
+	if binding == nil || binding.CatalogFingerprint == nil || binding.StableObjectID == nil {
+		return nil, store.ErrTaggedColumnRevision
+	}
 	columns := make(map[int]model.PolicyColumnPermission)
 	projection := make([]string, 0)
 	for _, permission := range policy.ColumnPermissions {
@@ -54,6 +70,7 @@ func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model
 		return nil, store.ErrTaggedColumnRevision
 	}
 	proven := make(map[int]bool, len(columns))
+	references := make(map[string]bool)
 	for _, use := range enrollment.ColumnUses {
 		ordinal := int(use.Attnum)
 		column, ok := columns[ordinal]
@@ -64,9 +81,13 @@ func (runtime *Runtime) verifyTaggedPolicy(ctx context.Context, datasource model
 		}
 		if use.Usage == "output" {
 			proven[ordinal] = true
+			if required[use.Name] && (use.TypeOID == 25 || use.TypeOID == 1043) &&
+				(use.CollationOID == 100 || use.CollationOID == 950 || use.CollationOID == 951) {
+				references[use.Name] = true
+			}
 		}
 	}
-	if len(proven) != len(columns) {
+	if len(proven) != len(columns) || len(references) != len(required) {
 		_ = lease.Close()
 		return nil, store.ErrTaggedColumnRevision
 	}

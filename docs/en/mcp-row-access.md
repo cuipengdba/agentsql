@@ -2,7 +2,7 @@
 
 [Static example in Chinese](https://agentsql.cn/guide/mcp-rows/) · [MCP integration](INTEGRATIONS.md) · [Roadmap](../../ROADMAP.en.md) · [Chinese](../mcp-row-access.md)
 
-**AgentSQL v8.10.2 supports row filtering by user.** For supported single-table PostgreSQL queries, the application forwards verifiable user credentials. The gateway verifies the user’s identity and effective roles, then adds the configured row filters to the query. A client-supplied `X-Role: manager` header, a department name or a model-generated condition cannot grant access.
+**AgentSQL v8.10.3 supports row filtering by user.** For supported single-table PostgreSQL queries, the application forwards verifiable user credentials. The gateway verifies the user’s identity and effective roles, then adds the configured row filters to the query. A client-supplied `X-Role: manager` header, a department name or a model-generated condition cannot grant access.
 
 Users can share one read-only Agent for the same orders table. Administrators manage access centrally, so developers can use one query endpoint for all roles. The integration effort depends on whether your system can forward credentials for each user and whether your tables have reliable tenant, employee or region fields. If you only have a shared key, set up user authentication first.
 
@@ -64,14 +64,29 @@ Have the sales rep and the manager use their own credentials to run the same que
 
 **Current scope.** Configure a single protected physical table for each dedicated Agent and data source pair. Use fully qualified table names. Comparison columns must use supported `text` or `varchar` types. Business values must contain 1 to 64 ASCII letters, digits, underscores or hyphens. Each rule supports up to 32 roles and 128 users, with a total size limit of 16 KiB. Extension-free mode focuses on detail queries and has additional restrictions on aggregation, sorting and pagination. This path excludes JOINs, subqueries, CTEs, writes, temporary task keys, execution through approvals, stdio and standalone Q&A.
 
-## Planned for v8.10.3 · Easier migration of existing permissions
 
-**The following features are in planning.** The goal is to reuse existing user and role relationships in **MCP row scope**, reducing manual entry of employee IDs and repeated checks. The gateway will continue to verify user identities and current roles.
+## MCP identity checks and bulk row permission migration
 
-**Integration checks.** Show whether the client can distinguish users, whether the credentials match the current Agent and which table or column permissions are missing. Display only the results and practical steps to resolve issues.
+**Operator access.** The gateway administrator needs `strategy.manage`, `user.manage` and `role.manage`. Back up the control plane and select an existing exact table allow policy. Rehearse with an isolated read-only Agent. Keep its key private until review, and inspect other allow policies.
 
-**Bulk mapping.** Provide templates for users, employee IDs and role scopes. Match existing accounts by stable ID within the same tenant. Imports will generate drafts only, without creating accounts or granting roles. Flag duplicate names, duplicate employee IDs, cross-tenant entries, inactive accounts and source rules that cannot be represented. Explain each issue and block publication until it is resolved.
+**Prepare the CSV.** Open the bulk migration action for the table under Permissions and download the template. Match the organization export against existing gateway user and role IDs and business employee IDs. Save a UTF-8 CSV up to 64 KiB. Replace the example IDs and preserve leading zeros. The template cannot create accounts, assign roles or accept SQL fragments.
 
-**Comparison and rollback.** Let administrators compare which rows each user gains or loses access to before submitting a reviewed change against the policy revision. Record a summary of the changes and support reviewed rollbacks that preserve subsequent edits by others. Keep denying access when the scope is uncertain. Exclude arbitrary scripts and SQL fragments from automatic migration.
+```csv
+type,id,scope,column,value,restrict
+role,sales,self,,,
+role,east,fixed,region,EAST,
+user,alice,,,S001,true
+user,bob,,,S002,false
+```
 
-**Planned acceptance tests.** Run the same query as two sales reps, one manager and one unauthorized user. Cover inherited role conflicts, invalid credentials, user switching, revocation, repeated imports, revision conflicts and rollback. Check the results and audit records for each case. The release notes will define the final scope.
+Each `role` row refers to a gateway role. Use `self` for the employee owner field or `fixed` for a specific column and value. Each `user` row maps one gateway user ID to a unique employee ID. `restrict=true` adds an owner check to a fixed scope. `false` leaves `self` checks intact. The CSV describes the complete target mapping for the policy. Review omissions carefully. Restrict access to the file and rollback receipt because they contain personnel information.
+
+**Check and preview.** Enter `tenant_id`, the business tenant value `T01` and owner column `staff_id`. Select the CSV and run the preview. Review delegation or OAuth settings, Agent, datasource and column permissions, then compare each person's previous and proposed scope. Resolve invalid IDs, duplicate employee IDs, role conflicts and missing grants. Check the actual client separately with its own credentials.
+
+![Reviewing individual scopes in the Chinese console with synthetic data and simulated responses](../../website/public/guide/mcp-rows/migration-zh.png)
+
+**Review limits.** Use one exact table and one healthy column grant per dedicated Agent and datasource pair, with up to 128 enrolled columns. Use supported text types and allow reference access to every filter column. A review stops if the tenant exceeds 4,096 users, 512 roles or 32,768 entries in any one of the user membership, role inheritance or role permission lists. Check directory size before importing.
+
+**Apply and roll back.** Confirm the migration. Download the rollback receipt immediately and verify with separate users. To restore, select the receipt on the same policy, run a fresh preview, review and confirm. The receipt is bound to the policy and its resulting revision. Further edits or signing key rotation invalidate it. Reload current state after conflicts. If the initial policy had no person scope, rollback denies everyone to avoid opening the table.
+
+**Delivery checks.** Check the operator and changes in the audit log. Verify order visibility, denial for unauthorized users, revocation and rollback. The import updates a single policy. Later changes in the original system require a new review.

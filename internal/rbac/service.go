@@ -322,6 +322,24 @@ func canDelegate(principal Principal, roles []model.Role, roleIDs []string) erro
 	return nil
 }
 
+// SnapshotPrincipal expands direct grants from a tenant-scoped transaction
+// using the same role inheritance rules as a live gateway request.
+func SnapshotPrincipal(user model.User, roles []model.Role, assigned []string) (Principal, error) {
+	if user.Status != "active" || user.ID == "" || user.TenantID == "" {
+		return Principal{}, ErrForbidden
+	}
+	for _, role := range roles {
+		if role.TenantID != user.TenantID {
+			return Principal{}, ErrForbidden
+		}
+	}
+	permissions, expanded, err := resolvePermissions(roles, assigned)
+	if err != nil {
+		return Principal{}, err
+	}
+	return Principal{UserID: user.ID, TenantID: user.TenantID, RoleIDs: expanded, Permissions: permissions}, nil
+}
+
 func resolvePermissions(roles []model.Role, assigned []string) ([]string, []string, error) {
 	byID := make(map[string]model.Role, len(roles))
 	for _, role := range roles {

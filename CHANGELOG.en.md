@@ -2,6 +2,10 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.3]
+
+- Use a CSV file to map existing roles and people to employee IDs and row scopes for one PostgreSQL table. Review each person’s access before applying. Sales reps and regional managers can use the same query and see different orders. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)
+
 ## [v8.10.2]
 
 - Check the gateway and import permissions on the Data Sources page. Initialize personal file queries in one step or review the status of an existing managed PostgreSQL configuration.

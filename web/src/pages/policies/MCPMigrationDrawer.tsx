@@ -1,0 +1,238 @@
+import { DownloadOutlined, UploadOutlined } from "@ant-design/icons";
+import { Alert, Button, Checkbox, Drawer, Input, Popconfirm, Space, Table, Tag } from "antd";
+import { isAxiosError } from "axios";
+import { useEffect, useRef, useState } from "react";
+
+import { PolicyReviewError } from "@/api/policies";
+import type { MigrationResult } from "@/api/policies";
+import type { PolicyView } from "@/api/types";
+import english from "@/i18n/en.json";
+import type { AppLocale } from "@/i18n/locale";
+
+import { ImportError, migrationTemplate, parseMappingCSV, parseReceipt, previewMigration, readMappingFile, submitMigration } from "./mcpMigration";
+import type { Draft, Receipt, Review } from "./mcpMigration";
+import { parseScope, scopeError, scopeUpdate } from "./mcpScope";
+import type { ScopeRule, ScopeTarget } from "./mcpScope";
+
+const translate = (locale: AppLocale) => (zh: string) => locale === "en-US" ? (english as Record<string, string>)[zh] || zh : zh;
+const full = { width: "100%" };
+const issueMessages = new Map([
+  ["identity_unavailable", "请先启用人员委托或配置 MCP OAuth。仅共享 Agent Key 无法识别实际用户。"],
+  ["agent_unavailable", "请核对专用只读 Agent 的状态、租户与有效期。"],
+  ["datasource_unavailable", "请核对同租户 PostgreSQL 数据源的可用状态。"],
+  ["columns_unavailable", "请核对表和列绑定，并为过滤条件中的列配置引用权限。"],
+  ["invalid_scope", "请检查列名、业务值和范围格式。"],
+  ["unknown_role", "未找到当前租户的角色，请核对角色 ID。"],
+  ["invalid_user", "用户不可用，请核对当前租户的用户 ID 和账号状态。"],
+  ["role_conflict", "角色范围冲突，请检查直接和继承的角色。"],
+  ["missing_user_mapping", "请为仅本人角色补充用户与工号的映射。"],
+  ["policy_conflict", "请检查该 Agent 的其他表授权或策略冲突。"],
+  ["directory_limit", "目录超出可核对的范围，无法完成全量预览。"],
+  ["unchanged", "当前策略已具有相同映射，无需再次提交。"],
+  ["missing_query_permission", "请检查人员是否具有 query.execute 权限。"],
+]);
+
+export function MigrationPreview({ result, locale }: { result: MigrationResult; locale: AppLocale }) {
+  const tr = translate(locale);
+  const { checks, changes, issues } = result;
+  const scopeText = (value: string) => value === "DENY" ? <Tag color="error">{tr("拒绝查询")}</Tag>
+    : value === "UNSCOPED" ? <Tag color="warning">{tr("未设置按人过滤")}</Tag> : <code>{value}</code>;
+  const check = (ok: boolean, label: string) => <Tag color={ok ? "success" : "error"}>{tr(label)} · {tr(ok ? "通过" : "待处理")}</Tag>;
+  return <Space direction="vertical" style={full} size={12}>
+    <strong>{tr("MCP 身份接入检查")}</strong>
+    <Space wrap size={[2, 6]}>
+      {check(checks.delegation || checks.oauth, "人员身份")}
+      {check(checks.agent, "专用只读 Agent")}
+      {check(checks.datasource, "PostgreSQL 数据源")}
+      {check(checks.columns, "列授权")}
+    </Space>
+    <div>
+      {checks.delegation && <p>{tr("人员委托已启用。每次请求携带 Agent Key 和该用户针对本 Agent 的委托令牌。")}</p>}
+      {checks.oauth && <p>{tr("MCP OAuth 已启用。请向 /mcp/oauth 传递该资源的人员访问令牌和 Agent Key。")}</p>}
+      {tr("此处检查网关配置与映射，不验证客户端持有的令牌，也不执行 SQL。请分别用真实账号试查并核对审计记录。")}
+    </div>
+    {!result.ready && <Alert type="warning" showIcon message={tr("检查未通过，无法提交。")}
+      description={<ul style={{ maxHeight: 180, overflow: "auto", paddingInlineStart: 18 }}>
+        {issues.map(({ code, id }, index) => <li key={index}>{id && <code>{id} · </code>}
+          {tr(issueMessages.get(code) || "请复核配置及当前账号的管理权限。")}</li>)}
+      </ul>} />}
+    <strong>{tr("人员范围对照")} · {changes.length}</strong>
+    <Table size="small" dataSource={changes} rowKey="user_id" style={{ overflowWrap: "anywhere" }}
+      pagination={{ pageSize: 8, hideOnSinglePage: true, showSizeChanger: false }} scroll={{ x: 540 }}
+      columns={[
+        { title: tr("用户 ID"), dataIndex: "user_id", width: "22%" },
+        { title: tr("变更前"), dataIndex: "before", render: scopeText },
+        { title: tr("变更后"), dataIndex: "after", render: scopeText },
+      ]} />
+  </Space>;
+}
+
+function download(name: string, content: string, type: string) {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type CSVRows = Pick<ScopeRule, "roles" | "users">;
+type Props = {
+  policy: PolicyView; target: ScopeTarget; locale: AppLocale; disabled: boolean;
+  onBusy: (value: boolean) => void; onClose: (refresh: boolean) => void;
+};
+
+export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, onClose }: Props) {
+  const tr = translate(locale);
+  const existing = policy.row_filter == null ? undefined : parseScope(policy.row_filter);
+  const [settings, setSettings] = useState({
+    tenant_column: existing?.tenant_column ?? "", tenant_value: existing?.tenant_value ?? "", owner_column: existing?.owner_column ?? "",
+  });
+  const [rows, setRows] = useState<CSVRows>();
+  const [rollback, setRollback] = useState<Draft>();
+  const [review, setReview] = useState<Review>();
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [finished, setFinished] = useState<{ receipt: Receipt | null }>();
+  const [saved, setSaved] = useState(false);
+  const csv = useRef<HTMLInputElement>(null);
+  const receipt = useRef<HTMLInputElement>(null);
+  const working = useRef(false);
+  const alive = useRef(true);
+  const refresh = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const blocked = disabled || busy;
+  const clearReview = () => {
+    setReview(undefined);
+    setConfirmed(false);
+    setProblem("");
+  };
+  const attempt = async (run: () => Promise<void>, writing = false) => {
+    if (blocked || working.current) return;
+    working.current = true;
+    setBusy(true);
+    onBusy(true);
+    clearReview();
+    if (writing) refresh.current = true;
+    try {
+      await run();
+    } catch (error) {
+      if (!alive.current) return;
+      const status = isAxiosError(error) ? error.response?.status : 0;
+      if (error instanceof ImportError) setProblem((error.line ? tr("行号") + " " + error.line + " · " : "") + tr(error.message));
+      else if (error instanceof PolicyReviewError || status === 412 || status === 428 || status === 409) {
+        refresh.current = true;
+        setProblem(tr("策略、人员、回执或修订已变化。请关闭并刷新，复核后重新预览。"));
+      } else if (status === 403) setProblem(tr("请核对策略、角色和用户管理权限。"));
+      else setProblem(tr(writing ? "无法确认提交结果。请关闭并核对最新策略及审计记录，避免重复提交。" : "无法完成预览，请核对网关状态及代理的 ETag 响应头。"));
+    } finally {
+      working.current = false;
+      if (alive.current) { setBusy(false); onBusy(false); }
+    }
+  };
+  const upload = (file: File, kind: "csv" | "json") => void attempt(async () => {
+    setRows(undefined);
+    setRollback(undefined);
+    const text = await readMappingFile(file, kind);
+    if (!alive.current) return;
+    if (kind === "csv") setRows(parseMappingCSV(text));
+    else setRollback(parseReceipt(text, policy));
+  });
+  const rule = rows && { ...settings, ...rows };
+  const filter = rule && scopeUpdate(policy, target, rule)?.row_filter;
+  const draft = rollback || (filter ? { row_filter: filter } : null);
+  const error = rule && scopeError(rule);
+  const receiptRule = rollback && parseScope(rollback.row_filter);
+  const preview = () => {
+    if (!draft) return;
+    void attempt(async () => {
+      const next = await previewMigration(policy, draft);
+      if (alive.current) setReview(next);
+    });
+  };
+  const submit = () => {
+    if (!review || !confirmed || !review.result.ready || review.draft.row_filter !== draft?.row_filter ||
+        review.draft.rollback_proof !== draft.rollback_proof) return;
+    void attempt(async () => {
+      const next = await submitMigration(review);
+      if (alive.current) setFinished({ receipt: next });
+    }, true);
+  };
+  const close = () => { if (!working.current) onClose(refresh.current); };
+  const mustSave = finished?.receipt && !saved;
+  const input = (key: keyof typeof settings, label: string, example: string, maxLength: number) =>
+    <label>{tr(label)}<Input autoComplete="off" aria-label={tr(label)} disabled={blocked}
+      value={settings[key]} placeholder={example} maxLength={maxLength}
+      onChange={event => { clearReview(); setSettings({ ...settings, [key]: event.target.value }); }} /></label>;
+  return <Drawer open title={tr("MCP 权限批量迁移")} width={790} maskClosable={false}
+    keyboard={!busy && !mustSave} closable={!busy && !mustSave} onClose={close}
+    footer={finished ? <Space>
+      {finished.receipt && <Button type="primary" icon={<DownloadOutlined />} onClick={() => {
+        download("agentsql-mcp-rollback-r" + finished.receipt?.revision + ".json", JSON.stringify(finished.receipt), "application/json");
+        setSaved(true);
+      }}>{tr("下载回退回执")}</Button>}
+      {mustSave ? <Popconfirm title={tr("未保存回执，关闭后无法从此处恢复。仍要关闭吗？")}
+        onConfirm={close}><Button>{tr("放弃回执")}</Button></Popconfirm> : <Button onClick={close}>{tr("完成")}</Button>}
+    </Space> : <Space wrap>
+      <Button onClick={preview} loading={busy} disabled={!draft || blocked}>{tr("检查并预览")}</Button>
+      <Button type="primary" danger={!!rollback} onClick={submit} disabled={blocked || !review?.result.ready || !confirmed}>
+        {tr(rollback ? "确认回退" : "确认迁移")}
+      </Button>
+    </Space>}>
+    <Space direction="vertical" size={16} style={{ ...full, overflowWrap: "anywhere" }}>
+      <Space wrap>
+        <Tag color="blue">PostgreSQL B2</Tag><code>{policy.agent_id} / {policy.datasource_id} / {policy.object_name}</code>
+        <Tag>{tr("策略修订")} {finished?.receipt?.revision ?? policy.revision}</Tag>
+      </Space>
+      {finished ? <Alert type="success" showIcon message={tr(finished.receipt ? "已提交行权限迁移" : "已完成行权限回退")}
+        description={tr(finished.receipt
+          ? "请下载并妥善保管含人员映射的回执。回退时重新打开本策略的批量迁移并选择该回执。策略再次变更或签名密钥轮换后，回执失效。"
+          : "请刷新策略并用不同账号核对查询结果和审计记录。")} />
+      : existing === null ? <Alert type="error" showIcon message={tr("无法识别规则格式，请刷新并核对策略版本。")} />
+      : <>
+        <Alert type="info" showIcon message={tr("按当前租户的用户和角色 ID 匹配，仅更新本条行过滤。")}
+          description={tr("CSV 在本地解析。预览会把完整映射发给网关复核，不创建用户或授予角色。请勿上传令牌、密码或 SQL。")} />
+        <Space wrap>
+          <Button icon={<DownloadOutlined />} onClick={() => download("agentsql-mcp-mapping.csv", migrationTemplate, "text/csv;charset=utf-8")}>
+            {tr("下载 CSV 模板")}
+          </Button>
+          <input ref={csv} hidden type="file" accept=".csv" onChange={event => {
+            const file = event.target.files?.[0]; event.target.value = ""; if (file) upload(file, "csv");
+          }} />
+          <Button disabled={blocked} icon={<UploadOutlined />} onClick={() => csv.current?.click()}>{tr("选择 CSV 文件")}</Button>
+          <input ref={receipt} hidden type="file" accept=".json" onChange={event => {
+            const file = event.target.files?.[0]; event.target.value = ""; if (file) upload(file, "json");
+          }} />
+          <Button disabled={blocked} onClick={() => receipt.current?.click()}>{tr("选择回退回执")}</Button>
+        </Space>
+        {rollback ? <Alert type="warning" showIcon message={tr("回退将使用上次提交前的范围，请重新检查并预览。")}
+          description={receiptRule && !receiptRule.roles.length ? tr("原策略没有按人范围，回退将拒绝所有人员查询。") : undefined} />
+        : <>
+          <details>
+            <summary style={{ cursor: "pointer" }}>{tr("如何填写 CSV 模板")}</summary>
+            <p>{tr("使用 UTF-8 逗号分隔文件，最多 64 KiB。请替换全部示例行。每条规则最多 32 个角色、128 个用户，编码后不超过 16 KiB。")}</p>
+            <p>{tr("role 行填写角色 ID 和范围。self 仅本人，fixed 同时填写 column 和 value。")}</p>
+            <p>{tr("user 行填写用户 ID 与工号 value。restrict 填 true 时，固定范围内也仅限本人，填 false 时保持原角色范围。")}</p>
+            <pre style={{ whiteSpace: "pre-wrap" }}>{migrationTemplate}</pre>
+          </details>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
+            {input("tenant_column", "租户列", "tenant_id", 63)}
+            {input("tenant_value", "租户值", "T01", 64)}
+            {input("owner_column", "归属列", "staff_id", 63)}
+          </div>
+          {rows && <div>{tr("角色范围")} · {rows.roles.length} / 32　{tr("用户映射")} · {rows.users.length} / 128</div>}
+          {error && <Alert type="warning" showIcon message={tr(error)} />}
+        </>}
+        {problem && <Alert type="error" showIcon message={problem} />}
+        {review && <MigrationPreview result={review.result} locale={locale} />}
+        {review?.result.ready && <Checkbox disabled={blocked} checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>
+          {tr("已核对目标表与人员范围。提交将替换整条按人过滤，未保留的映射将被移除，可能扩大访问范围。")}
+        </Checkbox>}
+      </>}
+    </Space>
+  </Drawer>;
+}

@@ -1,6 +1,31 @@
 import { request, requestWithRevision } from "./client";
 import type { DeleteView, PageResp, PolicyInput, PolicyPreflightView, PolicyView, ResourcePageQuery } from "./types";
 
+export interface MigrationResult {
+  ready: boolean;
+  revision: number;
+  checks: { delegation: boolean; oauth: boolean; agent: boolean; datasource: boolean; columns: boolean };
+  issues: { code: string; id?: string }[];
+  changes: { user_id: string; before: string; after: string }[];
+  digest?: string;
+  rollback_filter?: string;
+  rollback_proof?: string;
+}
+
+export interface MigrationRequest {
+  operation: "preview" | "apply" | "rollback-preview" | "rollback";
+  row_filter: string;
+  rollback_proof?: string;
+  digest?: string;
+}
+
+export function migrateMCPScope(id: string, revision: string, input: MigrationRequest): Promise<MigrationResult> {
+  return request<MigrationResult>({
+    method: "POST", url: `/policies/${encodeURIComponent(id)}/mcp-migration`,
+    headers: { "If-Match": revision }, data: input, suppressErrorMessage: true,
+  });
+}
+
 export interface PolicyQuery extends ResourcePageQuery {
   agent_id?: string;
   datasource_id?: string;

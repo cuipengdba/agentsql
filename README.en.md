@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v8.10.2](https://img.shields.io/badge/Version-v8.10.2-blue)
+![Version v8.10.3](https://img.shields.io/badge/Version-v8.10.3-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,11 +10,13 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.2](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.2) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.3](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
-**v8.10.2** · Excel import and first query
+**v8.10.3** · MCP identity checks and bulk row permission migration
+
+Use a CSV file to map existing roles and people to employee IDs and row scopes for one PostgreSQL table. Review each person’s access before applying. Sales reps and regional managers can use the same query and see different orders. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)
 
 In **Data Sources**, initialize personal file queries, preview a CSV or Excel workbook and choose a sheet. Ask “How many rows?” or group totals by a column. This administrator-only mode checks the gateway and workspace policy and computes on your own upload without a model. [File setup and limits](docs/en/CHATBI.md#ask-about-a-spreadsheet) · [MCP row access](docs/en/INTEGRATIONS.md#mcp-row-access-by-user-and-role-v8101) · [Screenshot in Chinese](website/public/assets/promo/excel-first-query-zh.png)
 
@@ -88,18 +90,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.2) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v8.10.2/install.sh
+curl -fsSLo install.sh https://github.com/cuipengdba/agentsql/releases/download/v8.10.3/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v8.10.2
+sudo sh ./install.sh install --version v8.10.3
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v8.10.2/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.2
+curl -fsSL https://raw.githubusercontent.com/cuipengdba/agentsql/v8.10.3/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.3
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.

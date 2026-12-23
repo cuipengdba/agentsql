@@ -2,7 +2,9 @@
 
 **Language:** [English](INTEGRATIONS.md) | [Simplified Chinese](../INTEGRATIONS.md)
 
-> The current official release is v4.26.0. Start with [three usage modes](PRODUCT_MODES.md) to choose an independent MCP gateway or combined use with native Q&A, then verify the official assets, signatures, and acceptance limits in the [v4.26.0 Release](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0). The remaining versioned sections retain the specific conditions of their historical capabilities.
+> The current official release is v8.10.3. Start with [three usage modes](PRODUCT_MODES.md) to choose an independent MCP gateway or combined use with native Q&A, then verify the official assets, signatures, and acceptance limits in the [v8.10.3 Release](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.3). The remaining versioned sections retain the specific conditions of their historical capabilities.
+
+[MCP identity checks and bulk row permission migration](mcp-row-access.md) · This applies to single-table PostgreSQL queries through a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
 
 This article explains how to connect the MCP client to AgentSQL. For identity, authorization, rules, approval and capability boundaries, see the [ user manual ](USER_GUIDE.md). For first-time deployment, see [ for quick start ](GETTING_STARTED.md). For outsourcing decision-making events to Webhook, alarm groups or Syslog, see [ notification outgoing guide ](NOTIFICATIONS.md).
 

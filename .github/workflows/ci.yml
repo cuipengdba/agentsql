@@ -286,6 +286,7 @@ jobs:
             log="$RUNNER_TEMP/mcp-person-scope-$mode.log"
             go test -timeout 5m -count=1 -v -run '^TestMCPPersonScopePostgres$' ./internal/adminapi | tee "$log"
             grep -Fq "PostgreSQL 16 B2 mode $mode" "$log"
+            grep -Fq "reviewed migration, stale revision denial and scoped rollback verified" "$log"
             grep -q '^--- PASS: TestMCPPersonScopePostgres ' "$log"
           done
       - name: Test all packages (short)

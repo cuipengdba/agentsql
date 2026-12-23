@@ -4,6 +4,8 @@
 
 AgentSQL provides its own Q&A workspace, Go service, and model orchestration. The Q&A service selects schema under current grants and generates candidate SQL. The gateway checks permissions, executes the query, masks results, and records the decision. Install AgentSQL and configure a model and data source using this guide to run native Q&A. [Three usage modes](PRODUCT_MODES.md) · [v4.26.0 acceptance scope](v4.26.0-acceptance.md)
 
+[MCP identity checks and bulk row permission migration](mcp-row-access.md) · This applies to single-table PostgreSQL queries through a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
+
 ## Installation and startup
 
 Verify release signatures through a trusted channel, extract the Linux package for your architecture, and run from the package directory:
