@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       description_only:
-        description: Only reconcile the current stable version in the Gitee project description
+        description: Only update the description (label GitHub as the source if Gitee is behind)
         type: boolean
         default: false
 permissions:
@@ -63,4 +63,10 @@ jobs:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-        run: python3 scripts/sync-gitee-release.py "$TAG" --description-only
+          UPSTREAM_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.description_only }}
+        run: |
+          args=(--description-only)
+          if [[ "$UPSTREAM_ONLY" == true ]]; then
+            args+=(--allow-upstream)
+          fi
+          python3 scripts/sync-gitee-release.py "$TAG" "${args[@]}"
