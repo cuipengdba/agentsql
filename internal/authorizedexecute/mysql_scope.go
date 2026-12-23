@@ -52,7 +52,7 @@ func resolveMySQLScope(ctx context.Context, request *authorizedSelectRequest, sh
 		}
 	}
 	if index < 0 {
-		if request.CheckMCPScope != nil || request.MySQLScopeUser != "" || len(request.MySQLScopeRoles) != 0 || len(request.ScopeColumns) != 0 {
+		if request.CheckMCPScope != nil || request.MySQLScopeUser != "" || request.MySQLScopeEmployee != "" || len(request.MySQLScopeRoles) != 0 || len(request.ScopeColumns) != 0 {
 			return plan, denied
 		}
 		return plan, nil
@@ -77,6 +77,12 @@ func resolveMySQLScope(ctx context.Context, request *authorizedSelectRequest, sh
 	cfg, err := rowfilter.ParseMCPScope(*p.RowFilter)
 	if err != nil {
 		return plan, denied
+	}
+	if request.MySQLScopeEmployee != "" {
+		cfg, err = cfg.WithVerifiedEmployee(request.MySQLScopeUser, request.MySQLScopeEmployee)
+		if err != nil {
+			return plan, denied
+		}
 	}
 	terms, err := cfg.Terms(request.MySQLScopeUser, request.MySQLScopeRoles)
 	if err != nil {

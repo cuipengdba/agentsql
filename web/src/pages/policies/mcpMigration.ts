@@ -6,8 +6,10 @@ import { parseScope } from "./mcpScope";
 import type { ScopeRule } from "./mcpScope";
 
 const csvHeader = "type,id,scope,column,value,restrict";
+const roleRows = [csvHeader, "role,sales,self,,,", "role,east,fixed,region,EAST,"];
+export const casMigrationTemplate = [...roleRows, ""].join("\r\n");
 export const migrationTemplate = [
-  csvHeader, "role,sales,self,,,", "role,east,fixed,region,EAST,",
+  ...roleRows,
   "user,alice,,,S001,true", "user,bob,,,S002,false", "",
 ].join("\r\n");
 const hash = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
@@ -101,6 +103,10 @@ export async function previewMigration(policy: PolicyView, draft: Draft): Promis
         typeof x.before === "string" && typeof x.after === "string") ||
       !result.checks || !["delegation", "oauth", "agent", "datasource", "columns"].every(
         key => typeof result.checks[key as keyof MigrationResult["checks"]] === "boolean") ||
+      (result.checks.cas_bridge !== undefined && typeof result.checks.cas_bridge !== "boolean") ||
+      (result.checks.cas_bridge && (result.checks.delegation || result.checks.oauth ||
+        result.changes.some(x => !x.user_id.startsWith("group:") || !x.user_id.slice(6)) ||
+        (result.ready && parseScope(draft.row_filter)?.users.length !== 0))) ||
       (result.ready && (!hash(result.digest) || result.issues.length)))
     throw new ImportError("无法核对预览结果或策略版本，请刷新后重试。");
   return { policy, etag, draft, result };

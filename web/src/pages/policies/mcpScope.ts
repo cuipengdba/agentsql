@@ -154,9 +154,22 @@ export function previewScope(rule: ScopeRule, userID: string, roles: string[]): 
   const error = scopeError(rule);
   if (error) return { reason: error };
   if (!id.test(userID) || roles.some(role => !id.test(role))) return { reason: "请输入有效的持有人用户 ID 和角色 ID。" };
+  return previewRoles(rule, roles, rule.users.find(item => item.user_id === userID));
+}
+
+// Simulation only. The browser cannot verify an assertion or determine the deployed group mapping.
+export function previewCASScope(rule: ScopeRule, employeeID: string, roles: string[]): ScopePreview {
+  const error = scopeError(rule);
+  if (error) return { reason: error };
+  if (rule.users.length) return { reason: "CAS 桥接要求用户映射为空。请核对专用 Agent 和策略，避免误删其他用户的限制。" };
+  if (!code.test(employeeID) || roles.some(role => !id.test(role)))
+    return { reason: "请填写有效的示例工号和映射后的网关角色 ID。" };
+  return previewRoles(rule, roles, { value: employeeID });
+}
+
+function previewRoles(rule: ScopeRule, roles: string[], user?: Pick<ScopeUser, "value" | "restrict">): ScopePreview {
   const matched = rule.roles.filter(role => roles.includes(role.role_id));
   if (!matched.length) return { reason: "未匹配到角色，拒绝查询。" };
-  const user = rule.users.find(item => item.user_id === userID);
   const scopes = matched.map(role => role.scope === "self" ? { column: rule.owner_column, value: user?.value || "" }
     : { column: role.column, value: role.value });
   if (scopes.some(item => !item.value)) return { reason: "仅本人模式缺少用户映射，拒绝查询。" };

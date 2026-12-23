@@ -91,6 +91,10 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 		return denied
 	}
 	request.Policies = slices.Clone(original)
+	bridge, bridged := ctx.Value(bridgeKey{}).(bridgeAssertion)
+	if bridged != run.pipeline.IsCASBridgeAgent(run.agent.ID) || (bridged && !run.acceptsBridge(ctx, runModeProduction)) {
+		return denied
+	}
 	var revisions []int64
 	for i, p := range original {
 		if !rowfilter.IsMCPScope(p.RowFilter) {
@@ -103,6 +107,12 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 		if err != nil {
 			return denied
 		}
+		if bridged {
+			cfg, err = cfg.WithVerifiedEmployee(bridge.user, bridge.employee)
+			if err != nil {
+				return denied
+			}
+		}
 		if run.datasource.DBType == "mysql" {
 			if _, ok := rowfilter.MySQLScopeTable(p.ObjectName, run.datasource.Database); !ok || len(revisions) != 0 {
 				return denied
@@ -113,6 +123,7 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 			// Keep the template intact. The MySQL binder resolves its values on
 			// the locked catalog and sends them as separate driver parameters.
 			request.MySQLScopeUser = run.request.DelegatedUserID
+			request.MySQLScopeEmployee = bridge.employee
 			request.MySQLScopeRoles = slices.Clone(roles)
 			revisions = append(revisions, p.Revision)
 			continue
@@ -125,7 +136,11 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 		request.ScopeColumns = append(request.ScopeColumns, columns...)
 		revisions = append(revisions, p.Revision)
 	}
-	data, err := json.Marshal([]any{"mcp_scope_v1", request.ControlRevisionDigest, run.agent.TenantID, run.agent.ID, run.request.DelegatedUserID, roles, original})
+	values := []any{"mcp_scope_v1", request.ControlRevisionDigest, run.agent.TenantID, run.agent.ID, run.request.DelegatedUserID, roles, original}
+	if bridged {
+		values = append(values, "cas-bridge-v1", bridge.employee)
+	}
+	data, err := json.Marshal(values)
 	if err != nil {
 		return denied
 	}
@@ -139,6 +154,9 @@ func (run *pipelineRun) bindMCPScope(ctx context.Context, request *executor.Colu
 		return audit(ctx, info, result, report)
 	}
 	request.CheckMCPScope = func(check context.Context) error {
+		if current, ok := check.Value(bridgeKey{}).(bridgeAssertion); ok != bridged || current != bridge {
+			return denied
+		}
 		agent, err := run.pipeline.ports.Authenticator.Authenticate(check, run.request.APIKey)
 		if err != nil || agent.ID != run.agent.ID || agent.TenantID != run.agent.TenantID || agent.Level != run.agent.Level || agent.TaskGrantID != "" || agent.AccessCeiling != run.agent.AccessCeiling || !agent.UpdatedAt.Equal(run.agent.UpdatedAt) {
 			return denied

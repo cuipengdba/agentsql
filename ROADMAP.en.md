@@ -10,6 +10,14 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v8.10.6 · Linked identities and disablement (in development)
+
+Reuse explicit gateway to Q&A bindings. After an administrator confirms the links, recheck access against gateway status. Preview changes before applying. No account merges by name or new grants. Ambiguous identities, connection failures and loss of one data source cannot trigger bulk disablement.
+
+## v8.10.5 · CAS application integration (in development)
+
+Reuse the verified CAS session in a trusted application. A short-lived signed assertion supplies the employee and group mappings for single-table queries without per-person gateway accounts. Verify no user replication, conflicting groups, changed codes, tenant isolation and revocation. [Integration guide](docs/en/mcp-cas-bridge.md)
+
 ## v8.10.4 · MySQL row access by user and bulk migration
 
 Sales reps see their own orders and managers see their assigned region with the same query. The gateway verifies each HTTP MCP user and filters single-table MySQL or PostgreSQL queries. Import a CSV in Policies, preview each change and save the receipt for rollback. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)

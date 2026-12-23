@@ -4,7 +4,7 @@ import type { DeleteView, PageResp, PolicyInput, PolicyPreflightView, PolicyView
 export interface MigrationResult {
   ready: boolean;
   revision: number;
-  checks: { delegation: boolean; oauth: boolean; agent: boolean; datasource: boolean; columns: boolean };
+  checks: { delegation: boolean; oauth: boolean; cas_bridge?: boolean; agent: boolean; datasource: boolean; columns: boolean };
   issues: { code: string; id?: string }[];
   changes: { user_id: string; before: string; after: string }[];
   digest?: string;

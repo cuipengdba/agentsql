@@ -380,6 +380,9 @@ func (handlers *toolHandlers) query(
 		return *response
 	}
 	if ast.StmtType != model.StmtType("SELECT") {
+		if handlers.runtime.Pipeline.IsCASBridgeAgent(handlers.agent.ID) {
+			return denyToolResponse("受信应用仅支持只读查询", "请提交单条 SELECT 查询")
+		}
 		return denyToolResponse("query 仅用于 SELECT 查询", "请将写操作改用 execute_write，并补充 reason")
 	}
 	return handlers.process(ctx, pipeline.Request{

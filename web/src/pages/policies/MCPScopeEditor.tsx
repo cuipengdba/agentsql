@@ -1,12 +1,12 @@
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { Alert, AutoComplete, Button, Checkbox, Drawer, Input, Select, Space, Tag } from "antd";
+import { Alert, AutoComplete, Button, Checkbox, Drawer, Input, Radio, Select, Space, Tag } from "antd";
 import { useEffect, useState } from "react";
 
 import type { PolicyInput, PolicyView } from "@/api/types";
 import type { AppLocale } from "@/i18n/locale";
 
-import { MySQLScopeColumns } from "./MCPScopeHelp";
-import { parseScope, previewScope, scopeError, scopeRoleOptions, scopeTranslate, scopeUpdate } from "./mcpScope";
+import { CASBridgeHelp, MySQLScopeColumns } from "./MCPScopeHelp";
+import { parseScope, previewCASScope, previewScope, scopeError, scopeRoleOptions, scopeTranslate, scopeUpdate } from "./mcpScope";
 import type { ScopeRule, ScopeTarget } from "./mcpScope";
 
 const example: ScopeRule = {
@@ -16,11 +16,11 @@ const example: ScopeRule = {
 };
 const blank: ScopeRule = { tenant_column: "", tenant_value: "", owner_column: "", roles: [], users: [] };
 
-export function ScopePreview({ rule, userID, roles, locale }: {
-  rule: ScopeRule; userID: string; roles: string[]; locale: AppLocale;
+export function ScopePreview({ rule, userID, roles, locale, simulateCAS = false }: {
+  rule: ScopeRule; userID: string; roles: string[]; locale: AppLocale; simulateCAS?: boolean;
 }) {
   const tr = scopeTranslate(locale);
-  const preview = previewScope(rule, userID, roles);
+  const preview = simulateCAS ? previewCASScope(rule, userID, roles) : previewScope(rule, userID, roles);
   if ("reason" in preview) return <Alert showIcon type="warning" message={tr(preview.reason)} />;
   return <Alert showIcon type="info" message={tr("需同时满足以下条件")}
     description={<Space wrap size={[4, 4]}>{preview.rows.map(({ column, value }, index) =>
@@ -40,6 +40,7 @@ export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQu
   const tr = scopeTranslate(locale);
   const [rule, setRule] = useState(() => policy.row_filter == null ? blank : parseScope(policy.row_filter));
   const [holder, setHolder] = useState("");
+  const [simulateCAS, setSimulateCAS] = useState(false);
   const [roleIDs, setRoleIDs] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [roleOptions, setRoleOptions] = useState<Awaited<ReturnType<typeof scopeRoleOptions>>>([]);
@@ -73,8 +74,9 @@ export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQu
         <code>{policy.agent_id} / {policy.datasource_id} / {policy.object_name}</code>
         <Tag>{tr("策略修订")} {policy.revision}</Tag>
       </Space>
-      <Alert showIcon type="info" message={tr("只用于专用只读 Agent 的单表查询。网关按 MCP 凭据持有人的当前用户 ID 和角色 ID 匹配。")}
-        description={tr("租户条件始终生效。仅本人需要用户映射，固定范围默认不要求映射。无匹配角色或多个范围冲突时将拒绝查询。")} />
+      <Alert showIcon type="info" message={tr("专用只读 Agent 的单表查询始终受租户条件限制。无匹配角色或范围冲突时拒绝查询。")}
+        description={tr("仅本人范围下，人员委托和 OAuth 使用网关用户映射，CAS 桥接直接使用验签工号。固定范围默认不需要用户映射。")} />
+      <CASBridgeHelp locale={locale} />
       {target.dialect === "mysql" && <MySQLScopeColumns locale={locale} />}
       <details>
         <summary style={{ cursor: "pointer" }}>{tr("查看示例（不会写入策略）")}</summary>
@@ -120,6 +122,7 @@ export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQu
         <Button size="small" icon={<PlusOutlined />} disabled={rule.users.length >= 128}
           onClick={() => update({ users: [...rule.users, { user_id: "", value: "" }] })}>{tr("添加用户映射")}</Button>
       </Space>
+      <div>{tr("CAS 专用策略必须保持 0 条用户映射，无需为每名员工创建网关账号。其他接入方式请保留所需映射。")}</div>
       {rule.users.map((user, index) => {
         const change = (next: ScopeRule["users"][number]) => update({ users: rule.users.map((item, i) => i === index ? next : item) });
         return <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(86px,1fr) minmax(86px,1fr) auto", gap: 8 }}>
@@ -133,13 +136,29 @@ export function MCPScopeEditor({ policy, target, locale, disabled, onClose, onQu
       })}
       {error && <Alert showIcon type="warning" message={tr(error)} />}
       <strong>{tr("模拟持有人")}</strong>
-      <div>{tr("仅在本地预览本条规则。不查询数据库，不校验实际身份、凭据状态或其他策略。")}</div>
+      <Radio.Group value={simulateCAS} onChange={event => {
+        setSimulateCAS(event.target.value);
+        setHolder("");
+        setRoleIDs([]);
+      }}>
+        <Radio.Button value={false}>{tr("网关用户")}</Radio.Button>
+        <Radio.Button value={true}>{tr("CAS 工号")}</Radio.Button>
+      </Radio.Group>
+      <div>{tr(simulateCAS
+        ? "仅用虚构工号和映射后的角色 ID 演示。切换模拟不会启用 CAS，也不会验证签名、组映射或数据库权限。"
+        : "仅在本地预览本条规则。不查询数据库，不校验实际身份、凭据状态或其他策略。")}</div>
+      {simulateCAS && rule.users.length > 0 ? <Alert showIcon type="warning"
+        message={tr("CAS 桥接要求用户映射为空。请核对专用 Agent 和策略，避免误删其他用户的限制。")} />
+      : <>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8 }}>
-        {text("持有人用户 ID", holder, tr("持有人用户 ID"), 128, setHolder)}
-        <Select mode="tags" aria-label={tr("持有人角色 ID")} placeholder={tr("持有人角色 ID")} value={roleIDs} onChange={setRoleIDs}
+        {simulateCAS ? text("示例工号", holder, tr("示例工号"), 64, setHolder)
+          : text("持有人用户 ID", holder, tr("持有人用户 ID"), 128, setHolder)}
+        <Select mode="tags" aria-label={tr(simulateCAS ? "映射后的角色 ID" : "持有人角色 ID")}
+          placeholder={tr(simulateCAS ? "映射后的角色 ID" : "持有人角色 ID")} value={roleIDs} onChange={setRoleIDs}
           options={Array.from(new Set(rule.roles.map(item => item.role_id).filter(Boolean)), value => ({ value }))} />
       </div>
-      {holder && !error && <ScopePreview rule={rule} userID={holder} roles={roleIDs} locale={locale} />}
+      {holder && !error && <ScopePreview rule={rule} userID={holder} roles={roleIDs} locale={locale} simulateCAS={simulateCAS} />}
+      </>}
       <Checkbox checked={confirmed} disabled={!input} onChange={event => setConfirmed(event.target.checked)}>
         {tr("已核对目标表和映射。提交会覆盖本条授权的行过滤，移除用户限制可能扩大访问范围。")}
       </Checkbox>

@@ -72,6 +72,7 @@ type Config struct {
 type MCPConfig struct {
 	HTTP         MCPHTTPConfig         `yaml:"http"`
 	Delegation   MCPDelegationConfig   `yaml:"delegation"`
+	CASBridge    MCPCASBridgeConfig    `yaml:"cas_bridge"`
 	OAuth        MCPOAuthConfig        `yaml:"oauth"`
 	Sessions     MCPSessionsConfig     `yaml:"sessions"`
 	Transactions MCPTransactionsConfig `yaml:"transactions"`
@@ -569,6 +570,14 @@ func (config Config) validateNonStore() error {
 	mcp := config.EffectiveMCP()
 	if mcp.Delegation.RequireHumanToken && !config.Server.ConsoleEnabled {
 		return fmt.Errorf("validate mcp.delegation: require_human_token requires server.console_enabled")
+	}
+	if mcp.CASBridge.Enabled {
+		if !mcp.Delegation.RequireHumanToken || config.DemoEnabled() {
+			return errors.New("validate mcp.cas_bridge: requires human delegation outside demo mode")
+		}
+		if err := mcp.CASBridge.Validate(); err != nil {
+			return fmt.Errorf("validate mcp.cas_bridge: %w", err)
+		}
 	}
 	if err := mcp.OAuth.Validate(); err != nil {
 		return fmt.Errorf("validate mcp.oauth: %w", err)

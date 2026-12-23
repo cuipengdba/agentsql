@@ -58,6 +58,7 @@ type ColumnAuthorizationRequest struct {
 	MySQLMetadataUsername string
 	MySQLMetadataPassword string
 	MySQLScopeUser        string
+	MySQLScopeEmployee    string
 	MySQLScopeRoles       []string
 }
 

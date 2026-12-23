@@ -14,7 +14,7 @@
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "f79195c1fc3e399b120abd630f72fe9d863e633b2680a687e2ea10d7f7c44ac5"
+      "source_sha256": "017f27f7e5970ba90891fd54b8f1ea2dbdf0841470121f108bb5a17777638305"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -1779,7 +1779,12 @@
     {
       "source": "docs/mcp-row-access.md",
       "english": "docs/en/mcp-row-access.md",
-      "source_sha256": "6b4cfa4715f17c0665966faecb152021bc2cb22a730691995d007e7f856435ff"
+      "source_sha256": "9cfa1cb92cc297fbcd0a84eddcec77a8df691cd98097135611493279b4375d5c"
+    },
+    {
+      "source": "docs/mcp-cas-bridge.md",
+      "english": "docs/en/mcp-cas-bridge.md",
+      "source_sha256": "608b13334e1b21a0886651207089fde4607cf3c56ecda3d6eaf84edb1d040d21"
     }
   ]
 }
