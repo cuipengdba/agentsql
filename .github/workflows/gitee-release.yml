@@ -9,6 +9,10 @@ on:
         description: Exact GitHub release tag to reconcile
         required: true
         type: string
+      description_only:
+        description: Only reconcile the current stable version in the Gitee project description
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -24,15 +28,39 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        id: source
         with:
           # A release points at its source tag. Run current maintainer-reviewed workflow code.
           ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
           persist-credentials: false
       - name: Verify GitHub assets and reconcile the Gitee release
+        if: github.event_name == 'release' || !inputs.description_only
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: python3 scripts/sync-gitee-release.py "$TAG" --wait-for-tag 240
+
+  description:
+    needs: mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    # A project has one description, shared by all release tags.
+    concurrency:
+      group: gitee-project-description
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.mirror.outputs.revision }}
+          persist-credentials: false
+      - name: Update and publicly verify the Gitee project description
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: python3 scripts/sync-gitee-release.py "$TAG" --description-only
