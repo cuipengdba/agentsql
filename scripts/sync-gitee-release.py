@@ -362,17 +362,20 @@ def sync_description(tag):
     if not suffix or text.count("当前正式版") != 1:
         raise MirrorError("Review the missing or ambiguous Gitee version suffix")
     old = suffix.group(1)
-    if old == tag:
+    # Gitee clears an omitted homepage on PATCH. Retain custom URLs and repair
+    # the missing official link even if an earlier write already set the tag.
+    homepage = project["homepage"] or "https://agentsql.cn"
+    if old == tag and project["homepage"] == homepage:
         return {"tag": tag, "description": "verified unchanged"}
-    if tuple(map(int, old[1:].split("."))) >= tuple(map(int, tag[1:].split("."))):
+    if old != tag and tuple(map(int, old[1:].split("."))) >= tuple(map(int, tag[1:].split("."))):
         raise MirrorError("Refusing a Gitee description downgrade")
     token = os.environ.get("GITEE_TOKEN", "")
     if not token:
         raise MirrorError("The GITEE_TOKEN release secret is not configured")
     updated = text[:suffix.start(1)] + tag + text[suffix.end(1):]
-    # Gitee requires the existing name. Do not submit any repository settings.
     try:
-        api(GITEE_PROJECT, method="PATCH", token=token, fields={"name": project["name"], "description": updated})
+        api(GITEE_PROJECT, method="PATCH", token=token,
+            fields={"name": project["name"], "description": updated, "homepage": homepage})
     except ReadInterrupted:
         # The write may have succeeded. Read it back rather than issuing a second PATCH.
         pass
@@ -380,11 +383,11 @@ def sync_description(tag):
         if delay:
             time.sleep(delay)
         public = api(GITEE_PROJECT)
-        if any(public[k] != project[k] for k in ("id", "name", "full_name", "private", "homepage", "default_branch")):
+        if any(public[k] != project[k] for k in ("id", "name", "full_name", "private", "default_branch")):
             raise MirrorError("Gitee project metadata changed during description verification")
-        if public["description"] == updated:
+        if public["description"] == updated and public["homepage"] == homepage:
             return {"tag": tag, "source": source, "description": "verified updated", "previous": old}
-        if public["description"] != text:
+        if public["description"] not in (text, updated) or public["homepage"] not in (project["homepage"], homepage):
             break
     raise MirrorError("Public Gitee description verification failed")
 

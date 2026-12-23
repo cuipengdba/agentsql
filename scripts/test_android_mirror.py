@@ -25,6 +25,7 @@ class ProjectDescription(unittest.TestCase):
                         "description": "正文 v1.2.3 · https://agentsql.cn · 当前正式版 v5.0.0"}
         self.writes = []
         self.apply = True
+        self.clear_homepage = False
         self.interrupt = False
 
     def api(self, url, **options):
@@ -38,6 +39,8 @@ class ProjectDescription(unittest.TestCase):
             self.writes.append(options["fields"])
             if self.apply:
                 self.project.update(options["fields"])
+                if self.clear_homepage or "homepage" not in options["fields"]:
+                    self.project["homepage"] = None
             if self.interrupt:
                 raise mirror.ReadInterrupted("no response")
         else:
@@ -55,7 +58,27 @@ class ProjectDescription(unittest.TestCase):
         self.assertEqual(self.sync()["previous"], "v5.0.0")
         self.assertEqual(self.sync()["description"], "verified unchanged")
         self.assertEqual(self.writes, [{"name": "AgentSQL",
+                                      "homepage": "https://agentsql.cn",
                                       "description": "正文 v1.2.3 · https://agentsql.cn · 当前正式版 v8.10.3"}])
+
+    def test_repair_missing_homepage_with_current_tag(self):
+        self.project.update(homepage=None, description="已有正文 · 当前正式版 " + self.tag)
+        self.assertEqual(self.sync()["description"], "verified updated")
+        self.assertEqual(self.project["homepage"], "https://agentsql.cn")
+        self.assertEqual(self.project["description"], "已有正文 · 当前正式版 " + self.tag)
+        self.assertEqual(self.sync()["description"], "verified unchanged")
+        self.assertEqual(len(self.writes), 1)
+
+    def test_custom_homepage_survives_upgrade(self):
+        self.project["homepage"] = "https://example.org/custom"
+        self.sync()
+        self.assertEqual(self.project["homepage"], "https://example.org/custom")
+
+    def test_failed_homepage_verification_blocks_success(self):
+        self.clear_homepage = True
+        with self.assertRaisesRegex(mirror.MirrorError, "verification failed"):
+            self.sync()
+        self.assertEqual(len(self.writes), 1)
 
     def test_historical_run_cannot_reset_latest(self):
         self.gh["tag_name"] = "v8.11.0"
