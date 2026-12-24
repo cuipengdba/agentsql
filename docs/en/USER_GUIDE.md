@@ -13,6 +13,8 @@ The console login page and the language button in the upper right corner after l
 
 [Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
 
+[Review, enroll and suspend accounts](CHATBI-DIRECTORY.md) · After an administrator confirms existing personal bindings, Q&A checks gateway status at sign-in, session validation and data access checks. Disabling a person in the gateway blocks the next check. Preview local suspensions before applying them in bulk.
+
 ## Current Q&A and gateway usage
 
 Use [three usage modes](PRODUCT_MODES.md) to configure independent Q&A, MCP Server or both. Result charts select a dimension and up to four measures; switching executes no SQL and reopening authorizes again. Verify all 17 signed assets and the outer transport archive with an independently trusted key. Historical version sections below describe introduction conditions; current verified scope follows [v4.26.0 acceptance](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0).

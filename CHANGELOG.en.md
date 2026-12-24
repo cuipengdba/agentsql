@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.6]
+
+- After an administrator confirms existing personal bindings, Q&A checks gateway status at sign-in, session validation and data access checks. Disabling a person in the gateway blocks the next check. Preview local suspensions before applying them in bulk.
+- Review the proposed links before enrollment. No username matching, password replication, automatic grants or reactivation. Unlinked accounts are unaffected.
+
 ## [v8.10.5]
 
 - Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.

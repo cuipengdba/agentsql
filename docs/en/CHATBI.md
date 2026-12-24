@@ -6,7 +6,7 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [MCP identity checks and bulk row permission migration](mcp-row-access.md) · v8.10.4 supports single-table MySQL and PostgreSQL queries via a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
 
-[Link gateway and Q&A account status](CHATBI-DIRECTORY.md) · The v8.10.6 development branch can link existing personal database connectors to gateway identities, check their status online, and preview bulk suspensions before applying them. Q&A workspace membership and data grants remain separate.
+[Link gateway and Q&A account status](CHATBI-DIRECTORY.md) · AgentSQL v8.10.6 can link existing personal database connectors to gateway identities, check their status online, and preview bulk suspensions before applying them. Q&A workspace membership and data grants remain separate.
 
 [Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
 

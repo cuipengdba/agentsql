@@ -21,6 +21,8 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
 
+[Review, enroll and suspend accounts](CHATBI-DIRECTORY.md) · After an administrator confirms existing personal bindings, Q&A checks gateway status at sign-in, session validation and data access checks. Disabling a person in the gateway blocks the next check. Preview local suspensions before applying them in bulk.
+
 ## v3.9.0 Oracle and SQL Server controlled reads
 
 - For specified Oracle 26ai Free, choose `verify-full`, supply an absolute CA file path, and use a connection host matching the certificate name. The gateway verifies the certificate on every new connection. Oracle wallets, mTLS and RAC remain outside this acceptance scope.

@@ -8,6 +8,8 @@ The v8.10.5 [trusted CAS application integration](mcp-cas-bridge.md) works with 
 
 Users can share one read-only Agent for the same orders table. Administrators manage access centrally, so developers can use one query endpoint for all roles. The integration effort depends on whether your system can forward credentials for each user and whether your tables have reliable tenant, employee or region fields. If you only have a shared key, set up user authentication first.
 
+Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Linking grants no MCP permissions.
+
 ## Start with an orders table
 
 Suppose all four orders match the original query. In tenant T01, orders 101 and 102 belong to sales reps S001 and S002 in East China, respectively. Order 103 belongs to sales rep S003 in South China. Order 104 belongs to another tenant. The table shows the expected results of the same query using synthetic data.

@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "e44adbd095af3657c64cd52affe2c1a488e190772380d80016e275d370ae4042"
+      "source_sha256": "349986e80e87062ec88b91de7878cb8a2a2bc6747d5fd02de40d3432ca87d8c4"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "7b1e08da73bf57ba5fd95465b5134d7be4e509554d03833b66bdc161b96d378d"
+      "source_sha256": "49dabaf38f00f17ed9831ff5d797f06bc10ec1f87b2166642789643f14eaa399"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "213185df9cc426ac6de3b255289089e57cb5084158c67cad37b9b643e5bcb904"
+      "source_sha256": "099b89920192e7e57b5497952b4dd6bf756a7d13c5076166aaf979e5d79b9e2d"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -124,7 +124,7 @@
     {
       "source": "docs/INTEGRATIONS.md",
       "english": "docs/en/INTEGRATIONS.md",
-      "source_sha256": "24d043b85eb917873e5022bfcd6e028d8480db3841987e98daa8b4522a9ef365"
+      "source_sha256": "bebf7118252ef11b23a32ea76a681da32139d939378d752762cc367457d44bd2"
     },
     {
       "source": "docs/joint-case-kingbase-highgo.md",
@@ -509,7 +509,7 @@
     {
       "source": "docs/USER_GUIDE.md",
       "english": "docs/en/USER_GUIDE.md",
-      "source_sha256": "00e89e1863c765816717191c3e09f5a368f58b28bf7932f73cc3d7ae832d81dd"
+      "source_sha256": "faf5c03801ddce456b28a14f97470f2a5eec17d7eb9b0c2f9edc30b37eb39250"
     },
     {
       "source": "docs/v0.5-known-issues-task7.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "6953ddc04db9fa7fed8d025e021dbfc21f5451bd9f20e56d9f930a7ae2270dc3"
+      "source_sha256": "a621b1e7eac729129938a2a29934296208735c4409cdec0f9565a720b9bb2aee"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",
@@ -1779,7 +1779,7 @@
     {
       "source": "docs/mcp-row-access.md",
       "english": "docs/en/mcp-row-access.md",
-      "source_sha256": "54ca8518878868b48592f3290518248fd0ec99a30554802e6b7ad0903b1300a5"
+      "source_sha256": "6f482a76c49c3dd191933c459941cf35e8d6dbb21accf3c0674971d21b49b305"
     },
     {
       "source": "docs/mcp-cas-bridge.md",

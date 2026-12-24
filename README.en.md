@@ -2,7 +2,7 @@
 
 **Language:** [Simplified Chinese](README.md) | [English](README.en.md)
 
-![Version v8.10.5](https://img.shields.io/badge/Version-v8.10.5-blue)
+![Version v8.10.6](https://img.shields.io/badge/Version-v8.10.6-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,13 +10,13 @@
 
 AgentSQL can also run as a **standalone MCP Server database security gateway**. Employees and external AI clients each use their own identities and grants, with shared controlled execution, result masking, and durable audit records.
 
-[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.5 (Gitee)](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.5) · [Original downloads on GitHub](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.5) · [Documentation](docs/en/README.md)
+[Website](https://agentsql.cn/en/) · [Simulated Q&A demo](https://agentsql.cn/en/demo/qa/) · [Download v8.10.6 (Gitee)](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.6) · [Original downloads on GitHub](https://github.com/cuipengdba/agentsql/releases/tag/v8.10.6) · [Documentation](docs/en/README.md)
 
 [GitHub upstream](https://github.com/cuipengdba/agentsql) · [Gitee mirror for access from mainland China](https://gitee.com/dbaer/agentsql)
 
-**MCP row access with CAS applications**
+**Link gateway and Q&A account status**
 
-Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts. [Configure keys, group mappings and headers](docs/en/mcp-cas-bridge.md) · [Row filtering example](https://agentsql.cn/guide/mcp-rows/)
+After an administrator confirms existing personal bindings, Q&A checks gateway status at sign-in, session validation and data access checks. Disabling a person in the gateway blocks the next check. Preview local suspensions before applying them in bulk. [Review, enroll and suspend accounts](docs/en/CHATBI-DIRECTORY.md) · [Row filtering example](https://agentsql.cn/guide/mcp-rows/)
 
 In **Data Sources**, initialize personal file queries, preview a CSV or Excel workbook and choose a sheet. Ask “How many rows?” or group totals by a column. This administrator-only mode checks the gateway and workspace policy and computes on your own upload without a model. [File setup and limits](docs/en/CHATBI.md#ask-about-a-spreadsheet) · [MCP row access](docs/en/INTEGRATIONS.md#mcp-row-access-by-user-and-role-v8101) · [Screenshot in Chinese](website/public/assets/promo/excel-first-query-zh.png)
 
@@ -90,18 +90,18 @@ Release acceptance used authorized identities and synthetic datasets. The public
 
 ## Quick start
 
-Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.5) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
+Linux `amd64` / `arm64` native packages require glibc ≥ 2.28 and systemd as PID 1. Verify the official package signature and hashes against the [release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.6) first. This command installs the gateway; native Q&A also requires the Q&A component, a local text model, and personal datasource bindings as described in [three usage modes](docs/en/PRODUCT_MODES.md).
 
 ```bash
-curl -fsSLo install.sh https://gitee.com/dbaer/agentsql/raw/v8.10.5/scripts/install.sh
+curl -fsSLo install.sh https://gitee.com/dbaer/agentsql/raw/v8.10.6/scripts/install.sh
 # Verify install.sh against the signed release manifest before running it.
-sudo sh ./install.sh install --version v8.10.5
+sudo sh ./install.sh install --version v8.10.6
 ```
 
 Docker uses the official multi-architecture image. The quickstart script binds only to loopback and creates a persistent volume:
 
 ```bash
-curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.10.5/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.5
+curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.10.6/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.10.6
 ```
 
 The gateway console defaults to `http://127.0.0.1:7780`; after the Q&A component is installed, its native UI defaults to `http://127.0.0.1:8000`. The installer generates a persistent administrator password. Non-interactive logs do not display it; root can inspect `/etc/agentsql/agentsql.env`. For remote access, use an SSH tunnel or controlled HTTPS reverse proxy rather than exposing the management port. See the [deployment guide](docs/en/DEPLOY.md) for offline installation, keys, backups, and upgrades.
