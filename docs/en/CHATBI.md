@@ -10,6 +10,8 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
 
+[Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
+
 ## Installation and startup
 
 Verify release signatures through a trusted channel, extract the Linux package for your architecture, and run from the package directory:

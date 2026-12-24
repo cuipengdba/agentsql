@@ -99,9 +99,12 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 		require.Equal(t, "CATALOG_CLOSED_V1", runtime.B2Status().DatasourceModes[ds])
 	}
 	key := DeriveTokenKey([]byte(adminTestSecret))
-	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
+	cfg.MCP.Delegation.JWT = testJWTConfig(t, "scope-key")
+	jwtIssuer, err := LoadDelegationJWT(cfg.MCP, key)
 	require.NoError(t, err)
-	verifier, err := NewHumanDelegationVerifier(key, runtime.Store.AdminSessions(), rbac.NewService(runtime.Store.RBAC()))
+	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, DelegationJWT: jwtIssuer, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
+	require.NoError(t, err)
+	verifier, err := NewHumanDelegationVerifier(key, runtime.Store.AdminSessions(), rbac.NewService(runtime.Store.RBAC()), jwtIssuer)
 	require.NoError(t, err)
 	// Only the external OAuth verifier is synthetic. Both routes resolve live local RBAC.
 	cfg.MCP.OAuth = config.MCPOAuthConfig{Enabled: true, IssuerURL: "https://id.example.test", ResourceURL: "http://127.0.0.1:7780/mcp/oauth", TenantID: rbac.DefaultTenantID, RequiredScope: "agentsql:mcp"}
@@ -142,7 +145,9 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 	type person struct{ id, session, token string }
 	delegate := func(session string) string {
 		t.Helper()
-		return post("auth/delegation-token", session, map[string]string{"agent_id": agent}, "token")
+		tok := post("auth/delegation-token", session, map[string]string{"agent_id": agent, "format": "jwt", "audience": jwtIssuer.resource}, "token")
+		require.Equal(t, 2, strings.Count(tok, "."))
+		return tok
 	}
 	createUser := func(name, role string) person {
 		t.Helper()
@@ -273,6 +278,11 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 	}
 	aliceRows := [][]string{{"ORD_01"}}
 	aliceDigest := allowed(alice, rows, aliceRows)
+	compat := alice
+	compat.token = post("auth/delegation-token", alice.session, map[string]string{"agent_id": agent}, "token")
+	require.Equal(t, 1, strings.Count(compat.token, "."))
+	allowed(compat, rows, aliceRows)
+	t.Log("POSTGRES_JWT_AND_LEGACY_SAME_ROWS=PASS")
 	bobDigest := allowed(bob, rows, [][]string{{"ORD_02"}, {"ORD_06"}})
 	require.NotEqual(t, aliceDigest, bobDigest, "identical input SQL must bind distinct employee predicates")
 	allowed(manager, rows, [][]string{{"ORD_01"}, {"ORD_03"}})

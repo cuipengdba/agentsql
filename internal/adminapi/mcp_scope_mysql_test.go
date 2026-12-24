@@ -59,9 +59,12 @@ func TestMySQLMCPScopeRealServer(t *testing.T) {
 	require.True(t, runtime.B2Ready())
 	require.Equal(t, "mysql-single-and-two-table", runtime.B2Status().DatasourceModes[ds])
 	key := DeriveTokenKey(secret)
-	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
+	cfg.MCP.Delegation.JWT = testJWTConfig(t, "scope-key")
+	jwtIssuer, err := LoadDelegationJWT(cfg.MCP, key)
 	require.NoError(t, err)
-	verifier, err := NewHumanDelegationVerifier(key, runtime.Store.AdminSessions(), rbac.NewService(runtime.Store.RBAC()))
+	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, DelegationJWT: jwtIssuer, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
+	require.NoError(t, err)
+	verifier, err := NewHumanDelegationVerifier(key, runtime.Store.AdminSessions(), rbac.NewService(runtime.Store.RBAC()), jwtIssuer)
 	require.NoError(t, err)
 	handler, err := mcpserver.NewHTTPHandler(runtime, cfg, zerolog.Nop(), mcpserver.WithAdminAPI(admin), mcpserver.WithHumanDelegation(verifier))
 	require.NoError(t, err)
@@ -87,7 +90,9 @@ func TestMySQLMCPScopeRealServer(t *testing.T) {
 	sales, east, other := role("sales"), role("east-manager"), role("other")
 	type person struct{ id, session, token string }
 	delegate := func(session string) string {
-		return post("auth/delegation-token", session, map[string]string{"agent_id": agent}, "token")
+		tok := post("auth/delegation-token", session, map[string]string{"agent_id": agent, "format": "jwt", "audience": jwtIssuer.resource}, "token")
+		require.Equal(t, 2, strings.Count(tok, "."))
+		return tok
 	}
 	user := func(name, role string) person {
 		pw := rand.Text()
@@ -259,6 +264,11 @@ func TestMySQLMCPScopeRealServer(t *testing.T) {
 		return check(p, query(p.token, rows), 200, ids...)
 	}
 	aliceDigest := read(alice, "101")
+	compat := alice
+	compat.token = post("auth/delegation-token", alice.session, map[string]string{"agent_id": agent}, "token")
+	require.Equal(t, 1, strings.Count(compat.token, "."))
+	read(compat, "101")
+	t.Log("MYSQL_JWT_AND_LEGACY_SAME_ROWS=PASS")
 	bobDigest := read(bob, "102", "106")
 	require.NotEqual(t, aliceDigest, bobDigest)
 	read(manager, "101", "103")

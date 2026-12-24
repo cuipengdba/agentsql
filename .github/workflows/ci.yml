@@ -289,6 +289,8 @@ jobs:
             grep -Fq "reviewed migration, stale revision denial and scoped rollback verified" "$log"
             grep -q '^--- PASS: TestMCPPersonScopePostgres ' "$log"
           done
+      - name: Verify gateway JWT with Node and Java
+        run: AGENTSQL_JWT_INTEROP=1 go test -v -count=1 -run '^TestGatewayJWTDelegation$' ./internal/adminapi
       - name: Test all packages (short)
         env:
           GOMAXPROCS: '2'

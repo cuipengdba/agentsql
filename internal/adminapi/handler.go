@@ -42,6 +42,7 @@ type Deps struct {
 	AdminUsername    string
 	AdminPassword    string
 	TokenKey         []byte
+	DelegationJWT    *DelegationJWT
 	RBAC             *rbac.Service
 	DatasourcePinger DatasourcePinger
 	Native           NativeBackend
@@ -134,6 +135,9 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	if len(deps.TokenKey) == 0 {
 		return nil, fmt.Errorf("create admin handler: token key is required")
 	}
+	if deps.Config.EffectiveMCP().Delegation.JWT.Enabled != (deps.DelegationJWT != nil) {
+		return nil, fmt.Errorf("create admin handler: delegation JWT configuration mismatch")
+	}
 	if deps.RBAC == nil {
 		deps.RBAC = rbac.NewService(deps.Runtime.Store.RBAC())
 	}
@@ -200,6 +204,9 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/auth/login", handler.login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", handler.refresh)
 	mux.HandleFunc("GET /api/v1/auth/config", handler.authConfig)
+	if deps.DelegationJWT != nil {
+		mux.HandleFunc("GET "+delegationJWKSPath, deps.DelegationJWT.serveKeys)
+	}
 	mux.HandleFunc("POST /api/v1/auth/mfa/verify", handler.mfaVerify)
 	mux.HandleFunc("GET /api/v1/auth/mfa", handler.mfaStatus)
 	mux.HandleFunc("POST /api/v1/auth/mfa/enroll", handler.mfaEnroll)
@@ -403,7 +410,7 @@ func (handler *Handler) adminAuth(next http.Handler) http.Handler {
 			return
 		}
 		if (request.Method == http.MethodPost && (request.URL.Path == "/api/v1/auth/login" || request.URL.Path == "/api/v1/auth/refresh" || request.URL.Path == "/api/v1/auth/mfa/verify" || request.URL.Path == "/api/v1/auth/ldap/login")) ||
-			(request.Method == http.MethodGet && (request.URL.Path == "/api/v1/auth/config" || request.URL.Path == "/api/v1/auth/oidc/start" || request.URL.Path == "/api/v1/auth/oidc/callback")) {
+			(request.Method == http.MethodGet && (request.URL.Path == delegationJWKSPath || request.URL.Path == "/api/v1/auth/config" || request.URL.Path == "/api/v1/auth/oidc/start" || request.URL.Path == "/api/v1/auth/oidc/callback")) {
 			next.ServeHTTP(writer, request)
 			return
 		}

@@ -88,7 +88,8 @@ type MCPConfig struct {
 // each HTTP MCP request. AgentSQL issues it from a live local, LDAP, or OIDC
 // login and validates it independently of the Agent API key.
 type MCPDelegationConfig struct {
-	RequireHumanToken bool `yaml:"require_human_token"`
+	JWT               DelegationJWTConfig `yaml:"jwt"`
+	RequireHumanToken bool                `yaml:"require_human_token"`
 }
 
 // MCPOAuthConfig enables a separate MCP protected resource backed by an
@@ -570,6 +571,14 @@ func (config Config) validateNonStore() error {
 	mcp := config.EffectiveMCP()
 	if mcp.Delegation.RequireHumanToken && !config.Server.ConsoleEnabled {
 		return fmt.Errorf("validate mcp.delegation: require_human_token requires server.console_enabled")
+	}
+	if c := mcp.Delegation.JWT; c.Enabled {
+		if !mcp.Delegation.RequireHumanToken || config.DemoEnabled() {
+			return errors.New("validate mcp.delegation.jwt: requires human delegation outside demo mode")
+		}
+		if err := c.Validate(); err != nil {
+			return fmt.Errorf("validate mcp.delegation.jwt: %w", err)
+		}
 	}
 	if mcp.CASBridge.Enabled {
 		if !mcp.Delegation.RequireHumanToken || config.DemoEnabled() {

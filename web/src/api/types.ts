@@ -41,6 +41,7 @@ export interface HumanAuthConfig {
   oidc_enabled: boolean;
   ldap_enabled: boolean;
   human_delegation_enabled?: boolean;
+  delegation_jwt_audience?: string;
   demo_admin_username?: string;
   demo_admin_password?: string;
 }

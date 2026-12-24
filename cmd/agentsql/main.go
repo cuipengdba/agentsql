@@ -190,6 +190,10 @@ func newServeCommand(logger zerolog.Logger) *cobra.Command {
 				return errors.Join(err, runtime.Close())
 			}
 			adminDeps.RBAC = rbac.NewService(runtime.Store.RBAC())
+			adminDeps.DelegationJWT, err = adminapi.LoadDelegationJWT(loaded.EffectiveMCP(), adminDeps.TokenKey)
+			if err != nil {
+				return errors.Join(err, runtime.Close())
+			}
 			adminDeps.ManagedFiles, err = runtime.ConfigureManagedFiles(ctx, loaded.ManagedFiles)
 			if err != nil {
 				return errors.Join(fmt.Errorf("configure managed file imports: %w", err), runtime.Close())
@@ -223,7 +227,7 @@ func newServeCommand(logger zerolog.Logger) *cobra.Command {
 			}
 			if loaded.EffectiveMCP().Delegation.RequireHumanToken {
 				verifier, verifierErr := adminapi.NewHumanDelegationVerifier(
-					adminDeps.TokenKey, runtime.Store.AdminSessions(), adminDeps.RBAC,
+					adminDeps.TokenKey, runtime.Store.AdminSessions(), adminDeps.RBAC, adminDeps.DelegationJWT,
 				)
 				if verifierErr != nil {
 					return errors.Join(verifierErr, runtime.Close())
