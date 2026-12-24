@@ -6,6 +6,8 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [MCP identity checks and bulk row permission migration](mcp-row-access.md) · v8.10.4 supports single-table MySQL and PostgreSQL queries via a dedicated read-only HTTP MCP Agent. Native Q&A uses its workspace and gateway bindings.
 
+[Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
+
 ## Installation and startup
 
 Verify release signatures through a trusted channel, extract the Linux package for your architecture, and run from the package directory:

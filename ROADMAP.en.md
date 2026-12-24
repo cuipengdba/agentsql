@@ -10,11 +10,19 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v8.10.8 · MCP-Hub integrations by service (planned)
+
+Provide a server-side example for applications such as MOVO. Bind trusted issuers, audiences, clients and scopes independently per service. Revalidate on user, tenant or service changes. Never pass one service’s token to another. Interoperability requires testing with the application.
+
+## v8.10.7 · Gateway-issued short-lived JWTs and public key rotation (planned)
+
+Offer opt-in asymmetric signing and a read-only JWKS for independent verification. Only the gateway holds the signing key. Verify the person, tenant, Agent and target service before issuance and recheck current access at execution. Preserve existing delegation.
+
 ## v8.10.6 · Linked identities and disablement (in development)
 
 Reuse explicit gateway to Q&A bindings. After an administrator confirms the links, recheck access against gateway status. Preview changes before applying. No account merges by name or new grants. Ambiguous identities, connection failures and loss of one data source cannot trigger bulk disablement.
 
-## v8.10.5 · CAS application integration (in development)
+## v8.10.5 · CAS application integration
 
 Reuse the verified CAS session in a trusted application. A short-lived signed assertion supplies the employee and group mappings for single-table queries without per-person gateway accounts. Verify no user replication, conflicting groups, changed codes, tenant isolation and revocation. [Integration guide](docs/en/mcp-cas-bridge.md)
 

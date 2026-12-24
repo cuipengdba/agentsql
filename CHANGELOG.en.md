@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.5]
+
+- Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
+- Off by default. Use a dedicated read-only Agent and validate the CAS session and active employment. A username, role header or raw CAS ticket alone cannot authorize a query.
+
 ## [v8.10.4]
 
 - Sales reps see their own orders and managers see their assigned region with the same query. The gateway verifies each HTTP MCP user and filters single-table MySQL or PostgreSQL queries. Import a CSV in Policies, preview each change and save the receipt for rollback. [CSV template and rollback guide](docs/en/mcp-row-access.md) · [Try the static example in Chinese](https://agentsql.cn/guide/mcp-rows/)

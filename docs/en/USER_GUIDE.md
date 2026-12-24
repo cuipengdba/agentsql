@@ -11,6 +11,8 @@ This manual explains common workflows in the console. Start with [Getting Starte
 The console login page and the language button in the upper right corner after logging in can switch between Chinese and English, and the selection will be saved in the current browser; `?lang=en` or `?lang=zh` can specify the first opening language. The left menu can be scrolled independently when the effective viewport height is insufficient, and the bottom options can also be accessed with the keyboard after focusing the menu. Language switching only changes the interface copy and does not modify the SQL, query results and audit records. Complete English documentation is available through the language link at the top. Capability claims are bounded by the corresponding acceptance record.
 
 
+[Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
+
 ## Current Q&A and gateway usage
 
 Use [three usage modes](PRODUCT_MODES.md) to configure independent Q&A, MCP Server or both. Result charts select a dimension and up to four measures; switching executes no SQL and reopening authorizes again. Verify all 17 signed assets and the outer transport archive with an independently trusted key. Historical version sections below describe introduction conditions; current verified scope follows [v4.26.0 acceptance](https://github.com/cuipengdba/agentsql/releases/tag/v4.26.0).

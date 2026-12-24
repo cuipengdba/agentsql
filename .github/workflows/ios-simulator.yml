@@ -8,6 +8,7 @@ on:
       - 'feature/v7.20.10'
       - 'feature/v8.[1-9].0'
       - 'feature/v8.10.4'
+      - 'feature/v8.10.5'
       - 'feature/v8.10.3'
       - 'feature/v8.10.2'
       - 'feature/v8.10.1'
