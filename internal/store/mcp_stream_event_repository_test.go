@@ -198,3 +198,21 @@ func TestMCPStreamEventRepositoryPostgresExternal(t *testing.T) {
 	require.NoError(t, MigrateMetadata(ctx, database, DialectPostgres, separate))
 	t.Log("PostgreSQL latest migration reapplied successfully")
 }
+
+func TestMCPStreamQuotaRetainsContiguousSuffixAfterClockRollback(t *testing.T) {
+	repository := openTestStore(t).MCPStreamEvents()
+	ctx := context.Background()
+	require.NoError(t, repository.OpenStream(ctx, "session", "stream"))
+	for _, v := range []string{"aaa", "bbb", "ccc"} {
+		require.NoError(t, repository.AppendStreamEvent(ctx, "session", "stream", []byte(v), 9, time.Hour))
+	}
+	// The third append can have an earlier wall clock than the first two
+	// if the host clock changes. The event index still defines replay order.
+	_, err := repository.db.ExecContext(ctx, "UPDATE mcp_stream_events SET created_at=? WHERE session_id=? AND stream_id=? AND event_index=2", time.Now().UTC().Add(-time.Minute), "session", "stream")
+	require.NoError(t, err)
+	require.NoError(t, repository.PurgeExpiredStreamEvents(ctx, 6, time.Hour))
+	first, events, err := repository.StreamEventsAfter(ctx, "session", "stream", 0)
+	require.NoError(t, err)
+	require.Equal(t, 1, first)
+	require.Equal(t, [][]byte{[]byte("bbb"), []byte("ccc")}, events)
+}
