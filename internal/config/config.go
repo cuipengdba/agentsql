@@ -580,6 +580,9 @@ func (config Config) validateNonStore() error {
 			return fmt.Errorf("validate mcp.delegation.jwt: %w", err)
 		}
 	}
+	if mcp.CASBridge.ExchangeAudience != "" && (!mcp.CASBridge.Enabled || !mcp.Delegation.JWT.Enabled || mcp.Delegation.JWT.Audience != mcp.CASBridge.Audience) {
+		return errors.New("validate mcp.cas_bridge: exchange requires CAS and delegation JWT with the same MCP audience")
+	}
 	if mcp.CASBridge.Enabled {
 		if !mcp.Delegation.RequireHumanToken || config.DemoEnabled() {
 			return errors.New("validate mcp.cas_bridge: requires human delegation outside demo mode")

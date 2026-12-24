@@ -1,12 +1,13 @@
 # AgentSQL 文档
 
-当前发布版本为 **v6.20.0**。使用[正式发布说明](https://github.com/cuipengdba/agentsql/releases/tag/v6.20.0)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
+当前发布版本为 **v8.10.8**。使用[正式发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.10.8)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
 | 场景 | 当前文档 |
 | --- | --- |
 | 独立问数、独立 MCP 网关、联合使用 | [三种使用方式](PRODUCT_MODES.md) |
+| 按服务接入 CAS 或智盾委托，按人查询 MySQL 和 PostgreSQL | [MCP-Hub 后台示例](mcp-hub.md) · [公钥与验签](mcp-delegation-jwt.md) |
 | 安装并完成第一条受控查询 | [快速上手](GETTING_STARTED.md) |
 | 查看当前 Agent 权限并预览权限上限 | [有效权限中心](v6.0.0-effective-access.md) |
 | 接入企业目录、停用用户或签发 Agent 工作负载密钥 | [身份生命周期](v6.1.0-identity-lifecycle.md) |

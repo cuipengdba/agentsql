@@ -1,0 +1,113 @@
+package mcpserver
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/cuipengdba/agentsql/internal/model"
+)
+
+const casExchangeHeader = "X-AgentSQL-Exchange-Assertion"
+const casExchangePath = "/api/v1/auth/cas-exchange"
+
+// CASExchangeSigner binds the proof to a different JWT purpose and audience.
+// It cannot make a CAS proof usable as an admin session or ordinary delegation.
+type CASExchangeSigner interface {
+	SignCAS(proof, userID, tenantID, agentID string, expires int64) (string, error)
+	OpenCAS(raw, tenantID, agentID string) (proof, userID string, err error)
+	CASAudience() string
+}
+
+func WithCASExchange(s CASExchangeSigner) HTTPOption {
+	return func(o *httpHandlerOptions) { o.exchange = s }
+}
+
+func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ctx := r.Context()
+	identity, ok := identityFromContext(ctx)
+	a := identity.agent
+	actor := ""
+	record := func(allowed bool) bool {
+		if v.runtime.ManagementAudit == nil {
+			return false
+		}
+		action, kind, decision := "cas_exchange", "agent", string(model.DecisionDeny)
+		id := a.ID
+		if actor != "" {
+			kind, id = "user", actor
+		}
+		if allowed {
+			decision = string(model.DecisionAllow)
+		}
+		entry, err := v.runtime.ManagementAudit.Record(ctx, model.AuditLog{AgentID: &a.ID,
+			Decision: decision, Action: &action, ActorType: &kind, ActorID: &id})
+		if err != nil {
+			return false
+		}
+		v.runtime.PublishManagementAudit(entry)
+		return true
+	}
+	deny := func() {
+		if !record(false) {
+			writeHTTPError(w, 503, "audit unavailable")
+			return
+		}
+		writeHTTPError(w, 401, "unauthorized")
+	}
+	values := r.Header.Values(casExchangeHeader)
+	if !ok || a.ID != v.cfg.AgentID || a.TenantID != v.cfg.TenantID || a.Level != "readonly" || a.TaskGrantID != "" ||
+		r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" || r.URL.ForceQuery ||
+		len(values) != 1 || len(r.Header.Values("Authorization")) != 1 ||
+		r.Header.Get("Authorization") != "Bearer "+identity.plainKey {
+		deny()
+		return
+	}
+	for _, h := range []string{humanDelegationHeader, oauthAgentHeader, casAssertionHeader, "X-AgentSQL-Managed-Preview", "Mcp-Session-Id", "Cookie"} {
+		if len(r.Header.Values(h)) != 0 {
+			deny()
+			return
+		}
+	}
+	proof, valid := bearerKey(values[0])
+	if !valid || len(proof) > 7500 || values[0] != "Bearer "+proof {
+		deny()
+		return
+	}
+	c, err := v.claims(proof, a.ID, time.Now().Unix())
+	if err != nil {
+		deny()
+		return
+	}
+	principal, _, err := v.authorize(ctx, c, a.ID)
+	if err != nil {
+		deny()
+		return
+	}
+	actor = principal.UserID
+	digest := sha256.Sum256([]byte(strings.Join([]string{c.Issuer, c.ClientID, c.TenantID, c.AgentID, c.JTI}, "\x00")))
+	consumed, err := v.runtime.Store.AdminSessions().ConsumeCASProof(ctx, hex.EncodeToString(digest[:]), time.Now().UTC())
+	if err != nil {
+		writeHTTPError(w, 503, "exchange unavailable")
+		return
+	}
+	if !consumed {
+		deny()
+		return
+	}
+	expires := c.Expires
+	if a.ExpiresAt != nil {
+		expires = min(expires, a.ExpiresAt.Unix())
+	}
+	token, err := v.exchange.SignCAS(proof, actor, a.TenantID, a.ID, expires)
+	if err != nil || !record(true) || time.Now().Unix() >= expires {
+		writeHTTPError(w, 503, "exchange unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"token": token, "expires_at": expires})
+}

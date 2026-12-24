@@ -24,6 +24,7 @@ import (
 var (
 	errCASAssertion = errors.New("invalid CAS application assertion")
 	casSubject      = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
+	exchangeID      = regexp.MustCompile("^[0-9a-f]{32}$")
 	casEmployee     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
@@ -35,9 +36,10 @@ func CASBridgeUserID(tenantID, issuer, clientID, subject string) string {
 }
 
 type casBridgeVerifier struct {
-	cfg     config.MCPCASBridgeConfig
-	key     *rsa.PublicKey
-	runtime *bootstrap.Runtime
+	cfg      config.MCPCASBridgeConfig
+	exchange CASExchangeSigner
+	key      *rsa.PublicKey
+	runtime  *bootstrap.Runtime
 }
 
 func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runtime) (*casBridgeVerifier, error) {
@@ -58,6 +60,7 @@ func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runt
 }
 
 type casClaims struct {
+	JTI          string   `json:"jti,omitempty"`
 	Issuer       string   `json:"iss"`
 	Audience     string   `json:"aud"`
 	ClientID     string   `json:"client_id"`
@@ -100,6 +103,12 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 	if v == nil || v.key == nil || !v.cfg.Enabled || v.cfg.AgentID != agentID || len(token) == 0 || len(token) > 16384 {
 		return casClaims{}, errCASAssertion
 	}
+	typ, aud, lifetime := "JWT", v.cfg.Audience, int64(90)
+	fields := []string{"iss", "aud", "client_id", "sub", "employee_id", "groups", "tenant_id", "agent_id", "datasource_id", "iat", "nbf", "exp"}
+	if v.cfg.ExchangeAudience != "" {
+		typ, aud, lifetime = "agentsql-cas-exchange+jwt", v.cfg.ExchangeAudience, 60
+		fields = append(fields, "jti")
+	}
 	parts := strings.Split(token, ".")
 	var header struct {
 		Algorithm string `json:"alg"`
@@ -107,7 +116,7 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 		KeyID     string `json:"kid"`
 	}
 	if len(parts) != 3 || !casObject(parts[0], &header, "alg", "typ", "kid") ||
-		header.Algorithm != "RS256" || header.Type != "JWT" || header.KeyID != v.cfg.KeyID {
+		header.Algorithm != "RS256" || header.Type != typ || header.KeyID != v.cfg.KeyID {
 		return casClaims{}, errCASAssertion
 	}
 	signature, ok := casSegment(parts[2])
@@ -116,11 +125,11 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 		return casClaims{}, errCASAssertion
 	}
 	var c casClaims
-	if !casObject(parts[1], &c, "iss", "aud", "client_id", "sub", "employee_id", "groups", "tenant_id", "agent_id", "datasource_id", "iat", "nbf", "exp") ||
-		c.Issuer != v.cfg.Issuer || c.Audience != v.cfg.Audience || c.ClientID != v.cfg.ClientID ||
+	if !casObject(parts[1], &c, fields...) || (v.cfg.ExchangeAudience != "" && !exchangeID.MatchString(c.JTI)) ||
+		c.Issuer != v.cfg.Issuer || c.Audience != aud || c.ClientID != v.cfg.ClientID ||
 		c.TenantID != v.cfg.TenantID || c.AgentID != agentID || c.DatasourceID != v.cfg.DatasourceID ||
 		!casSubject.MatchString(c.Subject) || !casEmployee.MatchString(c.EmployeeID) ||
-		c.IssuedAt <= 0 || c.NotBefore < c.IssuedAt || c.NotBefore > now || c.Expires <= now || c.Expires-c.IssuedAt > 90 ||
+		c.IssuedAt <= 0 || c.NotBefore < c.IssuedAt || c.NotBefore > now || c.Expires <= now || c.Expires-c.IssuedAt > lifetime ||
 		len(c.Groups) == 0 || len(c.Groups) > 32 {
 		return casClaims{}, errCASAssertion
 	}
@@ -142,15 +151,33 @@ func (v *casBridgeVerifier) Verify(ctx context.Context, token, agentID string) (
 }
 
 func (v *casBridgeVerifier) authenticate(ctx context.Context, token, agentID string) (rbac.Principal, string, error) {
+	var bound string
+	if v != nil && v.cfg.ExchangeAudience != "" {
+		if v.exchange == nil {
+			return rbac.Principal{}, "", errCASAssertion
+		}
+		var err error
+		token, bound, err = v.exchange.OpenCAS(token, v.cfg.TenantID, agentID)
+		if err != nil || bound == "" {
+			return rbac.Principal{}, "", errCASAssertion
+		}
+	}
 	c, err := v.claims(token, agentID, time.Now().Unix())
-	if err != nil || ctx == nil || ctx.Err() != nil || v.runtime == nil || v.runtime.Store == nil {
+	if err != nil || (bound != "" && bound != CASBridgeUserID(c.TenantID, c.Issuer, c.ClientID, c.Subject)) {
+		return rbac.Principal{}, "", errCASAssertion
+	}
+	return v.authorize(ctx, c, agentID)
+}
+
+func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID string) (rbac.Principal, string, error) {
+	if ctx == nil || ctx.Err() != nil || v.runtime == nil || v.runtime.Store == nil {
 		return rbac.Principal{}, "", errCASAssertion
 	}
 	store := v.runtime.Store
 	// Authenticate also applies a workspace access ceiling. A DML Agent
 	// temporarily restricted to reads is not a dedicated read-only Agent.
 	a, err := store.Agents().Get(ctx, agentID)
-	if err != nil || a.TenantID != c.TenantID || a.Level != "readonly" || a.Status != "active" {
+	if err != nil || a.TenantID != c.TenantID || a.Level != "readonly" || a.Status != "active" || (a.ExpiresAt != nil && !time.Now().Before(*a.ExpiresAt)) {
 		return rbac.Principal{}, "", errCASAssertion
 	}
 	tenant, err := store.RBAC().GetTenant(ctx, c.TenantID)

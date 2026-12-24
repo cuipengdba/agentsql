@@ -128,8 +128,17 @@ func (j *DelegationJWT) serveKeys(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(j.jwks)
 }
 
-func (j *DelegationJWT) context(kid string) []byte {
-	return []byte(delegationJWTType + "\x00" + j.issuer + "\x00" + j.resource + "\x00" + kid)
+const casDelegationJWTType = "agentsql-cas-delegation+jwt"
+
+func (p delegationTokenPayload) jwtType() string {
+	if p.Purpose == casDelegationJWTType {
+		return casDelegationJWTType
+	}
+	return delegationJWTType
+}
+
+func (j *DelegationJWT) context(kid, typ string) []byte {
+	return []byte(typ + "\x00" + j.issuer + "\x00" + j.resource + "\x00" + kid)
 }
 
 func (j *DelegationJWT) token(p delegationTokenPayload, kid, sealed string) *jwt.Token {
@@ -138,7 +147,7 @@ func (j *DelegationJWT) token(p delegationTokenPayload, kid, sealed string) *jwt
 		"agent_id": p.AgentID, "jti": p.JTI, "iat": p.IssuedAt, "nbf": p.IssuedAt, "exp": p.Expires,
 		"binding": sealed,
 	})
-	t.Header["typ"] = delegationJWTType
+	t.Header["typ"] = p.jwtType()
 	t.Header["kid"] = kid
 	return t
 }
@@ -148,21 +157,29 @@ func (j *DelegationJWT) sign(p delegationTokenPayload) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sealed := base64.RawURLEncoding.EncodeToString(j.binding.Seal(nil, nil, raw, j.context(j.kid)))
+	sealed := base64.RawURLEncoding.EncodeToString(j.binding.Seal(nil, nil, raw, j.context(j.kid, p.jwtType())))
 	return j.token(p, j.kid, sealed).SignedString(j.signer)
 }
 
 // The gateway only accepts its own canonical claim set. No remote key discovery,
 // ambiguous headers, extra claims or fallback to a different verifier.
 func (j *DelegationJWT) parse(raw string, now time.Time) (delegationTokenPayload, error) {
+	return j.parseTyped(raw, now, delegationJWTType)
+}
+
+func (j *DelegationJWT) parseTyped(raw string, now time.Time, typ string) (delegationTokenPayload, error) {
 	var zero delegationTokenPayload
-	if j == nil || len(raw) > 8192 || strings.ContainsAny(raw, " \t\r\n") {
+	limit := 8192
+	if typ == casDelegationJWTType {
+		limit = 16384
+	}
+	if j == nil || len(raw) > limit || strings.ContainsAny(raw, " \t\r\n") {
 		return zero, ErrInvalidAdminToken
 	}
 	var kid string
 	tok, err := jwt.Parse(raw, func(t *jwt.Token) (any, error) {
 		kid, _ = t.Header["kid"].(string)
-		if t.Method != jwt.SigningMethodRS256 || t.Header["typ"] != delegationJWTType || len(t.Header) != 3 || j.keys[kid] == nil {
+		if t.Method != jwt.SigningMethodRS256 || t.Header["typ"] != typ || len(t.Header) != 3 || j.keys[kid] == nil {
 			return nil, ErrInvalidAdminToken
 		}
 		return j.keys[kid], nil
@@ -175,9 +192,16 @@ func (j *DelegationJWT) parse(raw string, now time.Time) (delegationTokenPayload
 	if err != nil {
 		return zero, ErrInvalidAdminToken
 	}
-	decoded, err := j.binding.Open(nil, nil, data, j.context(kid))
+	decoded, err := j.binding.Open(nil, nil, data, j.context(kid, typ))
 	var p delegationTokenPayload
-	if err != nil || json.Unmarshal(decoded, &p) != nil || p.Purpose != delegationTokenPurpose || p.JTI == "" || p.ParentSID == "" || p.ParentJTI == "" || p.Expires <= p.IssuedAt || p.Expires-p.IssuedAt > int64(jwtLifetime/time.Second) {
+	if err != nil || json.Unmarshal(decoded, &p) != nil || p.JTI == "" || p.jwtType() != typ || p.Expires <= p.IssuedAt || p.Expires-p.IssuedAt > int64(jwtLifetime/time.Second) {
+		return zero, ErrInvalidAdminToken
+	}
+	if typ == casDelegationJWTType {
+		if p.CASProof == "" || p.ParentSID != "" || p.ParentJTI != "" || p.Expires-p.IssuedAt > 60 {
+			return zero, ErrInvalidAdminToken
+		}
+	} else if p.Purpose != delegationTokenPurpose || p.ParentSID == "" || p.ParentJTI == "" || p.CASProof != "" {
 		return zero, ErrInvalidAdminToken
 	}
 	expected, err := j.token(p, kid, sealed).SigningString()
@@ -193,3 +217,31 @@ func (j *DelegationJWT) parseCredential(key []byte, raw string, now time.Time) (
 	}
 	return parseDelegationToken(key, raw, now)
 }
+
+// SignCAS seals the original proof so each MCP request can still recheck the
+// trusted application key, employee, tenant, group mapping and current roles.
+func (j *DelegationJWT) SignCAS(proof, userID, tenantID, agentID string, expires int64) (string, error) {
+	now := time.Now().Unix()
+	if j == nil || proof == "" || userID == "" || tenantID == "" || agentID == "" || expires <= now || expires-now > 60 {
+		return "", ErrInvalidAdminToken
+	}
+	id, err := randomHex(16)
+	if err != nil {
+		return "", err
+	}
+	raw, err := j.sign(delegationTokenPayload{Purpose: casDelegationJWTType, JTI: id, IssuedAt: now, Expires: expires, UserID: userID, TenantID: tenantID, AgentID: agentID, CASProof: proof})
+	if err != nil || len(raw) > 16384 {
+		return "", ErrInvalidAdminToken
+	}
+	return raw, nil
+}
+
+func (j *DelegationJWT) OpenCAS(raw, tenantID, agentID string) (string, string, error) {
+	p, err := j.parseTyped(raw, time.Now(), casDelegationJWTType)
+	if err != nil || p.TenantID != tenantID || p.AgentID != agentID || p.UserID == "" {
+		return "", "", ErrInvalidAdminToken
+	}
+	return p.CASProof, p.UserID, nil
+}
+
+func (j *DelegationJWT) CASAudience() string { return j.audience() }

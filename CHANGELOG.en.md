@@ -2,6 +2,12 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.8]
+
+- Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.
+- Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing.
+- Preserve replay order when an MCP stream reaches the storage quota during a clock rollback.
+
 ## [v8.10.7]
 
 - Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.

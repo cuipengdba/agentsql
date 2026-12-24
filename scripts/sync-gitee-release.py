@@ -32,7 +32,7 @@ MAX_ANDROID_BYTES = 100_000_000
 
 
 def android_artifact(tag):
-    if re.fullmatch(r"v(?:7\.(?:[89]|1[0-9])\.0|7\.20\.(?:[0-9]|10)|8\.(?:[1-9]|10)\.0|8\.10\.[1234567])", tag):
+    if re.fullmatch(r"v(?:7\.(?:[89]|1[0-9])\.0|7\.20\.(?:[0-9]|10)|8\.(?:[1-9]|10)\.0|8\.10\.[12345678])", tag):
         return f"agentsql-{tag}-android.apk"
     return None
 

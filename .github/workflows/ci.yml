@@ -185,6 +185,8 @@ jobs:
 
   go:
     runs-on: ubuntu-latest
+    env:
+      AGENTSQL_HUB_INTEROP: "1"
     # The -tags=yashan build requires the vendor C client (CGO), which GitHub runners lack.
     # The offline release gate covers that build and fails closed if the client is missing.
     steps:
@@ -193,6 +195,11 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test service-bound MCP adapter
+        run: node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
       - name: Verify single-table metrics with MySQL
         if: ${{ inputs.mysql_column_join == true }}
         run: |

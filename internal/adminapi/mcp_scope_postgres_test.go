@@ -74,6 +74,13 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 		_, err = pg.Exec(ctx, "GRANT USAGE ON SCHEMA agentsql_catalog TO scope_reader; GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA agentsql_catalog TO scope_reader")
 		require.NoError(t, err)
 	}
+	t.Run("CASProofExchange", func(t *testing.T) {
+		cfg := adminTestConfig(filepath.Join(t.TempDir(), "cas.db"))
+		cfg.Defaults.QPSPerAgent = 100
+		cfg.MCP.Delegation.RequireHumanToken = true
+		cfg.ColumnAuthorization = config.ColumnAuthorizationConfig{Enabled: true, InstanceID: "pg-cas-exchange"}
+		runCASBridgeDatabase(t, ctx, cfg, model.Datasource{ID: "scope-read", Name: "scope-read", DBType: "postgres", Host: u.Hostname(), Port: port, Database: "mcp_scope", Username: "scope_reader", TLSMode: "disable", ConnLimit: 3, StmtTimeoutMS: 15000, RowLimit: 100}, password, []byte(adminTestSecret))
+	})
 	cfg := adminTestConfig(filepath.Join(t.TempDir(), "scope.db"))
 	cfg.ColumnAuthorization = config.ColumnAuthorizationConfig{Enabled: true, InstanceID: "scope-test"}
 	cfg.MCP.Delegation.RequireHumanToken = true
