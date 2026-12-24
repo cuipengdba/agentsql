@@ -106,6 +106,12 @@ func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b
 		resolveName = b.ResolveName
 	}
 	values := map[string]string{"binding_id": b.BindingID, "workspace_id": string(p.Workspace), "sqlbot_user_id": string(p.User.ID), "datasource_name": resolveName}
+	if link := p.User.GatewayIdentity; link != nil {
+		if !validDirectorySubject(link.Subject) {
+			return resolvedBinding{}, ErrGateway
+		}
+		values["expected_subject"] = link.Subject
+	}
 	if code != "" {
 		values["mobile_oidc_code"] = code
 	}

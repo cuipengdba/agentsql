@@ -143,7 +143,7 @@ func ReadSnapshot(path string) (Snapshot, Preflight, error) {
 	}
 	accounts := map[string]bool{}
 	for _, user := range snapshot.Users {
-		if validateUser(user) != nil || accounts[user.Account] || users[user.ID].ID != "" {
+		if user.GatewayIdentity != nil || validateUser(user) != nil || accounts[user.Account] || users[user.ID].ID != "" {
 			return Snapshot{}, result, errors.New("duplicate or invalid imported identity")
 		}
 		users[user.ID] = user
@@ -242,5 +242,6 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 	service.keyMetrics = append([]KeyMetric(nil), config.KeyMetrics...)
 	identity.mobileAnchors = config.MobileOIDCAnchors
 	identity.mobileGateway = service.Gateway.(*ControlledGateway)
+	identity.directoryGateway = service.Gateway.(*ControlledGateway)
 	return service, nil
 }

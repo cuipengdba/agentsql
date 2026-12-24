@@ -18,7 +18,7 @@ Provide a server-side example for applications such as MOVO. Bind trusted issuer
 
 Offer opt-in asymmetric signing and a read-only JWKS for independent verification. Only the gateway holds the signing key. Verify the person, tenant, Agent and target service before issuance and recheck current access at execution. Preserve existing delegation.
 
-## v8.10.6 · Linked identities and disablement (in development)
+## v8.10.6 · Linked identities and disablement
 
 Reuse explicit gateway to Q&A bindings. After an administrator confirms the links, recheck access against gateway status. Preview changes before applying. No account merges by name or new grants. Ambiguous identities, connection failures and loss of one data source cannot trigger bulk disablement.
 

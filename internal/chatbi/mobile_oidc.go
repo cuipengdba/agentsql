@@ -27,7 +27,7 @@ func (i *Identity) loginMobile(ctx context.Context, account, code string) (User,
 	}
 	p := Principal{User: u, Workspace: u.Workspace}
 	resolved, err := i.checkMobile(ctx, p, code, "")
-	if err != nil {
+	if err != nil || i.checkDirectory(ctx, u) != nil {
 		return deny()
 	}
 	token, err := i.issueWithProof(u, u.Workspace, i.mobileAnchors[id], resolved.ID, resolved.MobileProof)

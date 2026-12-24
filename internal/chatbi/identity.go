@@ -76,6 +76,7 @@ type User struct {
 	PasswordFormat    string                `json:"password_format"`
 	AuthRevision      int64                 `json:"auth_revision"`
 	AllowLegacyTokens bool                  `json:"allow_legacy_tokens"`
+	GatewayIdentity   *directoryLink        `json:"gateway_identity,omitempty"`
 }
 
 func (user User) canUse(workspace ID) bool {
@@ -160,6 +161,10 @@ func validateUser(user User) error {
 }
 
 func (s *Store) CreateUser(ctx context.Context, user User) error {
+	// Only a reviewed local enrollment may establish gateway authority.
+	if user.GatewayIdentity != nil {
+		return ErrUnauthenticated
+	}
 	if err := validateUser(user); err != nil {
 		return err
 	}
@@ -220,12 +225,13 @@ func HashPassword(password string) (string, error) {
 }
 
 type Identity struct {
-	mobileAnchors map[ID]ID
-	mobileGateway *ControlledGateway
-	store         *Store
-	signingKey    []byte
-	privateKey    *rsa.PrivateKey
-	now           func() time.Time
+	mobileAnchors    map[ID]ID
+	mobileGateway    *ControlledGateway
+	directoryGateway *ControlledGateway
+	store            *Store
+	signingKey       []byte
+	privateKey       *rsa.PrivateKey
+	now              func() time.Time
 }
 
 func NewIdentity(store *Store, signingKey, loginPEM []byte) (*Identity, error) {
@@ -296,7 +302,7 @@ func (identity *Identity) Login(ctx context.Context, account, password string) (
 		expected, decodeErr := hex.DecodeString(user.PasswordHash)
 		valid = decodeErr == nil && subtle.ConstantTimeCompare(digest[:], expected) == 1
 	}
-	if !valid {
+	if !valid || identity.checkDirectory(ctx, user) != nil {
 		return User{}, "", ErrUnauthenticated
 	}
 	// Preserve the user's password while replacing the weak imported digest.
@@ -444,6 +450,17 @@ func (identity *Identity) Verify(ctx context.Context, token string) (Principal, 
 		if _, e := identity.checkMobile(ctx, person, "", claims.Binding); e != nil {
 			return deny()
 		}
+	}
+	if user.GatewayIdentity != nil {
+		if identity.checkDirectory(ctx, user) != nil {
+			return deny()
+		}
+		var after ID
+		if _, e := identity.store.get(ctx, workspaceSelectionKey(token), &after); e != nil && !errors.Is(e, ErrNotFound) || after != selected {
+			return deny()
+		}
+	}
+	if user.GatewayIdentity != nil || claims.MobileProof != "" {
 		if _, e := identity.store.get(ctx, revokedKey(token), &revoked); !errors.Is(e, ErrNotFound) || identity.now().Unix() >= claims.Expires {
 			return deny()
 		}

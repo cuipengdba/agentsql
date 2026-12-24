@@ -1,7 +1,7 @@
 name: agentsql_mobile
 description: AgentSQL private workspace mobile client
 publish_to: none
-version: 8.10.5+81005
+version: 8.10.6+81006
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:
