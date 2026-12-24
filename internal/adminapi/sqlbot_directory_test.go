@@ -12,18 +12,33 @@ import (
 	"testing"
 
 	"github.com/cuipengdba/agentsql/internal/chatbi"
+	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/cuipengdba/agentsql/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
-func directoryFixture(t *testing.T) (*adminFixture, store.SCIMDirectory, store.SCIMUser, store.SQLBotBinding, string) {
+func directoryFixture(t *testing.T, dialect string) (*adminFixture, store.SCIMDirectory, store.SCIMUser, store.SQLBotBinding, string) {
 	t.Helper()
 	ctx := context.Background()
 	f := newAdminFixture(t)
 	f.agent.Level = "readonly"
 	_, err := f.store.Agents().Update(ctx, f.agent)
 	require.NoError(t, err)
+	schema := "public"
+	switch dialect {
+	case "mysql":
+		f.datasource, err = f.store.Datasources().Create(ctx, model.Datasource{
+			ID: "directory-mysql", Name: "MySQL", DBType: "mysql", Host: "db", Port: 3306,
+			Database: "app", Username: "reader", ConnLimit: 5, StmtTimeoutMS: 5000, RowLimit: 1000,
+		}, "fixture-only")
+		require.NoError(t, err)
+		schema = f.datasource.Database
+	case "pg":
+		require.Equal(t, "postgres", f.datasource.DBType)
+	default:
+		t.Fatalf("unrecognized directory fixture dialect %q", dialect)
+	}
 	d := store.SCIMDirectory{TenantID: rbac.DefaultTenantID, ID: "directory", Provider: "oidc", BindingSHA256: strings.Repeat("a", 64)}
 	require.NoError(t, f.store.HumanAuth().RegisterSCIMDirectory(ctx, d, []string{"readers"}))
 	user, err := f.store.CreateSCIMUser(ctx, d, store.SCIMUser{ID: "gateway-person", Username: "gateway-alias", DisplayName: "Fixture", Subject: "synthetic-directory-subject", Status: "active"})
@@ -32,15 +47,21 @@ func directoryFixture(t *testing.T) (*adminFixture, store.SCIMDirectory, store.S
 	require.NoError(t, err)
 	binding, credential, err := f.store.SQLBotBindings().Create(ctx, store.SQLBotBinding{
 		WorkspaceID: "1", SQLBotUserID: "42", DatasourceName: "analytics", AgentSQLUserID: user.ID,
-		AgentID: f.agent.ID, DatasourceID: f.datasource.ID, SchemaName: "public", Enabled: true,
+		AgentID: f.agent.ID, DatasourceID: f.datasource.ID, SchemaName: schema, Enabled: true,
 	}, rbac.BootstrapUserID)
 	require.NoError(t, err)
 	return f, d, user, binding, credential
 }
 
 func TestSQLBotDirectoryRequiresExactLiveConnector(t *testing.T) {
+	for _, dialect := range []string{"mysql", "pg"} {
+		t.Run(dialect, func(t *testing.T) { checkLiveDirectoryConnector(t, dialect) })
+	}
+}
+
+func checkLiveDirectoryConnector(t *testing.T, dialect string) {
 	ctx := context.Background()
-	f, d, user, b, credential := directoryFixture(t)
+	f, d, user, b, credential := directoryFixture(t, dialect)
 	const path = "/api/v1/integrations/sqlbot/identity-status"
 	fields := map[string]string{"workspace_id": b.WorkspaceID, "binding_id": b.ID, "sqlbot_user_id": b.SQLBotUserID, "datasource_name": b.DatasourceName, "challenge": strings.Repeat("9", 32)}
 	payload, _ := json.Marshal(fields)
@@ -94,8 +115,14 @@ func TestSQLBotDirectoryRequiresExactLiveConnector(t *testing.T) {
 }
 
 func TestSQLBotDirectorySCIMRevokesLiveChatBIAndReviewedSync(t *testing.T) {
+	for _, dialect := range []string{"mysql", "pg"} {
+		t.Run(dialect, func(t *testing.T) { checkDirectoryRevocation(t, dialect) })
+	}
+}
+
+func checkDirectoryRevocation(t *testing.T, dialect string) {
 	ctx := context.Background()
-	f, d, user, b, credential := directoryFixture(t)
+	f, d, user, b, credential := directoryFixture(t, dialect)
 	endpoint := httptest.NewTLSServer(f.handler)
 	defer endpoint.Close()
 	dir := t.TempDir()
@@ -116,7 +143,7 @@ func TestSQLBotDirectorySCIMRevokesLiveChatBIAndReviewedSync(t *testing.T) {
 	other.ID, other.Account = "43", user.Username
 	require.NoError(t, local.ImportSnapshot(ctx, chatbi.Snapshot{Keys: chatbi.IdentityKeys{SigningKey: strings.Repeat("q", 32)},
 		Users: []chatbi.User{u, other}, Bindings: []chatbi.Binding{{User: u.ID, Workspace: "1", Datasource: "10", Name: b.DatasourceName,
-			BindingID: b.ID, ConnectorToken: credential, AgentKey: f.agentKey, Dialect: "pg"}}}))
+			BindingID: b.ID, ConnectorToken: credential, AgentKey: f.agentKey, Dialect: dialect}}}))
 	require.NoError(t, local.Close())
 	service, err := chatbi.Assemble(ctx, cfg)
 	require.NoError(t, err)
