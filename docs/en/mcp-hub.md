@@ -1,0 +1,123 @@
+# MCP hub integration with existing CAS sessions and per-service credentials
+
+[Chinese](../mcp-hub.md) · [Row access](mcp-row-access.md) · [Direct CAS](mcp-cas-bridge.md) · [Gateway JWTs](mcp-delegation-jwt.md)
+
+**v8.10.8 adds an optional CAS proof exchange and a Node.js backend example.** Sales staff and managers can sign in to the same business application and use one orders service. A salesperson sees their own orders. A manager sees orders in their assigned region. The backend verifies the employee, and the gateway evaluates current roles, tenant and table policies. This works with MySQL and PostgreSQL without creating a gateway account per CAS employee.
+
+## 1. Choose an integration
+
+| Existing deployment | Backend mode | Personal credential per query |
+| --- | --- | --- |
+| The backend verifies a CAS session and looks up groups. The service needs gateway-issued JWTs | `exchange` | Exchange a signed single-use proof for a gateway JWT lasting up to 60 seconds |
+| Direct CAS bridge from v8.10.5 | `direct` | Application-signed assertion, up to 90 seconds at the gateway and 60 in the example |
+| Gateway login with an ordinary Agent | `delegation` | Request a delegation JWT with the user's own session, up to 5 minutes |
+
+All modes require an independent Agent Key held by the backend for that service. A CAS ticket, username or self-reported role alone cannot authorize an exchange. The reference backend supports only the read-only `query` tool. Integrate your session, directory and secret store and validate your own MCP hub, MOVO and CAS versions in staging.
+
+## 2. Configure an orders service
+
+Back up the configuration. Follow the [row access guide](mcp-row-access.md) to bind the database, table and columns and configure a dedicated read-only Agent. Assign self scope to sales and a fixed region to managers. Follow the [key guide](mcp-delegation-jwt.md) to set an independent gateway RSA private key and application RSA public key. Merge the following into your configuration, replace every sample value and restart.
+
+```yaml
+server:
+  console_enabled: true
+mcp:
+  delegation:
+    require_human_token: true
+    jwt:
+      enabled: true
+      issuer: https://gateway.example.org
+      audience: https://gateway.example.org/mcp
+      kid: gateway-01
+      private_key_file: /run/secrets/agentsql-delegation.pem
+  cas_bridge:
+    enabled: true
+    issuer: https://portal.example.org
+    client_id: orders
+    audience: https://gateway.example.org/mcp
+    exchange_audience: https://gateway.example.org/api/v1/auth/cas-exchange
+    kid: portal-01
+    public_key_pem: |
+      -----BEGIN PUBLIC KEY-----
+      <application RSA public key>
+      -----END PUBLIC KEY-----
+    tenant_id: company
+    agent_id: orders-reader
+    datasource_id: orders-db
+    group_role_map:
+      sales: [field-sales]
+      east: [east-manager]
+```
+
+- Set both `audience` values to the same HTTPS resource identifier. Set `exchange_audience` separately to the public exchange endpoint. This dedicated Agent then requires a gateway-issued CAS JWT. Test in isolation before switching both ends together. For rollback stop traffic, restore both configurations, restart and verify direct access.
+- Configure one CAS application, tenant, read-only Agent and datasource per gateway. Bind separate services to independent gateways or use ordinary delegation. Replicas need the same transactional metadata store, signing configuration and gateway secret, with synchronized clocks. Separate SQLite replicas cannot guarantee single use across replicas.
+- Enabling `require_human_token` affects other ordinary HTTP MCP clients on the deployment. Use HTTPS, forward the required headers unchanged and disable sensitive header and response logging. Private keys stay with their issuer. Use public keys only for verification. Treat all tokens as sensitive.
+
+## 3. Bind services in your backend
+
+Use Node.js 24. Keep the [example adapter](../../examples/mcp/hub.mjs) and [signing helper](../../examples/mcp/cas-bridge.mjs) on the server. Implement the four callbacks in your application. Only an authorized session may select a service by name. Administrators configure the address, tenant, Agent and secret reference.
+
+```js
+import { createHub } from './examples/mcp/hub.mjs';
+
+const orders = {
+  name: 'orders', mode: 'exchange', enabled: true, scope: 'query',
+  origin: 'https://gateway.example.org', gatewayIssuer: 'https://gateway.example.org',
+  audience: 'https://gateway.example.org/mcp',
+  issuer: 'https://portal.example.org', client_id: 'orders', kid: 'portal-01',
+  tenant_id: 'company', agent_id: 'orders-reader', datasource_id: 'orders-db',
+  secretRef: 'orders-credentials',
+};
+const query = createHub({
+  services: [orders],
+  resolveSession: loadCurrentEmployee,
+  resolveSecrets: readServiceCredentials,
+  isEnabled: checkServiceEnabled,
+  audit: writeSafeEvent,
+});
+const rows = await query('orders', serverSession, 'SELECT order_id FROM orders LIMIT 10');
+```
+
+`loadCurrentEmployee(serverSession, profile)` verifies the session, service authorization and current groups on every call. Look up exactly one active employee by tenant and authenticated login. Throw on ambiguity. Replace the synthetic expiry below with the original session expiry in Unix seconds. Change `sessionVersion` when the session changes.
+
+```json
+{
+  "active": true, "sub": "employee-001", "employee_id": "E101",
+  "groups": ["sales"], "tenant_id": "company",
+  "sessionExpiresAt": 1800000000, "sessionVersion": 7
+}
+```
+
+- `readServiceCredentials(secretRef)` returns `{ agentKey, privateKey }` from your secret store. The application key is a Node.js RSA KeyObject. Ordinary delegation only needs the Agent Key plus the user's own gateway `accessToken` on the session record and gateway user ID in `sub`.
+- `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
+- The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. It does not subscribe to CAS logout events, so outstanding credentials can remain usable until expiry. Revoke the relevant gateway authorization for an emergency cutoff.
+
+## 4. Inspect requests and troubleshoot
+
+```text
+POST /api/v1/auth/cas-exchange
+Authorization: Bearer <agent-key>
+X-AgentSQL-Exchange-Assertion: Bearer <app-proof>
+
+GET /api/v1/auth/delegation-jwks
+
+POST /mcp/2026-07-28
+Authorization: Bearer <agent-key>
+X-AgentSQL-CAS-Assertion: Bearer <gateway-cas-jwt>
+```
+
+Exchange uses an empty body. Sign an `RS256` assertion with `typ=agentsql-cas-exchange+jwt` and the [direct bridge claims](mcp-cas-bridge.md) plus a random 16-byte lowercase hex `jti`. Set `aud` to the exchange endpoint. Limit the proof to 60 seconds and the original session expiry. The response supplies `token` with type `agentsql-cas-delegation+jwt` and `expires_at` in Unix seconds. The gateway also caps lifetime by proof and Agent expiry. A proof can be redeemed once. The resulting JWT can be used for its bound MCP service until expiry.
+
+| Symptom | Check |
+| --- | --- |
+| `binding`, `disabled`, `credentials` | Fixed HTTPS origin, service state, secret reference |
+| `directory`, `identity`, `changed`, 401 | Session, active employee, group mapping, Agent Key, duplicate proof, service binding |
+| `audience`, `keys`, `signature`, `expiry` | Issuer, audience, public key rotation, clock synchronization and parent expiry |
+| `denied`, 403 | Read-only Agent, datasource, column enrollment, row policy and conflicting roles |
+| `issue`, `verify`, `query`, 503 | Audit, metadata database and connectivity. Check audit before repeating a query with an uncertain outcome |
+
+Run the isolated examples from the repository root. Test self scope, regional access, tenant separation and revocation with two employees and a manager before deployment. The example rejects redirects, never retries a business query automatically and never falls back to an administrator.
+
+```sh
+node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
+```

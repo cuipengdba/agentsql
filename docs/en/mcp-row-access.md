@@ -12,6 +12,8 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
+[Configure services, users and headers](mcp-hub.md) · Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing.
+
 ## Start with an orders table
 
 Suppose all four orders match the original query. In tenant T01, orders 101 and 102 belong to sales reps S001 and S002 in East China, respectively. Order 103 belongs to sales rep S003 in South China. Order 104 belongs to another tenant. The table shows the expected results of the same query using synthetic data.

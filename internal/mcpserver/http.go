@@ -184,6 +184,7 @@ func NewHTTPHandler(
 }
 
 type httpHandlerOptions struct {
+	exchange   CASExchangeSigner
 	adminAPI   http.Handler
 	webConsole http.Handler
 	b5         B5Options
@@ -380,6 +381,14 @@ func newHTTPHandlerWithRegistry(
 		),
 	)
 	mux := http.NewServeMux()
+	if mcpConfig.CASBridge.ExchangeAudience != "" {
+		if bridge == nil || resolvedOptions.exchange == nil || !mcpConfig.Delegation.JWT.Enabled ||
+			resolvedOptions.exchange.CASAudience() != bridge.cfg.Audience || !mcpConfig.Delegation.RequireHumanToken {
+			return nil, nil, fmt.Errorf("create MCP HTTP handler: missing or mismatched CAS exchange signer")
+		}
+		bridge.exchange = resolvedOptions.exchange
+		mux.Handle("POST "+casExchangePath, authMiddleware(authenticator, http.HandlerFunc(bridge.exchangeProof)))
+	}
 	mux.HandleFunc("GET /healthz", healthHandler(cfg, runtime))
 	mux.HandleFunc("GET /readyz", readinessHandler(runtime))
 	mux.HandleFunc("GET /metrics", metricsEndpoint(runtime))

@@ -1,0 +1,123 @@
+# MCP-Hub 接入指南 · 员工沿用 CAS 登录，按服务选择身份凭证
+
+[English](en/mcp-hub.md) · [人员行权限](mcp-row-access.md) · [CAS 直连](mcp-cas-bridge.md) · [网关 JWT](mcp-delegation-jwt.md)
+
+**v8.10.8 新增可选的 CAS 换证接口和 Node.js 后台示例。** 销售和经理登录同一业务系统后，可以调用同一订单服务。销售看到自己名下的订单，经理看到负责区域的订单。应用后台确认员工身份，智盾用当前角色、租户和表策略决定可见行。业务库可用 MySQL 或 PostgreSQL，无需给每名 CAS 员工再建一个智盾用户。
+
+## 1. 选择接入方式
+
+| 应用已有的条件 | 后台模式 | 每次查询的人员凭证 |
+| --- | --- | --- |
+| 后台能验证 CAS 会话、查岗位，服务还需要网关签发的 JWT | `exchange` | 应用签名的一次性证明换取网关 JWT，最长 60 秒 |
+| 已按 v8.10.5 配好 CAS 直连 | `direct` | 应用直接签发证明，网关上限 90 秒，示例最长 60 秒 |
+| 员工已有智盾会话，使用普通 Agent | `delegation` | 用本人会话申请 JWT 委托，最长 5 分钟 |
+
+三种模式都需要该服务专用的 Agent Key，后台单独保管。CAS 服务票据、用户名、客户端自报的角色都不能单独换证。仅支持只读 `query` 的后台参考接入。请先在测试环境验证自己的 MCP-Hub、MOVO 和 CAS 版本，示例需要接入现场会话、目录和密钥管理服务。
+
+## 2. 配置一个订单服务
+
+先备份配置，按[行权限指南](mcp-row-access.md)绑定实际数据库、表和授权列，用专用只读 Agent 建立人员策略。在下例中，给销售角色配置本人范围，给经理配置固定区域。按[密钥指南](mcp-delegation-jwt.md)配置独立的网关 RSA 私钥和业务应用 RSA 公钥。将示例合并进已有配置，替换所有示例值，再重启网关。
+
+```yaml
+server:
+  console_enabled: true
+mcp:
+  delegation:
+    require_human_token: true
+    jwt:
+      enabled: true
+      issuer: https://gateway.example.org
+      audience: https://gateway.example.org/mcp
+      kid: gateway-01
+      private_key_file: /run/secrets/agentsql-delegation.pem
+  cas_bridge:
+    enabled: true
+    issuer: https://portal.example.org
+    client_id: orders
+    audience: https://gateway.example.org/mcp
+    exchange_audience: https://gateway.example.org/api/v1/auth/cas-exchange
+    kid: portal-01
+    public_key_pem: |
+      -----BEGIN PUBLIC KEY-----
+      <application RSA public key>
+      -----END PUBLIC KEY-----
+    tenant_id: company
+    agent_id: orders-reader
+    datasource_id: orders-db
+    group_role_map:
+      sales: [field-sales]
+      east: [east-manager]
+```
+
+- 两个 `audience` 填相同的 HTTPS 资源标识。`exchange_audience` 单独填写对外换证地址。配置后该专用 Agent 只接受换证后的网关 JWT。升级已有直连时，先在独立环境联调，再同时切换两端。回退时先停流量，恢复两端原配置，重启并验证直连。
+- 每个网关配置一个 CAS 应用、租户、只读 Agent 和数据源。多个服务分别绑定独立网关实例或使用已支持的普通委托。副本需要共享事务型元数据库、签名配置和网关秘密，保持时钟同步。独立 SQLite 副本无法提供跨副本的一次性保证。
+- 启用 `require_human_token` 会影响本部署其他普通 HTTP MCP 调用方。代理须支持 HTTPS、原样转发必要请求头，关闭敏感头和响应体日志。私钥不出签发服务，公钥只用于验签。令牌按敏感凭证保管。
+
+## 3. 在应用后台绑定服务
+
+使用 Node.js 24。把[示例适配器](../examples/mcp/hub.mjs)和[签名组件](../examples/mcp/cas-bridge.mjs)放在服务端。下方四个函数由自己的后台实现。只允许已获授权的会话选择服务名，地址、租户、Agent 和秘密引用都来自管理员配置。
+
+```js
+import { createHub } from './examples/mcp/hub.mjs';
+
+const orders = {
+  name: 'orders', mode: 'exchange', enabled: true, scope: 'query',
+  origin: 'https://gateway.example.org', gatewayIssuer: 'https://gateway.example.org',
+  audience: 'https://gateway.example.org/mcp',
+  issuer: 'https://portal.example.org', client_id: 'orders', kid: 'portal-01',
+  tenant_id: 'company', agent_id: 'orders-reader', datasource_id: 'orders-db',
+  secretRef: 'orders-credentials',
+};
+const query = createHub({
+  services: [orders],
+  resolveSession: loadCurrentEmployee,
+  resolveSecrets: readServiceCredentials,
+  isEnabled: checkServiceEnabled,
+  audit: writeSafeEvent,
+});
+const rows = await query('orders', serverSession, 'SELECT order_id FROM orders LIMIT 10');
+```
+
+`loadCurrentEmployee(serverSession, profile)` 要在每次调用时验证会话、服务授权和当前岗位。按登录名和租户查唯一有效员工，权限不明确时抛错。以下为合成返回值，过期时间使用真实会话到期的 Unix 秒值，会话变化时更新 `sessionVersion`。
+
+```json
+{
+  "active": true, "sub": "employee-001", "employee_id": "E101",
+  "groups": ["sales"], "tenant_id": "company",
+  "sessionExpiresAt": 1800000000, "sessionVersion": 7
+}
+```
+
+- `readServiceCredentials(secretRef)` 从密钥库返回 `{ agentKey, privateKey }`，其中应用私钥为 Node.js RSA KeyObject。普通委托只需要 Agent Key，人员记录另带本人智盾 `accessToken`，`sub` 取智盾用户 ID。
+- `checkServiceEnabled(name)` 读取当前启用状态。`writeSafeEvent(event)` 保存服务名、结果和耗时，不写令牌、SQL 或业务数据。切换服务时使用独立的 `name` 和 `secretRef`。调用方不能指定目标 URL、认证头或私钥。
+- 适配器按次取证，发送查询前和返回数据前再核对身份。关闭服务、退出、在职信息改变或目录不可用时停止。网关逐次检查本地角色和策略。网关不主动订阅 CAS 退出事件，已签发令牌在有效期内仍可能使用，紧急停用应同时在网关撤销相关授权。
+
+## 4. 核对请求和排错
+
+```text
+POST /api/v1/auth/cas-exchange
+Authorization: Bearer <agent-key>
+X-AgentSQL-Exchange-Assertion: Bearer <app-proof>
+
+GET /api/v1/auth/delegation-jwks
+
+POST /mcp/2026-07-28
+Authorization: Bearer <agent-key>
+X-AgentSQL-CAS-Assertion: Bearer <gateway-cas-jwt>
+```
+
+换证使用空请求体。应用证明为 `RS256`，`typ=agentsql-cas-exchange+jwt`，沿用[直连声明](mcp-cas-bridge.md)，另加随机 16 字节的小写十六进制 `jti`。`aud` 指向换证接口，证明最长 60 秒且不得超过原会话有效期。成功响应的 `token` 为 `agentsql-cas-delegation+jwt`，`expires_at` 是到期秒值。网关令牌受证明与 Agent 到期时间限制。只允许兑换一次，网关令牌在有效期内可用于绑定的 MCP 服务。
+
+| 现象 | 建议检查 |
+| --- | --- |
+| `binding`、`disabled`、`credentials` | 固定 HTTPS 地址、服务启用状态和专用密钥引用 |
+| `directory`、`identity`、`changed`、401 | 会话、在职状态、岗位映射、Agent Key、重复证明和服务绑定 |
+| `audience`、`keys`、`signature`、`expiry` | 签发者、受众、网关公钥轮换、时间同步和原会话到期时间 |
+| `denied`、403 | 只读 Agent、数据源、表列登记、行策略及角色冲突 |
+| `issue`、`verify`、`query`、503 | 查看网关审计、元数据库和网络。查询结果不确定时先核对审计，避免重复执行 |
+
+在仓库根目录运行以下隔离示例测试。上线前再用两名员工和一名经理核对本人、区域、跨租户拒绝与撤权。示例拒绝重定向，不自动重复业务查询，不回退到管理员身份。
+
+```sh
+node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
+```

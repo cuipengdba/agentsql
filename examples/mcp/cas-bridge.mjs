@@ -2,7 +2,7 @@
 // Never expose this function as a user-supplied claims signing endpoint.
 // Resolve the employee and groups from the current trusted server session
 // and business directory on every call. Keep both returned headers private.
-import { sign } from 'node:crypto';
+import { randomBytes, sign } from 'node:crypto';
 
 const id = /^[A-Za-z0-9_.:@-]{1,128}$/;
 const employee = /^[A-Za-z0-9_-]{1,64}$/;
@@ -21,7 +21,12 @@ export function createCASHeaders(config, key, agentKey, resolveCurrentEmployee) 
       key.asymmetricKeyDetails.publicExponent !== 65537n) {
     throw new Error('Invalid bridge binding');
   }
-  const header = part({ alg: 'RS256', typ: 'JWT', kid });
+  const exchange = config.exchange_audience;
+  if (exchange !== undefined && (!valid(exchange, /^https:\/\/[A-Za-z0-9_.:/@-]{1,248}$/) ||
+      new URL(exchange).username || new URL(exchange).password || exchange === audience)) {
+    throw new Error('Invalid exchange audience');
+  }
+  const header = part({ alg: 'RS256', typ: exchange ? 'agentsql-cas-exchange+jwt' : 'JWT', kid });
   return async function headersForSession(serverSession) {
     const account = await resolveCurrentEmployee(serverSession);
     if (!account || account.active !== true) throw new Error('No active session');
@@ -32,13 +37,18 @@ export function createCASHeaders(config, key, agentKey, resolveCurrentEmployee) 
       throw new Error('Missing or ambiguous application identity');
     }
     const iat = Math.floor(Date.now() / 1000);
-    const payload = part({ iss: issuer, aud: audience, client_id, sub, employee_id, groups: [...groups],
-      tenant_id, agent_id, datasource_id, iat, nbf: iat, exp: iat + 60 });
+    const end = account.sessionExpiresAt;
+    if ((exchange || end !== undefined) && (!Number.isSafeInteger(end) || end <= iat)) {
+      throw new Error('Active session expiry required');
+    }
+    const payload = part({ iss: issuer, aud: exchange ?? audience, client_id, sub, employee_id, groups: [...groups],
+      ...(exchange && { jti: randomBytes(16).toString('hex') }),
+      tenant_id, agent_id, datasource_id, iat, nbf: iat, exp: Math.min(iat + 60, end ?? Infinity) });
     const message = header + '.' + payload;
     const signature = sign('RSA-SHA256', Buffer.from(message), key).toString('base64url');
     return {
       'Authorization': 'Bearer ' + agentKey,
-      'X-AgentSQL-CAS-Assertion': 'Bearer ' + message + '.' + signature,
+      [exchange ? 'X-AgentSQL-Exchange-Assertion' : 'X-AgentSQL-CAS-Assertion']: 'Bearer ' + message + '.' + signature,
     };
   };
 }

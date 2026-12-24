@@ -233,6 +233,9 @@ func newServeCommand(logger zerolog.Logger) *cobra.Command {
 					return errors.Join(verifierErr, runtime.Close())
 				}
 				httpOptions = append(httpOptions, mcpserver.WithHumanDelegation(verifier))
+				if loaded.EffectiveMCP().CASBridge.ExchangeAudience != "" {
+					httpOptions = append(httpOptions, mcpserver.WithCASExchange(adminDeps.DelegationJWT))
+				}
 			}
 			handler, err := mcpserver.NewHTTPHandler(runtime, loaded, logger, httpOptions...)
 			if err != nil {

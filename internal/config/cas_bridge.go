@@ -12,16 +12,17 @@ import (
 // MCPCASBridgeConfig pins one trusted application, signing key and read-only
 // Agent. No CAS service ticket, private key or signing-key URL is accepted.
 type MCPCASBridgeConfig struct {
-	Enabled      bool                `yaml:"enabled"`
-	Issuer       string              `yaml:"issuer"`
-	Audience     string              `yaml:"audience"`
-	ClientID     string              `yaml:"client_id"`
-	KeyID        string              `yaml:"kid"`
-	PublicKeyPEM string              `yaml:"public_key_pem"`
-	TenantID     string              `yaml:"tenant_id"`
-	AgentID      string              `yaml:"agent_id"`
-	DatasourceID string              `yaml:"datasource_id"`
-	GroupRoleMap map[string][]string `yaml:"group_role_map"`
+	Enabled          bool                `yaml:"enabled"`
+	Issuer           string              `yaml:"issuer"`
+	Audience         string              `yaml:"audience"`
+	ExchangeAudience string              `yaml:"exchange_audience"`
+	ClientID         string              `yaml:"client_id"`
+	KeyID            string              `yaml:"kid"`
+	PublicKeyPEM     string              `yaml:"public_key_pem"`
+	TenantID         string              `yaml:"tenant_id"`
+	AgentID          string              `yaml:"agent_id"`
+	DatasourceID     string              `yaml:"datasource_id"`
+	GroupRoleMap     map[string][]string `yaml:"group_role_map"`
 }
 
 var casIdentifier = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
@@ -34,6 +35,12 @@ func (c MCPCASBridgeConfig) Validate() error {
 	issuer, err := validateMCPOAuthURL(c.Issuer)
 	if err != nil || issuer.Scheme != "https" || !casAudience.MatchString(c.Audience) {
 		return errors.New("a fixed HTTPS issuer and audience are required")
+	}
+	if c.ExchangeAudience != "" {
+		u, err := validateMCPOAuthURL(c.ExchangeAudience)
+		if err != nil || u.Scheme != "https" || c.ExchangeAudience == c.Audience || !casAudience.MatchString(c.ExchangeAudience) {
+			return errors.New("exchange_audience must be a separate HTTPS audience")
+		}
 	}
 	for _, id := range []string{c.ClientID, c.KeyID, c.TenantID, c.AgentID, c.DatasourceID} {
 		if !casIdentifier.MatchString(id) {

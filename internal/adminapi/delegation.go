@@ -32,6 +32,7 @@ type delegationTokenPayload struct {
 	AgentID   string `json:"agent_id"`
 	ParentJTI string `json:"parent_jti"`
 	ParentSID string `json:"parent_sid"`
+	CASProof  string `json:"cas_proof,omitempty"`
 }
 
 // HumanDelegationVerifier validates a scoped, short-lived AgentSQL token on

@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,6 +47,26 @@ func TestCASBridgeConfiguration(t *testing.T) {
 	matched, err := bridge.VerificationKey()
 	require.NoError(t, err)
 	require.True(t, matched.Equal(&key.PublicKey))
+	require.Empty(t, bridge.ExchangeAudience)
+	const endpoint = "https://gateway.example.test/api/v1/auth/cas-exchange"
+	exchange := strings.Replace(yaml, "  cas_bridge:", "  cas_bridge:\n    exchange_audience: "+endpoint, 1)
+	bound := strings.Replace(exchange, "  cas_bridge:", `
+    jwt:
+      enabled: true
+      issuer: https://gateway.example.test
+      audience: https://gateway.example.test/mcp
+      kid: gateway
+      private_key_file: `+filepath.ToSlash(filepath.Join(t.TempDir(), "gateway.pem"))+"\n  cas_bridge:", 1)
+	cfg, err = Parse([]byte(bound))
+	require.NoError(t, err)
+	require.Equal(t, endpoint, cfg.EffectiveMCP().CASBridge.ExchangeAudience)
+	for _, bad := range []string{exchange, strings.Replace(bound, endpoint, bridge.Audience, 1), strings.Replace(bound, endpoint, "http://127.0.0.1/exchange", 1),
+		strings.Replace(bound, "https://gateway.example.test/mcp", "https://second.example.test/mcp", 1),
+		strings.Replace(bound, endpoint, endpoint+"?redirect=other", 1),
+		strings.Replace(bound, "  cas_bridge:\n    exchange_audience: "+endpoint+"\n    enabled: true", "  cas_bridge:\n    exchange_audience: "+endpoint+"\n    enabled: false", 1)} {
+		_, err = Parse([]byte(bad))
+		require.Error(t, err)
+	}
 	for _, bad := range []string{
 		strings.Replace(yaml, "require_human_token: true", "require_human_token: false", 1),
 		strings.Replace(yaml, "https://orders.example.test", "http://orders.example.test", 1),

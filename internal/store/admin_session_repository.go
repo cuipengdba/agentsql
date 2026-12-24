@@ -326,3 +326,32 @@ func validLowerHex(value string, byteLength int) bool {
 	decoded, err := hex.DecodeString(value)
 	return err == nil && len(decoded) == byteLength
 }
+
+// ConsumeCASProof uses the shared metadata DB, never a replica-local cache.
+// Only a namespaced digest is kept. A signing or audit error after commit
+// intentionally burns the proof rather than allowing a second exchange.
+func (repository *AdminSessionRepository) ConsumeCASProof(ctx context.Context, digest string, now time.Time) (bool, error) {
+	if !validLowerHex(digest, 32) || now.IsZero() {
+		return false, errors.New("invalid proof id")
+	}
+	tx, err := repository.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, repository.bind("DELETE FROM admin_access_revocations WHERE expires_at<=? AND jti LIKE 'cas-exchange:%'"), now); err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, repository.bind("INSERT INTO admin_access_revocations(jti,expires_at,revoked_at) VALUES(?,?,?) ON CONFLICT(jti) DO NOTHING"), "cas-exchange:"+digest, now.Add(2*time.Minute), now)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n != 1 {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}

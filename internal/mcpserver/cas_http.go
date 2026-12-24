@@ -26,7 +26,8 @@ type casScope struct{ datasource, session string }
 // On the ordinary endpoints, the Agent must independently select the bridge.
 func casAssertionRouteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if len(r.Header.Values(casAssertionHeader)) != 0 && r.URL.Path != "/mcp" && r.URL.Path != modernMCPPath {
+		if (len(r.Header.Values(casAssertionHeader)) != 0 && r.URL.Path != "/mcp" && r.URL.Path != modernMCPPath) ||
+			(len(r.Header.Values(casExchangeHeader)) != 0 && (r.URL.Path != casExchangePath || r.Method != http.MethodPost)) {
 			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

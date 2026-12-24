@@ -36,8 +36,7 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 	if os.Getenv("AGENTSQL_MYSQL_SCOPE_E2E") != "1" {
 		t.Skip("run scripts/test-mysql-column-join.sh for the isolated MySQL scope fixture")
 	}
-	const ds, agent = "mysql-scope", "mysql-orders-read"
-	const table, columnsID, tableID = "scope_orders", "scope-columns", "scope-table"
+	const ds = "mysql-scope"
 	const identityEnv = "AGENTSQL_TEST_MYSQL_IDENTITY_PASSWORD"
 	reader, inspector := os.Getenv("AGENTSQL_TEST_MYSQL_READER_PASSWORD"), os.Getenv(identityEnv)
 	require.NotEmpty(t, reader)
@@ -52,6 +51,18 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 		MySQLMetadataAccounts: map[string]config.MySQLMetadataAccount{ds: {Username: "identity", PasswordEnv: identityEnv}},
 		InstanceID:            "mysql-person-scope"}
 
+	datasource := model.Datasource{ID: ds, Name: ds, DBType: "mysql",
+		Host: "127.0.0.1", Port: 3306, Database: "app", Username: "reader", ConnLimit: 4, StmtTimeoutMS: 15000, RowLimit: 100}
+	runCASBridgeDatabase(t, ctx, cfg, datasource, reader, secret)
+}
+
+func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, datasource model.Datasource, reader string, secret []byte) {
+	const columnsID, tableID = "scope-columns", "scope-table"
+	ds, agent, table := datasource.ID, "mysql-orders-read", "scope_orders"
+	pg := datasource.DBType == "postgres"
+	if pg {
+		agent, table = "orders-read", "scope_fixture.orders"
+	}
 	const tenant = rbac.DefaultTenantID
 	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -64,15 +75,16 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 	cfg.MCP.CASBridge = c
 	seed, err := store.OpenWithSecret(ctx, cfg.Store.SQLitePath, secret)
 	require.NoError(t, err)
-	_, err = seed.Datasources().Create(ctx, model.Datasource{ID: ds, Name: ds, DBType: "mysql",
-		Host: "127.0.0.1", Port: 3306, Database: "app", Username: "reader", ConnLimit: 4, StmtTimeoutMS: 15000, RowLimit: 100}, reader)
+	_, err = seed.Datasources().Create(ctx, datasource, reader)
 	require.NoError(t, seed.Close())
 	require.NoError(t, err)
 	runtime, err := bootstrap.Assemble(ctx, cfg, secret)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, runtime.Close()) }()
 	require.True(t, runtime.B2Ready())
-	require.Equal(t, "mysql-single-and-two-table", runtime.B2Status().DatasourceModes[ds])
+	if !pg {
+		require.Equal(t, "mysql-single-and-two-table", runtime.B2Status().DatasourceModes[ds])
+	}
 	key := DeriveTokenKey(secret)
 	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
 	require.NoError(t, err)
@@ -132,20 +144,29 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 		return policyETag(id, p.Revision)
 	}
 	columns := "order_id,tenant_code,owner_id,region,status,unsafe_code"
-	post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: "app." + table, Columns: &columns, Action: "allow"}, "id")
-	bind := func(refs ...string) {
-		t.Helper()
-		grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
-		for _, col := range refs {
-			grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
+	if pg {
+		selected := "order_id,tenant_code,owner_id,region,status"
+		post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: table, Columns: &selected, Action: "allow"}, "id")
+		policyRequest(http.MethodPost, "/"+columnsID+"/bind-postgres", etag(columnsID), map[string]string{"sql": "SELECT " + selected + " FROM " + table}, 200)
+	} else {
+		post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: "app." + table, Columns: &columns, Action: "allow"}, "id")
+		bind := func(refs ...string) {
+			t.Helper()
+			grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
+			for _, col := range refs {
+				grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
+			}
+			policyRequest(http.MethodPost, "/"+columnsID+"/bind-mysql", etag(columnsID), mysqlColumnBindingInput{Schema: "app", Table: table, Grants: grants}, 200)
 		}
-		policyRequest(http.MethodPost, "/"+columnsID+"/bind-mysql", etag(columnsID), mysqlColumnBindingInput{Schema: "app", Table: table, Grants: grants}, 200)
-	}
-	bind("order_id", "tenant_code", "owner_id", "region", "status", "unsafe_code")
+		bind("order_id", "tenant_code", "owner_id", "region", "status", "unsafe_code")
 
+	}
 	// Start with a normal table allow. A bridge principal cannot query it.
 	post("policies", root, policyInput{ID: tableID, AgentID: agent, DatasourceID: ds, ObjectType: "table", ObjectName: table, Action: "allow"}, "id")
-	const rows = "SELECT order_id FROM app.scope_orders WHERE status = 'paid' OR status = 'shipped' ORDER BY scope_orders.order_id LIMIT 20"
+	rows := "SELECT order_id FROM app.scope_orders WHERE status = 'paid' OR status = 'shipped' ORDER BY scope_orders.order_id LIMIT 20"
+	if pg {
+		rows = "SELECT order_id FROM scope_fixture.orders WHERE status = 'paid' OR status = 'shipped' LIMIT 20"
+	}
 	migrate := func(op, rule, tag, digest, proof string, status int) migrationResult {
 		t.Helper()
 		payload := migrationInput{Operation: op, RowFilter: rule, Digest: digest, RollbackProof: proof}
@@ -208,7 +229,7 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 		for _, id := range ids {
 			expected = append(expected, []string{id})
 		}
-		require.Equal(t, expected, tool.Data.Result.Rows)
+		require.ElementsMatch(t, expected, tool.Data.Result.Rows)
 		require.Positive(t, tool.Data.AuditID)
 		page, err := runtime.Store.AuditLogs().Page(ctx, 1, 100)
 		require.NoError(t, err)
@@ -251,17 +272,35 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 	require.Contains(t, preview.Changes[1].After, "EMPLOYEE_ID")
 	applied := migrate("apply", scope, tag, preview.Digest, "", 200)
 	require.True(t, applied.Ready)
-	check(alice(), 200, "sampleAlice", "101")
-	check(sign("sampleBob", "E102", "sales"), 200, "sampleBob", "102", "106")
-	check(sign("sampleCarol", "E103", "east"), 200, "sampleCarol", "101", "103")
+	check(alice(), 200, "sampleAlice", orderID(pg, "101"))
+	check(sign("sampleBob", "E102", "sales"), 200, "sampleBob", orderID(pg, "102"), orderID(pg, "106"))
+	check(sign("sampleCarol", "E103", "east"), 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
 	check(sign("sampleAlice", "E101", "sales", "east"), 200, "")
 	check(sign("sampleAlice", "E101", "unmapped"), 401, "")
+	direct := server
+	exchangeServer, tokens := exerciseCASExchange(t, ctx, cfg, runtime, signingKey, apiKey, alice(), rows, pg)
+	check(tokens.alice, 401, "")
+	server = exchangeServer
+	check(alice(), 401, "")
+	check(tokens.proof, 401, "")
+	check(tokens.alice, 200, "sampleAlice", orderID(pg, "101"))
+	check(tokens.bob, 200, "sampleBob", orderID(pg, "102"), orderID(pg, "106"))
+	check(tokens.manager, 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
+	server = direct
 	after, err := runtime.Store.RBAC().ListUsers(ctx, tenant)
 	require.NoError(t, err)
 	require.Len(t, after, len(before))
-	t.Log("CAS_MYSQL_NO_USER_COPY_GROUP_PREVIEW_SELF_REGION_CONFLICT_AUDIT=PASS")
+	if !pg {
+		t.Log("CAS_MYSQL_NO_USER_COPY_GROUP_PREVIEW_SELF_REGION_CONFLICT_AUDIT=PASS")
+	}
 	old := alice()
 	require.NoError(t, runtime.Store.RBAC().DeleteRole(ctx, tenant, "field-sales"))
 	check(old, 401, "")
-	t.Log("CAS_MYSQL_REVOKED_ROLE_STILL_SIGNED_ASSERTION_REJECTED=PASS")
+	if !pg {
+		t.Log("CAS_MYSQL_REVOKED_ROLE_STILL_SIGNED_ASSERTION_REJECTED=PASS")
+	}
+	server = exchangeServer
+	check(tokens.alice, 401, "")
+	check(tokens.manager, 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
+	t.Logf("CAS_JWT_EXCHANGE_%s_CONCURRENT_SPEND_EMPLOYEE_REGION_AUDIT_REVOCATION=PASS", datasource.DBType)
 }

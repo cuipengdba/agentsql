@@ -10,9 +10,9 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
-## v8.10.8 · MCP-Hub integrations by service (planned)
+## v8.10.8 · MCP-Hub integrations by service
 
-Provide a server-side example for applications such as MOVO. Bind trusted issuers, audiences, clients and scopes independently per service. Revalidate on user, tenant or service changes. Never pass one service’s token to another. Interoperability requires testing with the application.
+Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes. Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing. [Configure services, users and headers](docs/en/mcp-hub.md)
 
 ## v8.10.7 · Gateway-issued short-lived JWTs and public key rotation
 

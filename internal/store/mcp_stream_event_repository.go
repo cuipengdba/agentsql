@@ -258,10 +258,17 @@ func (repository *MCPStreamEventRepository) purgeStreamEventsTx(
 		return fmt.Errorf("measure retained events: %w", err)
 	}
 	if totalBytes > int64(maxBytes) {
+		// Quota eviction must remove a prefix of each stream. Wall clocks can
+		// move backwards or differ across replicas, even though the cursor
+		// serializes appends. Apply the timestamp high-water mark only for
+		// eviction ordering. TTL still uses the original creation time.
 		rows, err := transaction.QueryContext(ctx, `
 SELECT session_id,stream_id,event_index,length(data)
 FROM mcp_stream_events
-ORDER BY created_at,session_id,stream_id,event_index`)
+ORDER BY MAX(created_at) OVER (
+    PARTITION BY session_id,stream_id ORDER BY event_index
+    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+),session_id,stream_id,event_index`)
 		if err != nil {
 			return fmt.Errorf("select oldest events: %w", err)
 		}
