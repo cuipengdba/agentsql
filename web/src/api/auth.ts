@@ -56,8 +56,8 @@ export interface MCPDelegationTokenView {
   agent_id: string;
 }
 
-export function issueMCPDelegationToken(agentID: string): Promise<MCPDelegationTokenView> {
-  return request<MCPDelegationTokenView>({ method: "POST", url: "/auth/delegation-token", data: { agent_id: agentID } });
+export function issueMCPDelegationToken(agentID: string, audience?: string): Promise<MCPDelegationTokenView> {
+  return request<MCPDelegationTokenView>({ method: "POST", url: "/auth/delegation-token", data: audience ? { agent_id: agentID, format: "jwt", audience } : { agent_id: agentID } });
 }
 
 export function revokeMCPDelegationToken(token: string): Promise<{ revoked: boolean }> {

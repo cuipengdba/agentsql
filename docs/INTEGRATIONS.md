@@ -23,6 +23,8 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [核对关联、预览与停用步骤](CHATBI-DIRECTORY.md) · 管理员确认已有个人连接对应的身份后，问数在登录、会话和数据访问复核时在线检查智盾人员状态。智盾停用人员后，下次核验即拒绝访问。可预览并批量停用已确认离职的问数账号。
 
+[配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
+
 ## v3.9.0 Oracle 与 SQL Server 受控读取
 
 - 对指定 Oracle 26ai Free 选择 `verify-full`、填写绝对路径 CA 文件，并使用与证书名称匹配的连接主机名。网关每次新建连接均验证证书。Oracle 钱包、mTLS 与 RAC 不在本次验收范围。

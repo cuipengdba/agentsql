@@ -83,6 +83,8 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
   const [oneTimeKey, setOneTimeKey] = useState("");
   const [delegationEnabled, setDelegationEnabled] = useState(false);
   const [delegationAgentID, setDelegationAgentID] = useState(agentID || "");
+  const [jwtAudience, setJWTAudience] = useState("");
+  const [credentialFormat, setCredentialFormat] = useState("legacy");
   const [delegationToken, setDelegationToken] = useState("");
   const [delegationExpiry, setDelegationExpiry] = useState("");
   const [issuingDelegation, setIssuingDelegation] = useState(false);
@@ -142,7 +144,10 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     mounted.current = true;
     void load();
     void authConfig().then((config) => {
-      if (mounted.current) setDelegationEnabled(Boolean(config.human_delegation_enabled));
+      if (mounted.current) {
+        setDelegationEnabled(Boolean(config.human_delegation_enabled));
+        setJWTAudience(config.delegation_jwt_audience || "");
+      }
     }).catch(() => { if (mounted.current) setDelegationEnabled(false); });
     const refresh = () => { if (!deciding.current) void load(); };
     window.addEventListener("focus", refresh);
@@ -171,7 +176,8 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
     if (!agentID || issuingDelegation) return;
     setIssuingDelegation(true);
     try {
-      const issued = await issueMCPDelegationToken(agentID);
+      if (credentialFormat === "jwt" && !jwtAudience) return;
+      const issued = await issueMCPDelegationToken(agentID, credentialFormat === "jwt" ? jwtAudience : undefined);
       if (!mounted.current) return;
       setDelegationToken(issued.token);
       setDelegationExpiry(issued.expires_at);
@@ -387,8 +393,13 @@ function TaskReadGrantList({ agentID }: { agentID?: string }) {
       <Alert type="info" showIcon message="Agent 密钥与用户令牌同时校验" description="为指定 Agent 签发 30 分钟内有效的用户令牌。它只用于 MCP 请求，不能登录控制台；退出登录、停用账号或撤销查询权限后立即失效。客户端需分别配置 Authorization: Bearer <Agent Key> 与 X-AgentSQL-User-Authorization: Bearer <用户令牌>。" style={{ marginBottom: 12 }} />
       <Space wrap>
         <AutoComplete style={{ width: 280 }} value={delegationAgentID} onChange={setDelegationAgentID} placeholder="选择或输入 Agent ID" options={agents.map((agent) => ({ value: agent.id, label: `${agent.name} (${agent.id})` }))} filterOption={(input, option) => String(option?.label || "").toLowerCase().includes(input.toLowerCase())} />
+        {jwtAudience && <Select aria-label="令牌格式" style={{ width: 220 }} disabled={issuingDelegation} value={credentialFormat} onChange={setCredentialFormat}
+          options={[{ value: "legacy", label: "常规委托（最长 30 分钟）" }, { value: "jwt", label: "JWT 委托（最长 5 分钟）" }]} />}
         <Button onClick={() => void issueDelegation()} loading={issuingDelegation} disabled={!delegationAgentID.trim()}>签发用户令牌</Button>
       </Space>
+      {credentialFormat === "jwt" && <div style={{ marginTop: 12, overflowWrap: "anywhere" }}>
+        <Typography.Text>目标服务</Typography.Text> <code>{jwtAudience}</code> · <a href="/api/v1/auth/delegation-jwks" target="_blank" rel="noreferrer">查看验签公钥（JWKS）</a>
+      </div>}
       <Space wrap style={{ marginTop: 12 }}>
         <Input.Password style={{ width: 360 }} value={revokeDelegationInput} onChange={(event) => setRevokeDelegationInput(event.target.value)} placeholder="粘贴要撤销的用户令牌" autoComplete="off" />
         <Button danger icon={<StopOutlined />} loading={revokingDelegation} disabled={!revokeDelegationInput.trim()} onClick={() => void revokeDelegation()}>撤销令牌</Button>

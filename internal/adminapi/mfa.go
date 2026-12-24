@@ -36,6 +36,7 @@ func (handler *Handler) authConfig(writer http.ResponseWriter, _ *http.Request) 
 		"mobile_tasks":             !handler.deps.Config.DemoEnabled() && len(handler.deps.Config.MobilePresenceTemplates) > 0,
 		"oidc_enabled":             handler.deps.Config.Auth.OIDC.Enabled,
 		"ldap_enabled":             handler.deps.Config.Auth.LDAP.Enabled,
+		"delegation_jwt_audience":  handler.deps.DelegationJWT.audience(),
 		"human_delegation_enabled": handler.deps.Config.EffectiveMCP().Delegation.RequireHumanToken,
 	}
 	if handler.deps.Config.DemoEnabled() {

@@ -37,16 +37,24 @@ type delegationTokenPayload struct {
 // HumanDelegationVerifier validates a scoped, short-lived AgentSQL token on
 // every MCP request. The token is bound to one Agent and one live human login.
 type HumanDelegationVerifier struct {
+	jwt      *DelegationJWT
 	key      []byte
 	sessions *store.AdminSessionRepository
 	rbac     *rbac.Service
 }
 
-func NewHumanDelegationVerifier(adminTokenKey []byte, sessions *store.AdminSessionRepository, roles *rbac.Service) (*HumanDelegationVerifier, error) {
+func NewHumanDelegationVerifier(adminTokenKey []byte, sessions *store.AdminSessionRepository, roles *rbac.Service, signing ...*DelegationJWT) (*HumanDelegationVerifier, error) {
 	if len(adminTokenKey) == 0 || sessions == nil || roles == nil {
 		return nil, errors.New("human delegation verifier requires a signing key, sessions, and RBAC")
 	}
-	return &HumanDelegationVerifier{key: deriveDelegationKey(adminTokenKey), sessions: sessions, rbac: roles}, nil
+	var issuer *DelegationJWT
+	if len(signing) > 1 {
+		return nil, errors.New("only one delegation JWT issuer is allowed")
+	}
+	if len(signing) == 1 {
+		issuer = signing[0]
+	}
+	return &HumanDelegationVerifier{jwt: issuer, key: deriveDelegationKey(adminTokenKey), sessions: sessions, rbac: roles}, nil
 }
 
 func deriveDelegationKey(adminTokenKey []byte) []byte {
@@ -55,13 +63,16 @@ func deriveDelegationKey(adminTokenKey []byte) []byte {
 	return mac.Sum(nil)
 }
 
-func issueDelegationToken(adminTokenKey []byte, now time.Time, parent tokenPayload, principal rbac.Principal, agentID string) (string, time.Time, error) {
+func issueDelegationToken(adminTokenKey []byte, now time.Time, parent tokenPayload, principal rbac.Principal, agentID string, issuer *DelegationJWT) (string, time.Time, error) {
 	if len(adminTokenKey) == 0 || now.IsZero() || parent.JTI == "" || parent.SessionID == "" ||
 		parent.UserID != principal.UserID || parent.TenantID != principal.TenantID || parent.Username != principal.Username ||
 		!principal.Has(rbac.PermissionQueryExecute) || strings.TrimSpace(agentID) == "" {
 		return "", time.Time{}, ErrInvalidAdminToken
 	}
 	expires := now.Add(delegationTokenLifetime)
+	if issuer != nil {
+		expires = now.Add(jwtLifetime)
+	}
 	if parentExpiry := time.Unix(parent.Expires, 0); parentExpiry.Before(expires) {
 		expires = parentExpiry
 	}
@@ -76,6 +87,10 @@ func issueDelegationToken(adminTokenKey []byte, now time.Time, parent tokenPaylo
 		Purpose: delegationTokenPurpose, JTI: jti, IssuedAt: now.Unix(), Expires: expires.Unix(),
 		UserID: principal.UserID, TenantID: principal.TenantID, Username: principal.Username,
 		AgentID: agentID, ParentJTI: parent.JTI, ParentSID: parent.SessionID,
+	}
+	if issuer != nil {
+		tok, err := issuer.sign(payload)
+		return tok, expires, err
 	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
@@ -129,7 +144,7 @@ func (verifier *HumanDelegationVerifier) Verify(ctx context.Context, token, agen
 		return rbac.Principal{}, ErrInvalidAdminToken
 	}
 	now := time.Now()
-	payload, err := parseDelegationToken(verifier.key, token, now)
+	payload, err := verifier.jwt.parseCredential(verifier.key, token, now)
 	if err != nil || payload.AgentID != agentID {
 		return rbac.Principal{}, ErrInvalidAdminToken
 	}
@@ -162,10 +177,29 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 		return
 	}
 	var input struct {
-		AgentID string `json:"agent_id"`
+		AgentID  string `json:"agent_id"`
+		Format   string `json:"format"`
+		Audience string `json:"audience"`
 	}
 	if err := decodeJSON(writer, request, &input); err != nil || input.AgentID == "" || strings.TrimSpace(input.AgentID) != input.AgentID {
 		handler.fail(writer, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	var issuer *DelegationJWT
+	switch input.Format {
+	case "":
+		if input.Audience != "" {
+			handler.fail(writer, http.StatusBadRequest, "unexpected audience")
+			return
+		}
+	case "jwt":
+		issuer = handler.deps.DelegationJWT
+		if issuer == nil || input.Audience != issuer.resource {
+			handler.fail(writer, http.StatusForbidden, "JWT delegation unavailable for this audience")
+			return
+		}
+	default:
+		handler.fail(writer, http.StatusBadRequest, "invalid delegation format")
 		return
 	}
 	agent, err := handler.deps.Runtime.Store.Agents().Get(request.Context(), input.AgentID)
@@ -173,11 +207,20 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 		handler.fail(writer, http.StatusNotFound, "agent not found")
 		return
 	}
+	if agent.ExpiresAt != nil {
+		if agent.ExpiresAt.Unix() <= time.Now().Unix() {
+			handler.fail(writer, http.StatusForbidden, "agent expired")
+			return
+		}
+		if agent.ExpiresAt.Unix() < parent.Expires {
+			parent.Expires = agent.ExpiresAt.Unix()
+		}
+	}
 	if agent.TaskGrantID != "" && agent.TaskGrantIssuerUserID != principal.UserID {
 		handler.fail(writer, http.StatusForbidden, "forbidden")
 		return
 	}
-	token, expires, err := issueDelegationToken(handler.tokenKey, time.Now().UTC(), parent, principal, agent.ID)
+	token, expires, err := issueDelegationToken(handler.tokenKey, time.Now().UTC(), parent, principal, agent.ID, issuer)
 	if err != nil {
 		handler.internal(writer, err)
 		return
@@ -186,12 +229,18 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 		handler.fail(writer, http.StatusServiceUnavailable, "audit unavailable")
 		return
 	}
-	issuedPayload, err := parseDelegationToken(deriveDelegationKey(handler.tokenKey), token, time.Now().UTC())
+	issuedPayload, err := handler.deps.DelegationJWT.parseCredential(deriveDelegationKey(handler.tokenKey), token, time.Now().UTC())
 	if err != nil {
 		handler.internal(writer, err)
 		return
 	}
-	details, err := json.Marshal(map[string]string{"agent_id": agent.ID, "token_id": issuedPayload.JTI, "expires_at": expires.Format(time.RFC3339)})
+	detail := map[string]string{"agent_id": agent.ID, "token_id": issuedPayload.JTI, "expires_at": expires.Format(time.RFC3339)}
+	if issuer != nil {
+		detail["format"] = "jwt"
+		detail["kid"] = issuer.kid
+		detail["audience"] = issuer.resource
+	}
+	details, err := json.Marshal(detail)
 	if err != nil {
 		handler.internal(writer, err)
 		return
@@ -229,7 +278,7 @@ func (handler *Handler) delegationTokenRevoke(writer http.ResponseWriter, reques
 		return
 	}
 	now := time.Now().UTC()
-	payload, err := parseDelegationToken(deriveDelegationKey(handler.tokenKey), input.Token, now)
+	payload, err := handler.deps.DelegationJWT.parseCredential(deriveDelegationKey(handler.tokenKey), input.Token, now)
 	if err != nil || payload.JTI == "" || payload.UserID != principal.UserID || payload.TenantID != principal.TenantID ||
 		payload.ParentJTI != parent.JTI || payload.ParentSID != parent.SessionID {
 		handler.fail(writer, http.StatusForbidden, "forbidden")

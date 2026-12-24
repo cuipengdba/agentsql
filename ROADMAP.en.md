@@ -14,9 +14,9 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 Provide a server-side example for applications such as MOVO. Bind trusted issuers, audiences, clients and scopes independently per service. Revalidate on user, tenant or service changes. Never pass one service’s token to another. Interoperability requires testing with the application.
 
-## v8.10.7 · Gateway-issued short-lived JWTs and public key rotation (planned)
+## v8.10.7 · Gateway-issued short-lived JWTs and public key rotation
 
-Offer opt-in asymmetric signing and a read-only JWKS for independent verification. Only the gateway holds the signing key. Verify the person, tenant, Agent and target service before issuance and recheck current access at execution. Preserve existing delegation.
+Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL. The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online. [Configure signing, verification and rotation](docs/en/mcp-delegation-jwt.md)
 
 ## v8.10.6 · Linked identities and disablement
 

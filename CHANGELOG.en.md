@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.10.7]
+
+- Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
+- The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
+
 ## [v8.10.6]
 
 - After an administrator confirms existing personal bindings, Q&A checks gateway status at sign-in, session validation and data access checks. Disabling a person in the gateway blocks the next check. Preview local suspensions before applying them in bulk.
