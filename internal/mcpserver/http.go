@@ -271,6 +271,15 @@ func newHTTPHandlerWithRegistry(
 		return nil, nil, fmt.Errorf("create MCP HTTP handler: human delegation verifier is required")
 	}
 	mcpConfig := cfg.EffectiveMCP()
+	bridge, err := newCASBridgeVerifier(mcpConfig.CASBridge, runtime)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create MCP HTTP handler: %w", err)
+	}
+	humanGate := func(next http.Handler) http.Handler {
+		ordinary := humanDelegationMiddleware(mcpConfig.Delegation.RequireHumanToken, resolvedOptions.delegation, next,
+			sqlbotHTTPGate{verifier: resolvedOptions.sqlbot, runtime: runtime})
+		return casBridgeMiddleware(runtime, bridge, next, ordinary)
+	}
 	var oauthVerifier HumanDelegationVerifier
 	if mcpConfig.OAuth.Enabled {
 		oauthVerifier = resolvedOptions.oauth
@@ -321,7 +330,7 @@ func newHTTPHandlerWithRegistry(
 	authenticator := internalauth.NewAuthenticator(runtime.Store.Agents())
 	mcpHandler := authMiddleware(
 		authenticator,
-		humanDelegationMiddleware(mcpConfig.Delegation.RequireHumanToken, resolvedOptions.delegation, mcpSessionIdentityMiddleware(
+		humanGate(mcpSessionIdentityMiddleware(
 			rateMiddleware(
 				registry,
 				recoverMiddleware(
@@ -331,7 +340,7 @@ func newHTTPHandlerWithRegistry(
 					)),
 				),
 			),
-		), sqlbotHTTPGate{verifier: resolvedOptions.sqlbot, runtime: runtime}),
+		)),
 	)
 	// The 2026-07-28 protocol is sessionless and cannot share the legacy
 	// transport handler. Both endpoints share the same per-Agent rate limiter.
@@ -363,11 +372,11 @@ func newHTTPHandlerWithRegistry(
 	})
 	modernMCPHandler := http.NewCrossOriginProtection().Handler(
 		authMiddleware(authenticator,
-			humanDelegationMiddleware(mcpConfig.Delegation.RequireHumanToken, resolvedOptions.delegation, rateMiddleware(registry,
+			humanGate(rateMiddleware(registry,
 				recoverMiddleware(logger,
 					accessLogMiddleware(logger, uniqueModernMetadataMiddleware(modernSDKHandler)),
 				),
-			), sqlbotHTTPGate{verifier: resolvedOptions.sqlbot, runtime: runtime}),
+			)),
 		),
 	)
 	mux := http.NewServeMux()
@@ -392,6 +401,7 @@ func newHTTPHandlerWithRegistry(
 		oauthInner = recoverMiddleware(logger, oauthInner)
 		oauthInner = rateMiddleware(registry, oauthInner)
 		oauthInner = oauthHumanMiddleware(mcpConfig.OAuth, oauthVerifier, oauthInner)
+		oauthInner = casBridgeMiddleware(runtime, nil, nil, oauthInner)
 		oauthInner = oauthAgentAuthMiddleware(mcpConfig.OAuth, authenticator, oauthInner)
 		oauthMCPHandler := http.NewCrossOriginProtection().Handler(oauthInner)
 		mux.Handle(oauthMCPPath, authorizedexecute.SealedHTTP(oauthMCPHandler, authorizedexecute.DefaultLimits.EnvelopeBytes))
@@ -414,7 +424,7 @@ func newHTTPHandlerWithRegistry(
 			writeHTTPError(writer, http.StatusNotFound, "not found")
 		})
 	}
-	return metricsMiddleware(runtime.Metrics, mux), registry, nil
+	return metricsMiddleware(runtime.Metrics, casAssertionRouteGuard(mux)), registry, nil
 }
 
 // expiredSessionSignalMiddleware supplements go-sdk's stateful 404 with a
@@ -514,6 +524,9 @@ func mcpSessionIdentityMiddleware(next http.Handler) http.Handler {
 			userID := agentServerKey(identity.agent)
 			if human, present := delegatedHumanFromContext(ctx); present {
 				userID += "|human:" + human.tenantID + ":" + human.userID
+			}
+			if bridge, present := ctx.Value(casScopeKey{}).(casScope); present {
+				userID += "|cas:" + bridge.session
 			}
 			if binding, present := sqlbotScope(ctx); present {
 				userID += "|sqlbot:" + binding.ID + ":" + strconv.FormatInt(binding.Revision, 10)

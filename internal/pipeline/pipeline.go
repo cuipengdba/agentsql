@@ -26,6 +26,7 @@ import (
 
 // Pipeline is the immutable coordinator for one protected SQL flow.
 type Pipeline struct {
+	bridge            bridgeTarget
 	ports             Ports
 	secret            []byte
 	resolver          *policy.Resolver
@@ -70,6 +71,7 @@ func New(ports Ports, secret []byte, options ...Option) (*Pipeline, error) {
 		}
 	}
 	return &Pipeline{
+		bridge:            configuration.bridge,
 		queryBudgetNonce:  queryBudgetNonce,
 		ports:             ports,
 		secret:            append([]byte(nil), secret...),
@@ -128,6 +130,9 @@ func (pipeline *Pipeline) process(
 			return err
 		}
 		run.agent = &agent
+		if !run.acceptsBridge(ctx, mode) {
+			return &executor.AuthError{Reason: executor.ReasonAgentDenied}
+		}
 		if !run.isDemo() && pipeline.sharedQueryBudget != nil {
 			run.reservation.shared = newSharedReservation(ctx, pipeline, agent)
 		}
@@ -207,6 +212,9 @@ func (pipeline *Pipeline) process(
 			return err
 		}
 		run.storedPolicies = append([]model.Policy(nil), storedPolicies...)
+		if pipeline.IsCASBridgeAgent(run.agent.ID) && (!hasMCPScope(storedPolicies) || len(storedPolicies) != 2) {
+			return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}
+		}
 		if hasMCPScope(storedPolicies) {
 			if _, ok := run.scopedPrincipal(ctx); !ok || mode != runModeProduction {
 				return &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported}

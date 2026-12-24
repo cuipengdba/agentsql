@@ -616,7 +616,7 @@ func newMCPFixture(t *testing.T, level string) *mcpFixture {
 	})
 }
 
-func newMCPFixtureWithOpener(t *testing.T, level string, open func(string) (*store.Store, error)) *mcpFixture {
+func newMCPFixtureWithOpener(t *testing.T, level string, open func(string) (*store.Store, error), options ...pipeline.Option) *mcpFixture {
 	t.Helper()
 	databasePath := filepath.Join(t.TempDir(), "agentsql.db")
 	metadataStore, err := open(databasePath)
@@ -679,7 +679,7 @@ func newMCPFixtureWithOpener(t *testing.T, level string, open func(string) (*sto
 		Audit:          audit.NewRecorder(metadataStore.AuditLogs()),
 		Redactors:      redactors,
 		TaskReadGrants: metadataStore.TaskReadGrants(),
-	}, mcpTestSecret, pipeline.WithObserver(metricsHub))
+	}, mcpTestSecret, append(options, pipeline.WithObserver(metricsHub))...)
 	require.NoError(t, err)
 	runtime := &bootstrap.Runtime{
 		Pipeline: flow, Store: metadataStore, Metrics: metricsHub,

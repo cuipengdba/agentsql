@@ -7,7 +7,7 @@ import type { PolicyView } from "@/api/types";
 
 import { MigrationPreview } from "./MCPMigrationDrawer";
 import {
-  ImportError, canMigrate, migrationTemplate, parseMappingCSV, parseReceipt,
+  ImportError, canMigrate, casMigrationTemplate, migrationTemplate, parseMappingCSV, parseReceipt,
   previewMigration, readMappingFile, submitMigration,
 } from "./mcpMigration";
 
@@ -30,6 +30,15 @@ const checked: MigrationResult = {
   checks: { delegation: true, oauth: false, agent: true, datasource: true, columns: true },
   changes: [{ user_id: "alice", before: "UNSCOPED", after: "staff_id=S001" }],
 };
+const casDraft = { row_filter: "mcp_scope_v1:" + JSON.stringify({
+  tenant_column: "tenant_id", tenant_value: "T01", owner_column: "staff_id",
+  ...parseMappingCSV(casMigrationTemplate),
+}) };
+const casChecked: MigrationResult = {
+  ...checked,
+  checks: { ...checked.checks, delegation: false, cas_bridge: true },
+  changes: [{ user_id: "group:sales-team", before: "DENY", after: "staff_id = 'EMPLOYEE_ID'" }],
+};
 const proof = "1".repeat(64);
 const deny = "mcp_scope_v1:" + JSON.stringify({
   tenant_column: "tenant_id", tenant_value: "T01", owner_column: "staff_id", roles: [], users: [],
@@ -42,6 +51,13 @@ describe("MCP migration CSV", () => {
     const enabled = ["strategy.manage", "role.manage", "user.manage"];
     expect(canMigrate(enabled)).toBe(true);
     for (const grant of enabled) expect(canMigrate(enabled.filter(g => g !== grant))).toBe(false);
+  });
+
+  it("keeps all role rows and no local user or employee data in the CAS template", () => {
+    const roles = parseMappingCSV(migrationTemplate).roles;
+    expect(parseMappingCSV(casMigrationTemplate)).toEqual({ roles, users: [] });
+    expect(roles.map(r => r.scope)).toEqual(["self", "fixed"]);
+    expect(casMigrationTemplate).not.toMatch(/user,|S001|EMPLOYEE_ID/);
   });
 
   it("accepts quoted CSV and a BOM, preserving stable IDs and leading zeroes", () => {
@@ -82,6 +98,56 @@ describe("MCP migration CSV", () => {
 });
 
 describe("MCP migration review", () => {
+  it("applies a gateway-confirmed CAS preview without sending group names or a simulated employee ID", async () => {
+    read.mockResolvedValueOnce({ data: policy, revision: etag });
+    post.mockResolvedValueOnce(casChecked).mockResolvedValueOnce({ ...casChecked, revision: 5, rollback_filter: deny, rollback_proof: proof });
+    const review = await previewMigration(policy, casDraft);
+    const receipt = await submitMigration(review);
+    expect(receipt?.revision).toEqual(5);
+    expect(post.mock.calls.map(([req]) => req.data)).toEqual([
+      { ...casDraft, operation: "preview" }, { ...casDraft, operation: "apply", digest },
+    ]);
+    expect(JSON.stringify(post.mock.calls)).not.toMatch(/cas_bridge|sales-team|EMPLOYEE_ID/);
+  });
+
+  it("rejects malformed, mixed or contradictory CAS previews before submit", async () => {
+    read.mockResolvedValue({ data: policy, revision: etag });
+    for (const patch of [{ cas_bridge: "true" }, { delegation: true }, { oauth: true }]) {
+      post.mockResolvedValueOnce({ ...casChecked, checks: { ...casChecked.checks, ...patch } });
+      await expect(previewMigration(policy, casDraft)).rejects.toThrow();
+    }
+    post.mockResolvedValueOnce({ ...casChecked, changes: checked.changes });
+    await expect(previewMigration(policy, casDraft)).rejects.toThrow();
+    post.mockResolvedValueOnce(casChecked);
+    await expect(previewMigration(policy, draft)).rejects.toThrow();
+    post.mockResolvedValueOnce({ ...casChecked, ready: false, issues: [{ code: "cas_users_forbidden" }] });
+    await expect(submitMigration(await previewMigration(policy, draft))).rejects.toThrow();
+    expect(post.mock.calls.every(([r]) => r.data.operation === "preview")).toBe(true);
+  });
+
+  it("shows external groups only for a gateway-reported CAS channel, with actionable errors", () => {
+    const denied = { ...casChecked, ready: false,
+      issues: ["cas_users_forbidden", "cas_role_unmapped", "cas_role_unavailable", "cas_scope_unavailable"].map(code => ({ code })) };
+    const zh = renderToStaticMarkup(<MigrationPreview result={denied} dialect="mysql" locale="zh-CN" />);
+    const en = renderToStaticMarkup(<MigrationPreview result={denied} dialect="postgres" locale="en-US" />);
+    expect(zh).toContain("外部组范围对照");
+    expect(zh).toContain("仅含角色行");
+    expect(zh).toContain("多个组映射到冲突范围");
+    expect(en).toContain("External group scope comparison");
+    expect(en).toContain("roles-only CSV");
+    expect(en).toContain("trusted application group");
+    expect(en).toContain("query.execute");
+    expect(en).toContain("dedicated read-only Agent");
+    expect(en).not.toMatch(/[\u3400-\u9fff]/);
+    for (const preview of [zh, en]) {
+      expect(preview).toContain("EMPLOYEE_ID");
+      expect(preview).toContain("<code>sales-team</code>");
+      expect(preview).not.toMatch(/用户 ID|User ID|OAuth|delegation/);
+    }
+    const local = renderToStaticMarkup(<MigrationPreview result={checked} locale="en-US" dialect="postgres" />);
+    expect(local).not.toContain("CAS bridge");
+    expect(local).toContain("User ID");
+  });
   it.each(["public.orders", "orders"])("checks the ETag and preserves %s through preview, apply and rollback", async object_name => {
     const grant = { ...policy, object_name };
     read.mockResolvedValueOnce({ data: grant, revision: etag });

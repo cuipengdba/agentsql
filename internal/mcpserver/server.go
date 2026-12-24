@@ -49,7 +49,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		return nil, fmt.Errorf("create MCP server: runtime is incomplete")
 	}
 	agent, err := auth.NewAuthenticator(options.Runtime.Store.Agents()).Authenticate(ctx, options.APIKey)
-	if err != nil {
+	if err != nil || options.Runtime.Pipeline.IsCASBridgeAgent(agent.ID) {
 		return nil, fmt.Errorf("create MCP server: authentication failed")
 	}
 	serverVersion := strings.TrimSpace(options.Version)
@@ -123,6 +123,10 @@ func buildBoundServerWithOptions(
 		apiKey:    plainKey,
 		logger:    logger,
 		schemaFor: runtime.ListDatasourceSchema,
+	}
+	if runtime.Pipeline.IsCASBridgeAgent(agent.ID) {
+		registerCASQuery(sdkServer, handlers)
+		return &Server{sdk: sdkServer, handlers: handlers}, nil
 	}
 	registerTools(sdkServer, handlers)
 	// A task grant is a single-query capability. Excluding every other tool at

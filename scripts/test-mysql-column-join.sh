@@ -52,5 +52,6 @@ AGENTSQL_MYSQL_IDENTITY_E2E=1 AGENTSQL_MYSQL_JOIN_E2E=1 AGENTSQL_TEST_MYSQL_FIXT
 
 scope_log=$(mktemp)
 trap 'rm -f "$scope_log"; docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
-AGENTSQL_MYSQL_SCOPE_E2E=1 go test -v ./internal/adminapi -run '^TestMySQLMCPScopeRealServer$' -count=1 -timeout 4m | tee "$scope_log"
+AGENTSQL_MYSQL_SCOPE_E2E=1 go test -v ./internal/adminapi -run '^(TestMySQLMCPScopeRealServer|TestCASBridgeMySQLRealServer)$' -count=1 -timeout 6m | tee "$scope_log"
 grep -q '^--- PASS: TestMySQLMCPScopeRealServer ' "$scope_log"
+grep -q '^--- PASS: TestCASBridgeMySQLRealServer ' "$scope_log"

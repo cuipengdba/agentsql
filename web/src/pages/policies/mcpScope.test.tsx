@@ -5,10 +5,10 @@ import { request, requestWithRevision } from "@/api/client";
 import type { PolicyView } from "@/api/types";
 
 import { submitPolicyChanges } from "./commit";
-import { canEditScope, isScopeFilter, parseScope, previewScope, scopeError, scopeLabel, scopePolicyError, scopeRoleOptions, scopeTargetError, scopeUpdate } from "./mcpScope";
+import { canEditScope, isScopeFilter, parseScope, previewCASScope, previewScope, scopeError, scopeLabel, scopePolicyError, scopeRoleOptions, scopeTargetError, scopeUpdate } from "./mcpScope";
 import type { ScopeRule } from "./mcpScope";
 import { ScopePreview } from "./MCPScopeEditor";
-import { MCPScopeHelp, MySQLScopeColumns } from "./MCPScopeHelp";
+import { CASBridgeHelp, MCPScopeHelp, MySQLScopeColumns } from "./MCPScopeHelp";
 
 vi.mock("@/api/client", () => ({ request: vi.fn(), requestWithRevision: vi.fn() }));
 
@@ -184,6 +184,48 @@ describe("MCP row scope editor", () => {
     expect(en).not.toMatch(/ACME|E101|E102|SELECT/);
     expect(read).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("keeps CAS employee simulation separate from gateway user mappings and sent policy fields", async () => {
+    const unmapped = { ...rule, users: [] };
+    const employee = "EMP_007";
+    expect(previewCASScope(unmapped, employee, ["sales"])).toEqual({ rows: [tenant, { column: "owner_id", value: employee }] });
+    expect(previewCASScope(unmapped, employee, ["east"])).toEqual({ rows: [tenant, east] });
+    expect(previewCASScope(unmapped, employee, ["sales", "east"])).toHaveProperty("reason");
+    expect(previewCASScope(unmapped, employee, ["unmatched"])).toHaveProperty("reason");
+    expect(previewCASScope(unmapped, employee, ["invalid role"])).toHaveProperty("reason");
+    for (const invalid of ["", "A B", "a@example", "x".repeat(65)])
+      expect(previewCASScope(unmapped, invalid, ["sales"])).toHaveProperty("reason");
+    expect(previewCASScope(rule, employee, ["sales"])).toHaveProperty("reason");
+    expect(previewCASScope(rule, employee, ["east"])).toHaveProperty("reason");
+    expect(previewScope(unmapped, employee, ["sales"])).toEqual({ reason: "仅本人模式缺少用户映射，拒绝查询。" });
+    expect(previewScope(rule, "staff:alice", ["sales"])).toEqual({ rows: [tenant, { column: "owner_id", value: "E101" }] });
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+
+    const after = scopeUpdate(row, scope, unmapped)!;
+    expect(parseScope(after.row_filter!)).toEqual(unmapped);
+    expect(scopeUpdate({ ...row, object_name: "orders" }, mysql, unmapped)?.row_filter).toBe(after.row_filter);
+    read.mockResolvedValueOnce({ data: row, revision });
+    write.mockResolvedValueOnce({ ...row, ...after, revision: 5 });
+    const saved = await submitPolicyChanges([{ id: row.id, kind: "update", before: row, after }], scope, () => true);
+    expect(saved?.receipts[0].state).toEqual("submitted");
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "PUT", data: after, headers: { "If-Match": revision } }));
+    expect(JSON.stringify(write.mock.calls)).not.toMatch(/EMP_007|employee_id|cas_bridge|groups/);
+  });
+
+  it("explains CAS sign-in, role mapping and the empty users requirement in both languages", () => {
+    const zh = renderToStaticMarkup(<CASBridgeHelp locale="zh-CN" />);
+    const en = renderToStaticMarkup(<CASBridgeHelp locale="en-US" />);
+    expect(zh).toContain("不要转发 CAS 票据");
+    expect(zh).toContain("仅由受信后台");
+    expect(zh).toContain("用户映射留空");
+    for (const page of [zh, en]) expect(page).toMatch(/mcp\.cas_bridge[\s\S]*employee_id/);
+    expect(en).toContain("Never paste keys");
+    expect(en).not.toMatch(/[\u3400-\u9fff]/);
+    const incompatible = renderToStaticMarkup(<ScopePreview rule={rule} userID="EMP_007" roles={["sales"]} locale="en-US" simulateCAS />);
+    expect(incompatible).toContain("empty user mapping list");
+    expect(incompatible).not.toMatch(/E101|EMP_007/);
   });
 
   it("honors the existing conditional PUT and DELETE contract without exposing mappings in receipts", async () => {

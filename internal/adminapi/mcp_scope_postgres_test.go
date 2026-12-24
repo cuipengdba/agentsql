@@ -470,6 +470,10 @@ type scopeMCPReply struct {
 }
 
 func queryMCPScope(ctx context.Context, server *httptest.Server, apiKey, token, datasource, sql string, oauth bool) scopeMCPReply {
+	return queryMCPScopeWithHeader(ctx, server, apiKey, token, datasource, sql, oauth, "X-AgentSQL-User-Authorization")
+}
+
+func queryMCPScopeWithHeader(ctx context.Context, server *httptest.Server, apiKey, token, datasource, sql string, oauth bool, header string) scopeMCPReply {
 	const version = "2026-07-28"
 	payload, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{
 		"name": "query", "arguments": map[string]string{"datasource_id": datasource, "sql": sql},
@@ -496,7 +500,7 @@ func queryMCPScope(ctx context.Context, server *httptest.Server, apiKey, token, 
 	} else {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		if token != "" {
-			req.Header.Set("X-AgentSQL-User-Authorization", "Bearer "+token)
+			req.Header.Set(header, "Bearer "+token)
 		}
 	}
 	req.Header.Set("Content-Type", "application/json")

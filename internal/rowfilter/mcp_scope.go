@@ -118,7 +118,22 @@ func ParseMCPScope(filter string) (*MCPScope, error) {
 // using the bound physical column, never an output alias.
 type ScopeTerm struct{ Column, Value string }
 
-// Terms receives only a verified local principal. Equal grants collapse.
+// WithVerifiedEmployee returns a per-request mapping. A bridge policy may
+// never override an administrator's explicit per-person restrictions.
+func (c *MCPScope) WithVerifiedEmployee(userID, employee string) (*MCPScope, error) {
+	if c == nil || len(c.Users) != 0 || !scopeID.MatchString(userID) || !scopeValue.MatchString(employee) {
+		return nil, ErrUnsupported
+	}
+	current := *c
+	current.Users = append(current.Users, struct {
+		UserID   string `json:"user_id"`
+		Value    string `json:"value"`
+		Restrict bool   `json:"restrict,omitempty"`
+	}{userID, employee, false})
+	return &current, nil
+}
+
+// Terms receives only a verified principal. Equal grants collapse.
 // Neither a second role nor an employee mapping can widen the selected scope.
 func (c *MCPScope) Terms(userID string, roleIDs []string) ([]ScopeTerm, error) {
 	if c == nil || !scopeID.MatchString(userID) {

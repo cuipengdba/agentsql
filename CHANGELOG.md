@@ -2,6 +2,11 @@
 
 **语言 / Language:** [简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
 
+## [v8.10.5]
+
+- 员工继续登录原系统。应用后台用私钥签发短期身份证明，智盾用公钥验签，按工号与岗位映射限制 MySQL 或 PostgreSQL 单表查询。仅通过此入口查询的员工无需逐个创建智盾或问数账号。
+- 默认关闭。请使用专用只读 Agent，核实 CAS 会话和在职状态。仅传用户名、角色请求头或 CAS 票据无法授权。
+
 ## [v8.10.4]
 
 - 同一条订单查询，销售只看本人订单，经理只看授权区域。智盾核验 HTTP MCP 用户身份，在 MySQL 或 PostgreSQL 单表查询中加入行限制。在「权限」里导入 CSV，逐人预览变更，提交后可用回执回退。 [导入模板与回退步骤](docs/mcp-row-access.md) · [切换身份看示例](https://agentsql.cn/guide/mcp-rows/)

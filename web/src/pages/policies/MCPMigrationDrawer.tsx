@@ -9,14 +9,18 @@ import type { PolicyView } from "@/api/types";
 import type { AppLocale } from "@/i18n/locale";
 
 import { MySQLScopeColumns } from "./MCPScopeHelp";
-import { ImportError, migrationTemplate, parseMappingCSV, parseReceipt, previewMigration, readMappingFile, submitMigration } from "./mcpMigration";
+import { ImportError, casMigrationTemplate, migrationTemplate, parseMappingCSV, parseReceipt, previewMigration, readMappingFile, submitMigration } from "./mcpMigration";
 import type { Draft, Receipt, Review } from "./mcpMigration";
 import { parseScope, scopeError, scopeTranslate, scopeUpdate } from "./mcpScope";
 import type { ScopeRule, ScopeTarget } from "./mcpScope";
 
 const full = { width: "100%" };
 const issueMessages = new Map([
-  ["identity_unavailable", "请先启用人员委托或配置 MCP OAuth。仅共享 Agent Key 无法识别实际用户。"],
+  ["identity_unavailable", "请核对人员委托、MCP OAuth 或 CAS 桥接配置。仅共享 Agent Key 无法识别实际用户。"],
+  ["cas_users_forbidden", "CAS 专用策略不能包含用户映射。请使用仅含角色行的 CSV，并复核原策略。"],
+  ["cas_role_unmapped", "请管理员在 CAS 桥接配置中将受信业务组映射到该网关角色 ID。"],
+  ["cas_role_unavailable", "请核对本租户的 CAS 映射角色。仅允许具有 query.execute 单一权限的角色。"],
+  ["cas_scope_unavailable", "请核对 CAS 桥接绑定的租户、专用只读 Agent、数据源和行范围。"],
   ["agent_unavailable", "请核对专用只读 Agent 的状态、租户与有效期。"],
   ["datasource_unavailable", "请核对当前租户的数据源和默认数据库。"],
   ["columns_unavailable", "请核对表和列绑定，并为过滤条件中的列配置引用权限。"],
@@ -34,20 +38,24 @@ const issueMessages = new Map([
 export function MigrationPreview({ result, locale, dialect }: { result: MigrationResult; locale: AppLocale; dialect: ScopeTarget["dialect"] }) {
   const tr = scopeTranslate(locale);
   const { checks, changes, issues } = result;
+  const cas = checks.cas_bridge === true || issues.some(issue => issue.code.startsWith("cas_"));
   const scopeText = (value: string) => value === "DENY" ? <Tag color="error">{tr("拒绝查询")}</Tag>
     : value === "UNSCOPED" ? <Tag color="warning">{tr("未设置按人过滤")}</Tag> : <code>{value}</code>;
   const check = (ok: boolean, label: string) => <Tag color={ok ? "success" : "error"}>{tr(label)} · {tr(ok ? "通过" : "待处理")}</Tag>;
   return <Space direction="vertical" style={full} size={12}>
     <strong>{tr("MCP 身份接入检查")}</strong>
     <Space wrap size={[2, 6]}>
-      {check(checks.delegation || checks.oauth, "人员身份")}
+      {cas ? check(checks.cas_bridge === true, "CAS 桥接") : check(checks.delegation || checks.oauth, "人员身份")}
       {check(checks.agent, "专用只读 Agent")}
       {check(checks.datasource, dialect === "mysql" ? "MySQL 数据源" : "PostgreSQL 数据源")}
       {check(checks.columns, "列授权")}
     </Space>
     <div>
-      {checks.delegation && <p>{tr("人员委托已启用。每次请求携带 Agent Key 和该用户针对本 Agent 的委托令牌。")}</p>}
-      {checks.oauth && <p>{tr("MCP OAuth 已启用。请向 /mcp/oauth 传递该资源的人员访问令牌和 Agent Key。")}</p>}
+      {cas ? <p>{tr("按外部组预览。EMPLOYEE_ID 代表运行时验签后的工号。若同一用户的多个组映射到冲突范围，网关会拒绝查询。")}</p>
+      : <>
+        {checks.delegation && <p>{tr("人员委托已启用。每次请求携带 Agent Key 和该用户针对本 Agent 的委托令牌。")}</p>}
+        {checks.oauth && <p>{tr("MCP OAuth 已启用。请向 /mcp/oauth 传递该资源的人员访问令牌和 Agent Key。")}</p>}
+      </>}
       {tr("此处检查网关配置与映射，不验证客户端持有的令牌，也不执行 SQL。请分别用真实账号试查并核对审计记录。")}
     </div>
     {!result.ready && <Alert type="warning" showIcon message={tr("检查未通过，无法提交。")}
@@ -57,11 +65,12 @@ export function MigrationPreview({ result, locale, dialect }: { result: Migratio
             ? "请核对 MySQL 列授权登记、过滤列类型和业务值格式。"
             : issueMessages.get(code) || "请复核配置及当前账号的管理权限。")}</li>)}
       </ul>} />}
-    <strong>{tr("人员范围对照")} · {changes.length}</strong>
+    <strong>{tr(cas ? "外部组范围对照" : "人员范围对照")} · {changes.length}</strong>
     <Table size="small" dataSource={changes} rowKey="user_id" style={{ overflowWrap: "anywhere" }}
       pagination={{ pageSize: 8, hideOnSinglePage: true, showSizeChanger: false }} scroll={{ x: 540 }}
       columns={[
-        { title: tr("用户 ID"), dataIndex: "user_id", width: "22%" },
+        { title: tr(cas ? "外部组" : "用户 ID"), dataIndex: "user_id", width: "22%",
+          render: (value: string) => <code>{cas ? value.replace(/^group:/, "") : value}</code> },
         { title: tr("变更前"), dataIndex: "before", render: scopeText },
         { title: tr("变更后"), dataIndex: "after", render: scopeText },
       ]} />
@@ -195,12 +204,15 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
           : "请刷新策略并用不同账号核对查询结果和审计记录。")} />
       : existing === null ? <Alert type="error" showIcon message={tr("无法识别规则格式，请刷新并核对策略版本。")} />
       : <>
-        <Alert type="info" showIcon message={tr("按当前租户的用户和角色 ID 匹配，仅更新本条行过滤。")}
-          description={tr("CSV 在本地解析。预览会把完整映射发给网关复核，不创建用户或授予角色。请勿上传令牌、密码或 SQL。")} />
+        <Alert type="info" showIcon message={tr("CSV 在本地解析。预览会把完整映射发给网关复核，不创建用户或授予角色。请勿上传令牌、密码或 SQL。")}
+          description={tr("CAS 桥接请用角色模板，仅填写已映射的网关角色 ID 和范围，不填用户行或真实工号。模板不会启用 CAS，须由管理员配置并通过网关预览。")} />
         {target.dialect === "mysql" && <MySQLScopeColumns locale={locale} />}
         <Space wrap>
           <Button icon={<DownloadOutlined />} onClick={() => download("agentsql-mcp-mapping.csv", migrationTemplate, "text/csv;charset=utf-8")}>
             {tr("下载 CSV 模板")}
+          </Button>
+          <Button icon={<DownloadOutlined />} onClick={() => download("agentsql-mcp-cas-roles.csv", casMigrationTemplate, "text/csv;charset=utf-8")}>
+            {tr("下载 CAS 角色模板")}
           </Button>
           <input ref={csv} hidden type="file" accept=".csv" onChange={event => {
             const file = event.target.files?.[0]; event.target.value = ""; if (file) upload(file, "csv");
@@ -218,7 +230,9 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
             <summary style={{ cursor: "pointer" }}>{tr("如何填写 CSV 模板")}</summary>
             <p>{tr("使用 UTF-8 逗号分隔文件，最多 64 KiB。请替换全部示例行。每条规则最多 32 个角色、128 个用户，编码后不超过 16 KiB。")}</p>
             <p>{tr("role 行填写角色 ID 和范围。self 仅本人，fixed 同时填写 column 和 value。")}</p>
-            <p>{tr("user 行填写用户 ID 与工号 value。restrict 填 true 时，固定范围内也仅限本人，填 false 时保持原角色范围。")}</p>
+            <p>{tr("CAS 角色模板仅含 role 行。self 按验签工号过滤，fixed 按管理员指定的列和值过滤。不要上传密钥、CAS 票据、断言或真实用户数据。")}</p>
+            <pre style={{ whiteSpace: "pre-wrap" }}>{casMigrationTemplate}</pre>
+            <p>{tr("普通模板可另填 user 行。请填写用户 ID 与工号 value。restrict 填 true 时，固定范围内也仅限本人，填 false 时保持原角色范围。")}</p>
             <pre style={{ whiteSpace: "pre-wrap" }}>{migrationTemplate}</pre>
           </details>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
@@ -232,7 +246,9 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
         {problem && <Alert type="error" showIcon message={problem} />}
         {review && <MigrationPreview result={review.result} locale={locale} dialect={target.dialect} />}
         {review?.result.ready && <Checkbox disabled={blocked} checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>
-          {tr("已核对目标表与人员范围。提交将替换整条按人过滤，未保留的映射将被移除，可能扩大访问范围。")}
+          {tr(review.result.checks.cas_bridge
+            ? "已核对目标表和外部组范围。提交将替换本条按人过滤，移除限制可能扩大访问范围。"
+            : "已核对目标表与人员范围。提交将替换整条按人过滤，未保留的映射将被移除，可能扩大访问范围。")}
         </Checkbox>}
       </>}
     </Space>

@@ -60,6 +60,7 @@ func (in *migrationInput) UnmarshalJSON(raw []byte) error {
 }
 
 type migrationChecks struct {
+	CASBridge  bool `json:"cas_bridge,omitempty"`
 	Delegation bool `json:"delegation"`
 	OAuth      bool `json:"oauth"`
 	Agent      bool `json:"agent"`
@@ -152,7 +153,20 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 			checks := &result.Checks
 			checks.Delegation = cfg.Delegation.RequireHumanToken && h.deps.Config.Server.ConsoleEnabled
 			checks.OAuth = cfg.OAuth.Enabled && cfg.OAuth.TenantID == actor.TenantID
-			if !checks.Delegation && !checks.OAuth {
+			cas := cfg.CASBridge
+			bridge := cas.Enabled && cas.AgentID == s.Agent.ID
+			if bridge {
+				checks.CASBridge = checks.Delegation && cas.TenantID == actor.TenantID && cas.DatasourceID == s.Datasource.ID
+				checks.Delegation, checks.OAuth = false, false
+				if !checks.CASBridge {
+					result.issue("cas_scope_unavailable", "")
+					if write {
+						return out, errMigrationConflict
+					}
+					return out, nil
+				}
+			}
+			if !bridge && !checks.Delegation && !checks.OAuth {
 				result.issue("identity_unavailable", "")
 			}
 			a := s.Agent
@@ -174,6 +188,10 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 			} else {
 				if s.DirectoryLimit {
 					result.issue("directory_limit", "")
+				} else if bridge {
+					if err := result.reviewCAS(actor, s, proposal, cas.GroupRoleMap); err != nil {
+						return out, err
+					}
 				} else if err := result.reviewPeople(actor, s, proposal, checks.Delegation); err != nil {
 					return out, err
 				}
@@ -200,8 +218,12 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 				}
 				return out, nil
 			}
-			result.Digest = h.migrationProof("review", actor.TenantID, actor.UserID, restore, in.RowFilter, s.Policies, s.Users, s.Roles, s.Assigned,
-				a.UpdatedAt, a.Credential, a.AccessCeiling, s.Datasource.UpdatedAt, result.Checks, result.Changes)
+			material := []any{actor.TenantID, actor.UserID, restore, in.RowFilter, s.Policies, s.Users, s.Roles, s.Assigned,
+				a.UpdatedAt, a.Credential, a.AccessCeiling, s.Datasource.UpdatedAt, result.Checks, result.Changes}
+			if bridge {
+				material = append(material, cas)
+			}
+			result.Digest = h.migrationProof("review", material...)
 			if result.Digest == "" || write && !hmac.Equal([]byte(result.Digest), []byte(in.Digest)) {
 				return out, errMigrationConflict
 			}
