@@ -8,6 +8,8 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Link gateway and Q&A account status](CHATBI-DIRECTORY.md) · The v8.10.6 development branch can link existing personal database connectors to gateway identities, check their status online, and preview bulk suspensions before applying them. Q&A workspace membership and data grants remain separate.
 
+[Configure keys, group mappings and headers](mcp-cas-bridge.md) · Employees keep their existing sign-in. The application backend signs a short-lived assertion. AgentSQL verifies it with a public key and filters single-table MySQL or PostgreSQL reads by employee ID and mapped groups. This path needs no individual gateway or Q&A accounts.
+
 ## Installation and startup
 
 Verify release signatures through a trusted channel, extract the Linux package for your architecture, and run from the package directory:

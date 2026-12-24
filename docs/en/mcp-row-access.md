@@ -4,7 +4,7 @@
 
 **AgentSQL v8.10.4 supports row filtering by user.** For supported single-table MySQL and PostgreSQL queries, the application forwards verifiable user credentials. The gateway verifies the user’s identity and effective roles, then adds the configured row filters to the query. A client-supplied `X-Role: manager` header, a department name or a model-generated condition cannot grant access.
 
-The proposed v8.10.5 [trusted CAS application integration](mcp-cas-bridge.md) works with existing authenticated sessions without individual user provisioning. On v8.10.4 use delegation or OAuth below.
+The v8.10.5 [trusted CAS application integration](mcp-cas-bridge.md) works with existing authenticated sessions without individual user provisioning. On v8.10.4 use delegation or OAuth below.
 
 Users can share one read-only Agent for the same orders table. Administrators manage access centrally, so developers can use one query endpoint for all roles. The integration effort depends on whether your system can forward credentials for each user and whether your tables have reliable tenant, employee or region fields. If you only have a shared key, set up user authentication first.
 
