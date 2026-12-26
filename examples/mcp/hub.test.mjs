@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createHash, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
-import { createHub } from './hub.mjs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { checkHubServices, createHub } from './hub.mjs';
 
 const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
 const gateways = [pair(), pair()];
@@ -158,4 +161,99 @@ test('only configured HTTPS origins and independent secret references', () => {
     assert.throws(() => createHub({ services: [{ ...binding('a'), origin }] }), /binding/);
   }
   assert.throws(() => createHub({ services: [binding('a'), { ...binding('b'), secretRef: 'key-a' }] }), /binding/);
+});
+
+const checkScript = fileURLToPath(new URL('./check-hub.mjs', import.meta.url));
+function cli(input, exitCode, expected, args = []) {
+  const child = spawnSync(process.execPath, [checkScript, ...args], {
+    input, encoding: 'utf8', env: {}, timeout: 10000, windowsHide: true,
+  });
+  assert.ifError(child.error);
+  assert.equal(child.status, exitCode);
+  assert.equal(child.stderr, '');
+  assert.equal(child.stdout, JSON.stringify(expected) + '\n');
+}
+
+test('offline check and runtime accept the same three profiles without I/O or resolvers', t => {
+  const raw = readFileSync(new URL('./hub.example.json', import.meta.url));
+  const services = JSON.parse(raw);
+  const unexpected = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected fetch'));
+  const resolver = t.mock.fn(() => assert.fail('unexpected resolver'));
+  for (const profiles of [services, [
+    { ...binding('orders'), origin: 'https://127.0.0.1:8443', gatewayIssuer: 'https://id.example.org/issuer' },
+    { ...binding('inventory', 'east', 'direct'), audience: 'urn:agentsql:orders' },
+    { ...binding('reports', 'east', 'delegation'), enabled: false },
+  ]]) {
+    assert.deepEqual(checkHubServices(profiles), []);
+    assert.equal(typeof createHub({ services: profiles, resolveSession: resolver,
+      resolveSecrets: resolver, isEnabled: resolver, audit: resolver }), 'function');
+  }
+  assert.equal(unexpected.mock.callCount(), 0);
+  assert.equal(resolver.mock.callCount(), 0);
+  cli(raw, 0, [{ index: 0, code: 'ok' }]);
+});
+
+test('both paths reject unsafe and inconsistent bindings without echoing fields or values', () => {
+  const b = binding('redacted');
+  const rows = [
+    ['entry', null], ['entry', []], ['entry', 'redacted'],
+    ['field', { agentKey: 'private-agent-key' }], ['field', { privateKey: 'private-app-key' }],
+    ['field', { exchange_audience: 'https://redacted.example.org/wrong' }],
+    ['field', { headers: { Authorization: 'private-authorization' } }],
+    ['field', { path: '/mcp' }], ['field', { ['__proto__']: 'private-value' }],
+    ['name', { name: 'two words' }], ['enabled', { enabled: 'yes' }],
+    ['mode', { mode: 'unknown' }], ['scope', { scope: 'write' }],
+    ['binding', { agent_id: '../profile' }], ['binding', { tenant_id: {} }],
+    ['binding', { datasource_id: null }], ['secret_ref', { secretRef: '/secret/file' }],
+    ['gateway_issuer', { gatewayIssuer: null }], ['issuer', { issuer: 'http://portal.example.org' }],
+    ['client_id', { client_id: '' }], ['kid', { kid: 1 }],
+    ['audience', { mode: 'direct', audience: null }],
+    ['audience', { mode: 'direct', audience: 'http://insecure.example.org' }],
+    ['audience', { mode: 'direct', audience: '/mcp' }],
+    ['audience', { mode: 'direct', audience: 'x'.repeat(257) }],
+    ['audience', { audience: 'urn:agentsql:orders' }],
+    ['audience', { mode: 'delegation', audience: 'https://user:private@example.org/mcp' }],
+    ['exchange_audience', { audience: b.origin + '/api/v1/auth/cas-exchange' }],
+    ['exchange_audience', { origin: 'https://[::1]:8443' }],
+    ...['http://a.example.org', 'https://a.example.org/', 'https://a.example.org/base',
+      'https://u:private@a.example.org', 'https://a.example.org?', 'https://a.example.org#',
+      'https://a.example.org/../', 'https://a.example.org\n', 'https://a.example.org:443',
+      { toString: 'private-error' }].map(origin => ['origin', { origin }]),
+  ];
+  const services = rows.map(([code, patch]) => code === 'entry' ? patch : { ...b, ...patch });
+  const expected = rows.map(([code], i) => ({ index: i + 1, code }));
+  assert.deepEqual(checkHubServices(services), expected);
+  for (const service of services) assert.throws(() => createHub({ services: [service] }), /^Error: binding$/);
+  cli(JSON.stringify(services), 1, expected);
+  let touched = false;
+  const secret = { ...b, get privateKey() { touched = true; } };
+  assert.throws(() => createHub({ services: [secret] }), /binding/);
+  assert.equal(touched, false);
+});
+
+test('duplicates are reported by one-based index, including disabled entries', () => {
+  const services = [binding('sales'), { ...binding('stock'), name: 'sales', enabled: false },
+    { ...binding('finance'), secretRef: 'key-sales' }, binding('sales')];
+  const issues = [{ index: 2, code: 'duplicate_name' }, { index: 3, code: 'duplicate_secret_ref' },
+    { index: 4, code: 'duplicate_name' }, { index: 4, code: 'duplicate_secret_ref' }];
+  assert.deepEqual(checkHubServices(services), issues);
+  assert.throws(() => createHub({ services }), /binding/);
+  cli(JSON.stringify(services), 1, issues);
+});
+
+test('CLI limits bytes and item count, checks UTF-8, and reports only fixed file codes', () => {
+  const services = Array.from({ length: 128 }, (_, n) => binding('service-' + n));
+  const full = JSON.stringify(services).padEnd(256 * 1024);
+  cli(full, 0, [{ index: 0, code: 'ok' }]);
+  cli(full + ' ', 2, [{ index: 0, code: 'size' }]);
+  for (const input of [{ private: 'hidden' }, [], [...services, binding('extra')]]) {
+    assert.throws(() => createHub({ services: input }), /binding/);
+    cli(JSON.stringify(input), 2, [{ index: 0, code: 'list' }]);
+  }
+  for (const input of ['', '["private-error"', '{"token":"hidden"}[]',
+    Buffer.from([0x5b, 0x22, 0xff, 0x22, 0x5d])]) {
+    cli(input, 2, [{ index: 0, code: 'format' }]);
+  }
+  cli('[{"name":"first","na\\u006de":"second"}]', 2, [{ index: 0, code: 'duplicate_field' }]);
+  cli('[]', 2, [{ index: 0, code: 'format' }], ['private-path']);
 });
