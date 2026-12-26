@@ -9,6 +9,7 @@ import { agentLevelMeta, configLabel } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { formatDateTime, httpStatus } from "../config/utils";
+import { MCPIdentityCard } from "./MCPIdentityCard";
 import { matchesReviewTarget, parseTableTarget, TablePolicyReview, TableTargetInput, tableReviewError } from "./TablePolicyReview";
 
 type AccessMode = AgentAccessSettings["mode"];
@@ -172,8 +173,9 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
       description={byTable ? tableReviewError(failure, tr) : tr("权限快照无法读取，请检查权限、资源状态或策略规模。", "Check your permissions, resource status, or the size of the policy inventory.")} />}
     {view && <>
       <Typography.Text type="secondary">{tr("读取时间", "Read at")} {formatDateTime(view.read_at)} · {view.dialect}</Typography.Text>
+      <MCPIdentityCard review={view.mcp_identity} locale={locale} dialect={view.dialect} />
       {byTable && view.table_match ? <TablePolicyReview match={view.table_match} policies={view.policies} tr={tr} /> :
-        <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />}
+        sql.trim() && <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />}
       <Assessment value={view.current} title={tr("当前权限快照", "Current access snapshot")} tr={tr} />
       {view.proposed && <Assessment value={view.proposed} title={tr("预览上限", "Proposed ceiling")} tr={tr} />}
       <Collapse items={[

@@ -166,6 +166,7 @@ func TestMySQLMCPScopeRealServer(t *testing.T) {
 		policyRequest(http.MethodPost, "", "", bad, 422)
 	}
 	post("policies", root, scoped, "id")
+	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "delegation", true)
 	policyRequest(http.MethodDelete, "/"+columnsID, etag(columnsID), nil, 409)
 	const rows = "SELECT order_id FROM app.scope_orders WHERE status = 'paid' OR status = 'shipped' ORDER BY scope_orders.order_id LIMIT 20"
 	for _, sql := range []string{rows, "SELECT order_id FROM scope_orders LIMIT 20"} {

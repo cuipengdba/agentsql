@@ -18,7 +18,7 @@ interface Counts { datasources: number; agents: number; policies: number }
 
 const actions = [
   { path: "/datasources", label: "配置数据源", detail: "使用最小权限的数据库账号，保存后先测试连接。" },
-  { path: "/agents", label: "创建 Agent", detail: "先选只读级别；API Key 只显示一次，请安全保存。" },
+  { path: "/agents", label: "创建 Agent", detail: "选择只读级别并保存一次性显示的 API Key。接入 MCP-Hub 时，在「有效权限」中选库，读取快照检查人员身份配置。" },
   { path: "/policies", label: "授予最小权限", detail: "只允许目标 Agent 读取需要的库、表和列，敏感列按策略脱敏。" },
   { path: "/audit", label: "核对审计", detail: "从真实 MCP 客户端发起允许与拒绝请求，然后核对 Agent、数据源及决策记录。" },
 ];

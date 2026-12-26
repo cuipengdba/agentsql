@@ -254,6 +254,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		}
 		t.Fatal("missing query audit")
 	}
+	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "direct", false)
 	alice := func() string { return sign("sampleAlice", "E101", "sales") }
 	check("", 401, "")
 	check("sampleAlice", 401, "")
@@ -272,6 +273,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	require.Contains(t, preview.Changes[1].After, "EMPLOYEE_ID")
 	applied := migrate("apply", scope, tag, preview.Digest, "", 200)
 	require.True(t, applied.Ready)
+	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "direct", true)
 	check(alice(), 200, "sampleAlice", orderID(pg, "101"))
 	check(sign("sampleBob", "E102", "sales"), 200, "sampleBob", orderID(pg, "102"), orderID(pg, "106"))
 	check(sign("sampleCarol", "E103", "east"), 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
@@ -281,6 +283,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	exchangeServer, tokens := exerciseCASExchange(t, ctx, cfg, runtime, signingKey, apiKey, alice(), rows, pg)
 	check(tokens.alice, 401, "")
 	server = exchangeServer
+	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "exchange", true)
 	check(alice(), 401, "")
 	check(tokens.proof, 401, "")
 	check(tokens.alice, 200, "sampleAlice", orderID(pg, "101"))
