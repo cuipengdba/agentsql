@@ -4,17 +4,17 @@
     {
       "source": "README.md",
       "english": "README.en.md",
-      "source_sha256": "4f852d589d7f7eb76248f2290d9c548dd0ddcd22810a8e1517c5c4967064825a"
+      "source_sha256": "08f871256a787ba808ba4aaf6a4885a406edcc6de0c98eece1f652530fd9ad4a"
     },
     {
       "source": "CHANGELOG.md",
       "english": "CHANGELOG.en.md",
-      "source_sha256": "95af7befa1f1dec902a0f98c0aa039407a49f1dd4f6145db76c3a5820e541712"
+      "source_sha256": "63bdfde3ea07ea87d03593a91ee2478163fdaa5451fd173b329caf9b9baecc7b"
     },
     {
       "source": "ROADMAP.md",
       "english": "ROADMAP.en.md",
-      "source_sha256": "f87401882c95cef87c351e0eeb113f70c1fbf157e9c05ecbd19e87011cceedea"
+      "source_sha256": "75d7bb69ab3a84cb77d9b3f0917d48c6b58cf6f0db33b7c7282870bd1c723178"
     },
     {
       "source": "CODE_OF_CONDUCT.md",
@@ -124,7 +124,7 @@
     {
       "source": "docs/INTEGRATIONS.md",
       "english": "docs/en/INTEGRATIONS.md",
-      "source_sha256": "fff6dae1655894466b7ffcdcf212095c4545a3bb2e5e5bec86cd87c4887d18c9"
+      "source_sha256": "8b1043ca2d344bf8bfd391a68541382110302ebf37488902571773ddac49c770"
     },
     {
       "source": "docs/joint-case-kingbase-highgo.md",
@@ -224,7 +224,7 @@
     {
       "source": "docs/README.md",
       "english": "docs/en/README.md",
-      "source_sha256": "8672b1266f676d80688c44e38deda96aae0604e5dacd942706bf089eb2278029"
+      "source_sha256": "2f9a546509d0cfbe526ed3e9b998c8b11a6d381967601df8d8b6ba1f7f859998"
     },
     {
       "source": "docs/release-assets-history.md",
@@ -509,7 +509,7 @@
     {
       "source": "docs/USER_GUIDE.md",
       "english": "docs/en/USER_GUIDE.md",
-      "source_sha256": "9ff4629e295ce16c872b1bc1daa80f309b093698301d6b9e2978852ef54c37a8"
+      "source_sha256": "cfd81aa2f6267c79a6071efb1186db389344e94d33c8af324a52a133aa82d270"
     },
     {
       "source": "docs/v0.5-known-issues-task7.md",
@@ -1209,7 +1209,7 @@
     {
       "source": "docs/CHATBI.md",
       "english": "docs/en/CHATBI.md",
-      "source_sha256": "e09befbc1eb5e8c4998630d83231c4e9b3b636a7720e799e4892ae2e651509df"
+      "source_sha256": "3657e898c406addb837488f705815126cec99414ce278eb9d733481db5c0fecd"
     },
     {
       "source": "docs/release-notes-v4.1.0.md",
@@ -1779,7 +1779,7 @@
     {
       "source": "docs/mcp-row-access.md",
       "english": "docs/en/mcp-row-access.md",
-      "source_sha256": "d2746bfcb647c0466e3fad92c741b8039f44f68f8c786e10fcfeab93adbfc9df"
+      "source_sha256": "d39e37b1f2f9f3ce2ad1c6035472b2e5c1b77da1ba6d2d77f37c3014e1a80355"
     },
     {
       "source": "docs/mcp-cas-bridge.md",
@@ -1799,7 +1799,7 @@
     {
       "source": "docs/mcp-hub.md",
       "english": "docs/en/mcp-hub.md",
-      "source_sha256": "a0ca82ef07fdac8b65ecf9bf7d1fe7bc6e99b0022b4f31eb60c4280374bc30e9"
+      "source_sha256": "5ccc3032b33d0bfc4d939cfac3b258cd222cd31ab9dff0d19425d5f8c054664a"
     }
   ]
 }

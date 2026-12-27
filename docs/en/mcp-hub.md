@@ -14,7 +14,7 @@
 
 All modes require an independent Agent Key held by the backend for that service. A CAS ticket, username or self-reported role alone cannot authorize an exchange. The reference backend supports only the read-only `query` tool. Integrate your session, directory and secret store and validate your own MCP hub, MOVO and CAS versions in staging.
 
-### Check the current gateway mode (v8.11.0 in development)
+### Check the current gateway mode (v8.11.0)
 
 With both data source and policy management permissions, open **Agent Access Center → Effective access**, select a data source and click **Read snapshot**. **MCP identity checks** shows the `mode` to configure in the application backend. The card uses the current workspace ceiling even when previewing a proposed one. Read a new snapshot after switching data sources. Older gateways and the static demo omit this card.
 
