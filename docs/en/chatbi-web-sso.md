@@ -57,7 +57,7 @@ Use exactly `/mcp` for the gateway and `/sso/callback` for the Q&A return path. 
 ## 4. Check personal bindings and confirm the link
 
 1. Choose an active, ordinary local Q&A account with current membership in its default workspace. Q&A administrators, externally sourced accounts and mobile-only accounts listed in `mobile_oidc_anchors` do not use this entry point.
-2. In the gateway console, open **Settings and integrations → Q&A and security gateway → Add mapping**. Select the same employee, a dedicated read-only Agent, the source and schema. Enter the Q&A user ID, workspace ID and mapping name. Review table and column rules, row filters and masking before confirming and enabling the mapping.
+2. In the gateway console, open **Settings and integrations → Q&A and security gateway → Add mapping**. Select the same employee, a dedicated read-only Agent, the source and schema. Enter the Q&A user ID, workspace ID and mapping name. Review table and column rules, row filters and masking before confirming and enabling the mapping. Use qualified table grants such as `app.orders` on MySQL or `sales.orders` on PostgreSQL. If sign-in succeeds but the first question fails, check the mapped database or schema and confirm that the approved table and columns appear in the preview.
 3. Follow the [personal connection guide](CHATBI.md) and inject the connector credential and Agent key through `AGENTSQL_CHATBI_CONNECTOR_TOKEN` and `AGENTSQL_CHATBI_AGENT_KEY` for this invocation only. This example connects Q&A user 42 in workspace 1 to MySQL. Choose an unused Q&A data source ID in place of 27. Match the registered source name. For PostgreSQL, use `--dialect pg`. Check existing bindings before creating new ones.
 
 ```sh

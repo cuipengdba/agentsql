@@ -1789,7 +1789,7 @@
     {
       "source": "docs/chatbi-web-sso.md",
       "english": "docs/en/chatbi-web-sso.md",
-      "source_sha256": "7fa712b0fe4f607e2f589c517a881bf154c08e0616c97e79b16da213e55052c7"
+      "source_sha256": "c4ad551ca1357895b2fd47d041d9e790674a32d7bae46e49af28df42eb43102a"
     },
     {
       "source": "docs/mcp-cas-bridge.md",

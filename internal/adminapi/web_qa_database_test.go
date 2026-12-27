@@ -125,11 +125,11 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	agent, err := db.Agents().Create(ctx, model.Agent{ID: "web-reader", Name: "web-reader", Status: "active", Level: "readonly", APIKeyHash: hash})
 	require.NoError(t, err)
 	full := schema + "." + table
-	dialect, target := "pg", full
+	dialect := "pg"
 	if ds.DBType == "mysql" {
-		dialect, target = "mysql", table
+		dialect = "mysql"
 	}
-	_, err = db.Policies().Create(ctx, model.Policy{ID: "web-orders", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "table", ObjectName: target, Action: "allow"})
+	_, err = db.Policies().Create(ctx, model.Policy{ID: "web-orders", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "table", ObjectName: full, Action: "allow"})
 	require.NoError(t, err)
 	columns := "order_id"
 	policy, err := db.Policies().Create(ctx, model.Policy{ID: "web-columns", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "column", ObjectName: full, Action: "allow", Columns: &columns})

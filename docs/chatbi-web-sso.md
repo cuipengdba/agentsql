@@ -57,7 +57,7 @@ web_oidc_callback: https://qa.example.org/sso/callback
 ## 4. 核对个人连接并确认关联
 
 1. 准备一个已启用的本地普通问数账号，确认该员工仍是默认工作空间成员。问数管理员、外部来源账号和已列入 `mobile_oidc_anchors` 的移动专用账号不使用此入口。
-2. 在智盾「设置与集成 → 问数与安全网关 → 新增映射」选择同一员工、专用只读 Agent、数据源和模式。填写问数用户 ID、工作空间 ID 和映射名称，预览表列策略、行过滤与脱敏，确认并启用映射。
+2. 在智盾「设置与集成 → 问数与安全网关 → 新增映射」选择同一员工、专用只读 Agent、数据源和模式。填写问数用户 ID、工作空间 ID 和映射名称，预览表列策略、行过滤与脱敏，确认并启用映射。表授权请填写完整名称，如 MySQL 的 `app.orders` 或 PostgreSQL 的 `sales.orders`。如果已登录但首问失败，先核对映射中的库或模式名，再确认授权表和列在预览中可见。
 3. 按[个人连接说明](CHATBI.md)把连接凭据和 Agent 密钥通过 `AGENTSQL_CHATBI_CONNECTOR_TOKEN` 与 `AGENTSQL_CHATBI_AGENT_KEY` 仅注入本次命令进程。下面把工作空间 1 的问数用户 42 接到 MySQL，27 是问数侧未占用的数据源编号。名称与网关登记保持一致，PostgreSQL 使用 `--dialect pg`。已有连接先核对，不要重复创建。
 
 ```sh
