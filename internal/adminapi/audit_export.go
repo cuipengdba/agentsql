@@ -40,6 +40,7 @@ type exportAuditFilters struct {
 	DatasourceID string `json:"datasource_id,omitempty"`
 	SessionID    string `json:"session_id,omitempty"`
 	MCPTool      string `json:"mcp_tool,omitempty"`
+	MCPTraceID   string `json:"mcp_trace_id,omitempty"`
 	Decisions    string `json:"decisions,omitempty"`
 	StmtTypes    string `json:"stmt_types,omitempty"`
 	RiskMin      string `json:"risk_min,omitempty"`
@@ -78,6 +79,9 @@ func buildExportAuditFilters(filter model.AuditFilter) exportAuditFilters {
 	}
 	if filter.MCPTool != nil && *filter.MCPTool != "" {
 		result.MCPTool = *filter.MCPTool
+	}
+	if filter.MCPTraceID != nil {
+		result.MCPTraceID = *filter.MCPTraceID
 	}
 	if filter.RiskMin != nil {
 		result.RiskMin = strconv.Itoa(*filter.RiskMin)

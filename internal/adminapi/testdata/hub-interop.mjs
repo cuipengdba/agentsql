@@ -20,10 +20,17 @@ const run = createHub({
   resolveSecrets() { return { privateKey: key, agentKey: input.agent }; },
   isEnabled: () => true, audit: event => events.push(event),
 });
-await Promise.all(accounts.map(async (_, i) => {
+// Two concurrent reads for the same employee must be distinguishable.
+await Promise.all([0, 1, 2, 0].map(async i => {
   const data = await run('orders', i, input.sql);
   const ids = (data.Rows ?? data.rows).map(row => row[0]).sort();
   if (JSON.stringify(ids) !== JSON.stringify(input.expected[i])) throw new Error('Unexpected filtered rows');
 }));
-if (events.length !== 3 || events.some(e => e.outcome !== 'allow')) throw new Error('Missing allowed read');
+const valid = id => typeof id === 'string' && /^mct_[0-9a-f]{32}$/.test(id);
+if (events.length !== 4 || events.some(e => e.outcome !== 'allow' || e.traceMismatch ||
+    !valid(e.traceId) || !valid(e.callId)) ||
+    new Set(events.flatMap(e => [e.traceId, e.callId])).size !== 8) {
+  throw new Error('Missing or repeated gateway receipt');
+}
 console.log('HUB_TLS_CAS_JWKS_MCP=PASS ' + events.map(e => e.issueMs + '/' + e.queryMs).join(' ') + ' issue/query ms');
+console.log(JSON.stringify(events.map(({ traceId, callId }) => [traceId, callId])));

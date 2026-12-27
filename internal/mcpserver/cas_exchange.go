@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/mcptrace"
 	"github.com/cuipengdba/agentsql/internal/model"
 )
 
@@ -28,6 +29,8 @@ func WithCASExchange(s CASExchangeSigner) HTTPOption {
 
 func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	started := time.Now()
+	traceID := mcptrace.New()
 	ctx := r.Context()
 	identity, ok := identityFromContext(ctx)
 	a := identity.agent
@@ -44,12 +47,16 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		if allowed {
 			decision = string(model.DecisionAllow)
 		}
+		details := `{"mcp_trace_id":"` + traceID + `"}`
+		elapsed := time.Since(started).Milliseconds()
 		entry, err := v.runtime.ManagementAudit.Record(ctx, model.AuditLog{AgentID: &a.ID,
+			DetailsJSON: &details, LatencyMS: &elapsed,
 			Decision: decision, Action: &action, ActorType: &kind, ActorID: &id})
 		if err != nil {
 			return false
 		}
 		v.runtime.PublishManagementAudit(entry)
+		w.Header().Set(mcptrace.Header, traceID)
 		return true
 	}
 	deny := func() {
@@ -104,7 +111,12 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		expires = min(expires, a.ExpiresAt.Unix())
 	}
 	token, err := v.exchange.SignCAS(proof, actor, a.TenantID, a.ID, expires)
-	if err != nil || !record(true) || time.Now().Unix() >= expires {
+	if err != nil || token == "" {
+		writeHTTPError(w, 503, "exchange unavailable")
+		return
+	}
+	traceID = mcptrace.Issued(a.TenantID, a.ID, token)
+	if !record(true) || time.Now().Unix() >= expires {
 		writeHTTPError(w, 503, "exchange unavailable")
 		return
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
+	"github.com/cuipengdba/agentsql/internal/mcptrace"
 	"github.com/cuipengdba/agentsql/internal/model"
 )
 
@@ -84,6 +85,13 @@ func mapAuditLog(
 			}
 		}
 		grantDetails.DelegatedUserID = request.DelegatedUserID
+		if request.DelegatedUserID != "" && request.MCPTool == "query" && mcptrace.Valid(request.MCPTraceID) && mcptrace.Valid(request.MCPCallID) {
+			grantDetails.MCPTraceID, grantDetails.MCPCallID = request.MCPTraceID, request.MCPCallID
+			if auditDecision == string(model.DecisionDeny) || auditDecision == string(model.DecisionError) {
+				// A failed traced read must not copy submitted SQL or its literals into diagnostics.
+				log.SQLRaw, log.SQLNorm = nil, nil
+			}
+		}
 		if agent != nil && agent.TaskGrantID != "" {
 			grantDetails.TaskGrantID = agent.TaskGrantID
 			grantDetails.TaskGrantIssuerID = response.taskGrantIssuerID
@@ -130,6 +138,8 @@ func isStableAuditErrorCode(code string) bool {
 }
 
 type auditEventDetails struct {
+	MCPTraceID        string                             `json:"mcp_trace_id,omitempty"`
+	MCPCallID         string                             `json:"mcp_call_id,omitempty"`
 	DelegatedUserID   string                             `json:"delegated_user_id,omitempty"`
 	AuditPhase        string                             `json:"audit_phase,omitempty"`
 	RelatedAuditID    int64                              `json:"related_audit_id,omitempty"`
