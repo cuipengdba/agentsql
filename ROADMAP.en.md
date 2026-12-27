@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.13.0. Operators can compare application timings with gateway audit records to identify the stage where a request stopped. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.14.0. Administrators can share a gateway across CAS applications and manage employee access separately for each one. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.13.0. Operators can compare application timings with g
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.14.0 · Connect multiple CAS applications to one gateway
+
+A sales portal and an operations system can share one gateway. Give each application its own read-only Agent and verification key, then configure the data source and group mapping. The same employee can see different rows in each application. Existing single-application settings still work. The list accepts 1 to 128 complete entries and cannot be combined with the single-application setting. Restart the gateway after changes. A disabled entry reserves its Agent to prevent fallback to ordinary delegation. [Configure two CAS applications](docs/en/mcp-cas-bridge.md)
 
 ## v8.13.0 · Trace an MCP call in the audit log
 

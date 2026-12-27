@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.13.0 · Trace one call](mcp-hub.md) · Select the tenant and use an account with audit viewing permission. In Audit → More filters, paste the complete MCP trace or call ID. Clear data source and action filters to include issuance records.
+[v8.14.0 · Configure two CAS applications](mcp-cas-bridge.md) · Assign a dedicated read-only Agent and verification key to each application. To disable one, keep its complete entry, set `enabled` to `false` and restart. Confirm that this application is denied and others keep their original access.
 
 ## Current Q&A and gateway usage
 

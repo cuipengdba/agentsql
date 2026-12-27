@@ -15,6 +15,7 @@ on:
       - 'feature/v8.11.0'
       - 'feature/v8.12.0'
       - 'feature/v8.13.0'
+      - 'feature/v8.14.0'
       - 'feature/v8.10.3'
       - 'feature/v8.10.2'
       - 'feature/v8.10.1'
