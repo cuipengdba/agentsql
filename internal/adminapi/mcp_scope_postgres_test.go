@@ -482,9 +482,10 @@ func (a *scopeOAuthAdapter) Verify(ctx context.Context, token, agent string) (rb
 }
 
 type scopeMCPReply struct {
-	status int
-	body   []byte
-	err    error
+	trace, call string
+	status      int
+	body        []byte
+	err         error
 }
 
 func queryMCPScope(ctx context.Context, server *httptest.Server, apiKey, token, datasource, sql string, oauth bool) scopeMCPReply {
@@ -526,11 +527,13 @@ func queryMCPScopeWithHeader(ctx context.Context, server *httptest.Server, apiKe
 	req.Header.Set("MCP-Protocol-Version", version)
 	req.Header.Set("Mcp-Method", "tools/call")
 	req.Header.Set("Mcp-Name", "query")
+	req.Header.Set("X-AgentSQL-Trace-ID", "mct_11111111111111111111111111111111")
+	req.Header.Set("X-AgentSQL-Call-ID", "mct_11111111111111111111111111111111")
 	resp, err := server.Client().Do(req)
 	if err != nil {
 		return scopeMCPReply{err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
-	return scopeMCPReply{resp.StatusCode, raw, err}
+	return scopeMCPReply{status: resp.StatusCode, body: raw, err: err, trace: resp.Header.Get("X-AgentSQL-Trace-ID"), call: resp.Header.Get("X-AgentSQL-Call-ID")}
 }

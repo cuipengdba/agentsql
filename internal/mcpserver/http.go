@@ -860,6 +860,7 @@ func humanDelegationMiddleware(required bool, verifier HumanDelegationVerifier, 
 			return
 		}
 		ctx := verifiedHumanContext(request.Context(), verifier, token, identity.agent.ID, principal)
+		ctx = withQueryTrace(ctx, writer, principal.TenantID, identity.agent.ID, token)
 		next.ServeHTTP(writer, request.WithContext(ctx))
 	})
 }

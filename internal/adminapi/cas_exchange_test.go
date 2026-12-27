@@ -19,6 +19,8 @@ import (
 	"github.com/cuipengdba/agentsql/internal/bootstrap"
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/mcpserver"
+	"github.com/cuipengdba/agentsql/internal/mcptrace"
+	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/zerolog"
@@ -74,7 +76,40 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 		if err != nil || !strings.HasPrefix(string(out), "HUB_TLS_CAS_JWKS_MCP=PASS ") {
 			t.Fatalf("Node Hub integration failed: %v", err)
 		}
-		t.Log(strings.TrimSpace(string(out)))
+		timings, receipts, ok := strings.Cut(strings.TrimSpace(string(out)), "\n")
+		require.True(t, ok)
+		var ids [][2]string
+		require.NoError(t, json.Unmarshal([]byte(receipts), &ids))
+		require.Len(t, ids, 4)
+		for _, pair := range ids {
+			require.True(t, mcptrace.Valid(pair[0]) && mcptrace.Valid(pair[1]))
+			list, err := runtime.Store.AuditLogs().FilteredPage(ctx, model.AuditFilter{MCPTraceID: &pair[0]}, 1, 10)
+			require.NoError(t, err)
+			var issued, queried bool
+			for _, entry := range list.List {
+				require.Equal(t, "allow", entry.Decision)
+				require.NotNil(t, entry.DetailsJSON)
+				var detail struct {
+					Trace string `json:"mcp_trace_id"`
+					Call  string `json:"mcp_call_id"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(*entry.DetailsJSON), &detail))
+				require.Equal(t, pair[0], detail.Trace)
+				if entry.Action != nil && *entry.Action == "cas_exchange" {
+					require.Empty(t, detail.Call)
+					require.NotNil(t, entry.LatencyMS)
+					issued = true
+				} else {
+					require.NotNil(t, entry.MCPTool)
+					require.Equal(t, "query", *entry.MCPTool)
+					require.Equal(t, pair[1], detail.Call)
+					queried = true
+				}
+			}
+			require.True(t, issued && queried, "missing exchange or query audit")
+		}
+		t.Log(timings)
+		t.Log("MCP_TRACE_CONCURRENT_EMPLOYEE_AUDIT=PASS")
 	}
 
 	now := time.Now().Unix()
@@ -104,6 +139,7 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 		}
 		req.Header.Set("Authorization", "Bearer "+credential)
 		req.Header.Set("X-AgentSQL-Exchange-Assertion", "Bearer "+assertion)
+		req.Header.Set(mcptrace.Header, "mct_11111111111111111111111111111111")
 		if other != "" {
 			req.Header.Add(other, "Bearer "+assertion)
 		}
@@ -116,7 +152,8 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 			Token   string `json:"token"`
 			Expires int64  `json:"expires_at"`
 		}
-		if res.StatusCode == 200 && (res.Header.Get("Cache-Control") != "no-store" || json.NewDecoder(res.Body).Decode(&out) != nil) {
+		if res.StatusCode == 200 && (!mcptrace.Valid(res.Header.Get(mcptrace.Header)) || res.Header.Get(mcptrace.Header) == req.Header.Get(mcptrace.Header) ||
+			res.Header.Get("Cache-Control") != "no-store" || json.NewDecoder(res.Body).Decode(&out) != nil) {
 			return result{}
 		}
 		return result{res.StatusCode, out.Token, out.Expires}

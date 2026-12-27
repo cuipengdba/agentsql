@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.12.0. Application teams can check service lists offline alongside the administrator’s gateway review. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.13.0. Operators can compare application timings with gateway audit records to identify the stage where a request stopped. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.12.0. Application teams can check service lists offlin
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.13.0 · Trace an MCP call in the audit log
+
+An employee ran the same orders query twice. Which call was slow? Copy the trace ID from an audit event in the MCP hub example. In Audit → More filters, find the credential issuance and subsequent queries. Use the call ID to isolate one request when queries share a credential. Direct CAS skips gateway issuance and uses one ID for both fields on each request. Preserve both response headers at the proxy. Network interruptions or early authentication failures may leave the application without IDs. Check the logs before taking further action. [Trace one call](docs/en/mcp-hub.md)
 
 ## v8.12.0 · Offline checks for MCP hub services
 

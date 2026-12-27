@@ -52,6 +52,8 @@ type Request struct {
 	ClientIP            *string
 	ModelName           *string
 	DelegatedUserID     string
+	MCPTraceID          string `json:"-"`
+	MCPCallID           string `json:"-"`
 	DelegatedBindingID  string
 	ManagedPreviewScope string
 	DelegatedTenantID   string

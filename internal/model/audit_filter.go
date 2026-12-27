@@ -15,6 +15,7 @@ type AuditFilter struct {
 	ErrorCode    *string
 	EventUUID    *string
 	TaskGrantID  *string
+	MCPTraceID   *string
 	Decisions    []string
 	StmtTypes    []string
 	RiskMin      *int
@@ -37,6 +38,7 @@ func (filter AuditFilter) IsEmpty() bool {
 		filter.ErrorCode == nil &&
 		filter.EventUUID == nil &&
 		filter.TaskGrantID == nil &&
+		filter.MCPTraceID == nil &&
 		len(filter.Decisions) == 0 &&
 		len(filter.StmtTypes) == 0 &&
 		filter.RiskMin == nil &&

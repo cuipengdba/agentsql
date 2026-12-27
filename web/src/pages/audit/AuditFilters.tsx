@@ -8,6 +8,8 @@ import { listDatasources } from "@/api/datasources";
 import type { AuditQuery } from "@/api/types";
 import { decisionMeta, stmtTypeLabels } from "@/constants/labels";
 
+import { tracePattern } from "./mcpTrace";
+
 const { RangePicker } = DatePicker;
 
 interface FilterFormValues {
@@ -17,6 +19,7 @@ interface FilterFormValues {
   session_id?: string;
   mcp_tool?: string;
   task_grant_id?: string;
+  mcp_trace_id?: string;
   decisions?: string[];
   stmt_types?: string[];
   risk_min?: number;
@@ -56,6 +59,8 @@ function toQuery(values: FilterFormValues): AppliedAuditQuery {
   if (mcpTool) query.mcp_tool = mcpTool;
   const taskGrantID = compactText(values.task_grant_id);
   if (taskGrantID) query.task_grant_id = taskGrantID;
+  const traceID = compactText(values.mcp_trace_id);
+  if (traceID) query.mcp_trace_id = traceID;
   if (values.decisions?.length) query.decisions = values.decisions.join(",");
   if (values.stmt_types?.length) query.stmt_types = values.stmt_types.join(",");
   if (values.risk_min !== undefined) query.risk_min = values.risk_min;
@@ -178,6 +183,12 @@ export function AuditFilters({ onApply, agentID, taskGrantID }: AuditFiltersProp
             <Col xs={24} xl={5}>
               <Form.Item name="keyword" label="SQL 关键词">
                 <Input allowClear placeholder="搜索 SQL 文本" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12} xl={9}>
+              <Form.Item name="mcp_trace_id" label="MCP 关联号或调用号"
+                rules={[{ pattern: tracePattern, transform: (value?: string) => value?.trim(), message: "请输入 mct_ 开头的完整编号" }]}>
+                <Input allowClear placeholder="mct_…" autoComplete="off" />
               </Form.Item>
             </Col>
           </Row>

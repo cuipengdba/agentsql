@@ -499,6 +499,9 @@ func (handlers *toolHandlers) process(ctx context.Context, request pipeline.Requ
 	if human, delegated := delegatedHumanFromContext(ctx); delegated {
 		request.DelegatedUserID = human.userID
 		request.DelegatedTenantID = human.tenantID
+		if trace, ok := ctx.Value(mcpTraceKey{}).(mcpTrace); ok && request.MCPTool == "query" {
+			request.MCPTraceID, request.MCPCallID = trace.id, trace.call
+		}
 	}
 	binding, scoped := sqlbotScope(ctx)
 	if scoped {

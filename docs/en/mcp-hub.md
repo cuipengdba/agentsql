@@ -156,3 +156,15 @@ Run the isolated examples from the repository root. Test self scope, regional ac
 ```sh
 node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
 ```
+
+### Locate the gateway audit for one call (v8.13.0)
+
+Check `stage` and `outcome` in the event received by your backend's `audit(event)`. For example, if a sales employee runs the same order query twice, use these steps to distinguish the two requests.
+
+1. Copy one event's `traceId`. In the gateway console, open Audit → More filters → MCP trace or call ID, then paste it and search. Use an account with audit viewing permission in the correct workspace. Clear other filters such as data source and action to include issuance records.
+2. In exchange and delegation modes a trace links an issuance to subsequent queries using that credential. If several requests reuse a credential, search by `callId` to isolate one query. Direct CAS has no gateway issuance step. Each request gets a fresh ID used for both fields.
+3. Compare application `issueMs`, `queryMs` and `totalMs` with gateway timings. Application `issueMs` spans the start of the call through credential preparation, including directory lookup, credential retrieval and verification. `queryMs` includes network and gateway processing as well as database execution.
+
+The gateway generates IDs with prefix `mct_` and 32 lowercase hexadecimal characters. Preserve the `X-AgentSQL-Trace-ID` and `X-AgentSQL-Call-ID` response headers on your proxy. Request headers with those names do not control the audit record or authorization. The admin endpoint `GET /api/v1/audit?mcp_trace_id=<full-id>` accepts an exact ID and returns records in the current tenant.
+
+IDs may be absent on older gateways, if a proxy drops headers, on early authentication failures or during network interruptions. A `traceMismatch` flag indicates malformed or inconsistent response IDs. Check the proxy and gateway logs. An ID alone cannot confirm successful execution. Never retry automatically. Keep application logs limited to the configured service name, stage, outcome, receipts and timings. Exclude credentials, personal information, SQL and result values. The gateway retains its existing successful query audit. No database migration is needed. Restoring an older gateway stops generating new IDs.

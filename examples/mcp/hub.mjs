@@ -87,12 +87,29 @@ export function checkHubServices(services) {
   return compileServices(services).issues;
 }
 
-async function request(b, path, headers, body, kind) {
+// Optional receipts keep mixed deployments compatible. Only gateway-generated
+// opaque IDs may enter the application log. No client fields select a trace.
+const validTrace = id => typeof id === 'string' && /^mct_[0-9a-f]{32}$/.test(id);
+function captureReceipt(receipt, headers, kind) {
+  const trace = headers.get('X-AgentSQL-Trace-ID');
+  const call = headers.get('X-AgentSQL-Call-ID');
+  if (trace === null && call === null) return;
+  if (!validTrace(trace) || (kind === 'query' ? !validTrace(call) : call !== null) ||
+      (receipt.traceId && receipt.traceId !== trace)) {
+    receipt.traceMismatch = true;
+    return;
+  }
+  receipt.traceId = trace;
+  if (kind === 'query') receipt.callId = call;
+}
+
+async function request(b, path, headers, body, kind, receipt) {
   const url = b.origin + path;
   const res = await fetch(url, {
     method: kind === 'keys' ? 'GET' : 'POST', headers, body, credentials: 'omit',
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
   });
+  if (receipt && res.url === url && !res.redirected) captureReceipt(receipt, res.headers, kind);
   if (res.url !== url || res.redirected || res.status !== 200 ||
       !/^application\/json\b/i.test(res.headers.get('content-type') ?? '')) {
     await res.body?.cancel();
@@ -148,7 +165,8 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
   return async function query(name, session, sql) {
     const b = profiles.get(name);
     const started = performance.now();
-    let stage = 'binding', outcome = 'error', issueMs, queryMs;
+    let stage = 'binding', outcome = 'error', issueMs, queryMs, sent;
+    const receipt = {};
     try {
       if (!b?.enabled || typeof sql !== 'string' || !sql.trim() || sql.length > 65536) fail('binding');
       const current = async () => {
@@ -172,7 +190,7 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
         if (!bearer(a.accessToken)) fail('identity');
         const res = await request(b, '/api/v1/auth/delegation-token', {
           Authorization: 'Bearer ' + a.accessToken, 'Content-Type': 'application/json',
-        }, JSON.stringify({ agent_id: b.agent_id, audience: b.audience, format: 'jwt' }), stage);
+        }, JSON.stringify({ agent_id: b.agent_id, audience: b.audience, format: 'jwt' }), stage, receipt);
         token = res.data?.token;
       } else {
         const cfg = { ...b, exchange_audience: b.mode === 'exchange' ? b.origin + exchangePath : undefined };
@@ -181,7 +199,7 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
           headers = proof;
           end = decode(proof[assertion].split('.')[1]).exp;
         } else {
-          token = (await request(b, exchangePath, proof, undefined, stage)).token;
+          token = (await request(b, exchangePath, proof, undefined, stage, receipt)).token;
         }
       }
       if (b.mode !== 'direct') {
@@ -197,7 +215,7 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
       };
       await recheck();
       stage = 'query';
-      const sent = performance.now();
+      sent = performance.now();
       const reply = await request(b, '/mcp/' + version, {
         ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
         'MCP-Protocol-Version': version, 'Mcp-Method': 'tools/call', 'Mcp-Name': 'query',
@@ -206,12 +224,14 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
         _meta: { 'io.modelcontextprotocol/protocolVersion': version,
           'io.modelcontextprotocol/clientCapabilities': {},
           'io.modelcontextprotocol/clientInfo': { name: 'agentsql-hub', version: '1' } },
-      } }), stage);
+      } }), stage, receipt);
       queryMs = Math.round(performance.now() - sent);
       await recheck();
+      stage = 'query';
       const tool = reply.result?.structuredContent;
       if (reply.jsonrpc !== '2.0' || reply.id !== 1 || reply.error || reply.result?.isError ||
           tool?.decision !== 'allow' || !tool.data?.result) fail('denied');
+      stage = 'complete';
       outcome = 'allow';
       return tool.data.result;
     } catch (err) {
@@ -219,7 +239,10 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
       throw new Error('AgentSQL Hub: ' + outcome);
     } finally {
       try {
-        await audit({ service: b?.name, outcome, issueMs, queryMs, totalMs: Math.round(performance.now() - started) });
+        const totalMs = Math.round(performance.now() - started);
+        if (stage === 'issue' || stage === 'verify') issueMs ??= totalMs;
+        if (sent !== undefined) queryMs ??= Math.round(performance.now() - sent);
+        await audit({ service: b?.name, outcome, stage, issueMs, queryMs, totalMs, ...receipt });
       } catch { fail('audit'); }
     }
   };

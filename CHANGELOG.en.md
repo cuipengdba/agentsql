@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.13.0]
+
+- An employee ran the same orders query twice. Which call was slow? Copy the trace ID from an audit event in the MCP hub example. In Audit → More filters, find the credential issuance and subsequent queries. Use the call ID to isolate one request when queries share a credential.
+- Direct CAS skips gateway issuance and uses one ID for both fields on each request. Preserve both response headers at the proxy. Network interruptions or early authentication failures may leave the application without IDs. Check the logs before taking further action.
+
 ## [v8.12.0]
 
 - Use Node.js 24 to check service lists before rollout. Find duplicate names, reused credential references, invalid addresses and identity configuration errors. The checker reports entry numbers and reason codes, with exit codes for CI.

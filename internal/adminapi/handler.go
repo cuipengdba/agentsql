@@ -27,6 +27,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/discovery"
 	"github.com/cuipengdba/agentsql/internal/mask"
+	"github.com/cuipengdba/agentsql/internal/mcptrace"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/policy"
 	"github.com/cuipengdba/agentsql/internal/rbac"
@@ -2178,6 +2179,12 @@ func auditFilterFromRequest(request *http.Request) (model.AuditFilter, error) {
 			return model.AuditFilter{}, fmt.Errorf("invalid action")
 		}
 		f.Action = &value
+	}
+	if ids, ok := q["mcp_trace_id"]; ok {
+		if len(ids) != 1 || !mcptrace.Valid(ids[0]) {
+			return model.AuditFilter{}, fmt.Errorf("invalid mcp_trace_id")
+		}
+		f.MCPTraceID = &ids[0]
 	}
 	if value := q.Get("task_grant_id"); value != "" {
 		if len(value) > 128 || strings.ContainsAny(value, "\r\n") {
