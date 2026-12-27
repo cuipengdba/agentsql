@@ -12,9 +12,9 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.10.8. The next steps help administrators follow a signed-in employee from the business application to the gateway, then manage multiple services, revocations and Q&A access. The first two versions let teams check each side before a customer CAS test environment is available. Verify each release against its own acceptance records.
+The current release is v8.14.0. Administrators can share a gateway across CAS applications and manage employee access separately for each one. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
-| Version | User need and planned work | Checks before merging |
+| Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
 | v8.11.0 | In Agent access center → Effective access, select a data source to see the MCP-Hub identity mode, blocking checks and corrective steps. | Exercise direct, exchange and delegation with MySQL and PostgreSQL configurations. Clear stale results on selection changes, flag missing grants and never query business data. |
 | v8.12.0 | Check a service list offline before deployment. Identify duplicate services, reused credential references, invalid addresses and mode mismatches. | Use the same rules in the CLI and sample. Report only entry positions and reasons, with a CI exit code. Perform no network requests or secret lookups. |
@@ -30,6 +30,22 @@ The current release is v8.10.8. The next steps help administrators follow a sign
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.14.0 · Connect multiple CAS applications to one gateway
+
+A sales portal and an operations system can share one gateway. Give each application its own read-only Agent and verification key, then configure the data source and group mapping. The same employee can see different rows in each application. Existing single-application settings still work. The list accepts 1 to 128 complete entries and cannot be combined with the single-application setting. Restart the gateway after changes. A disabled entry reserves its Agent to prevent fallback to ordinary delegation. [Configure two CAS applications](docs/en/mcp-cas-bridge.md)
+
+## v8.13.0 · Trace an MCP call in the audit log
+
+An employee ran the same orders query twice. Which call was slow? Copy the trace ID from an audit event in the MCP hub example. In Audit → More filters, find the credential issuance and subsequent queries. Use the call ID to isolate one request when queries share a credential. Direct CAS skips gateway issuance and uses one ID for both fields on each request. Preserve both response headers at the proxy. Network interruptions or early authentication failures may leave the application without IDs. Check the logs before taking further action. [Trace one call](docs/en/mcp-hub.md)
+
+## v8.12.0 · Offline checks for MCP hub services
+
+Use Node.js 24 to check service lists before rollout. Find duplicate names, reused credential references, invalid addresses and identity configuration errors. The checker reports entry numbers and reason codes, with exit codes for CI. The checker and reference adapter use the same rules. Supply credential references only and move custom fields out of the list before upgrading. The offline checker makes no network requests or secret lookups. Verify access and revocation online. [Run the example and check your list](docs/en/mcp-hub.md)
+
+## v8.11.0 · MCP identity checks
+
+Open Effective access in the Agent access center. Select a MySQL or PostgreSQL data source and read a snapshot to identify the applicable mode and find missing bindings, row rules or column grants. The card covers direct CAS, CAS exchange and user delegation. The eight checks read gateway settings and policy records without connecting to the business database or signing in to CAS. Test row visibility and revocation with different roles before rollout. [Review checks and corrective steps](docs/en/mcp-hub.md)
 
 ## v8.10.8 · MCP-Hub integrations by service
 

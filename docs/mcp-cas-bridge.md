@@ -50,6 +50,59 @@ mcp:
 
 `issuer` 是负责认证并签名的应用后台标识。公钥采用 PEM SubjectPublicKeyInfo，RSA 2048 至 4096 位，指数 65537。私钥仅供后台签名，不进前端、配置示例、日志或模型。此模式不要求 CAS 服务端支持 OIDC。不要将已有普通 Agent 直接切换为专用 Agent。
 
+## 同一网关接入两个 CAS 应用（v8.14.0）
+
+假设员工 `E101` 同时使用销售门户和运营系统，两个应用都把他归入 `staff`。销售门户应当显示本人的订单，运营系统应当显示华东区域的订单。网关先根据已认证的 Agent 选择应用，再校验人员证明和该应用的组映射。即使两个应用使用同一张表，两个 Agent 也能分别维护行权限。
+
+**先配角色和表。** 按下文的角色配置步骤，给销售角色设置本人范围，给运营角色设置华东区域范围。分别创建专用只读 Agent，为每个 Agent 绑定数据源并配置受控表和列权限。让两个应用各自保管专用 Agent Key 和签名私钥，网关只配置对应公钥。保留原有配置备份。
+
+**再选配置格式。** 只有一个应用时，原有的 `mcp.cas_bridge` 可以继续使用。改用 `mcp.cas_bridges` 时，把原配置完整移到列表第一项，移除旧字段，再添加第二项。列表接受 1 至 128 个完整条目。下面是两个直连应用的结构示例，需用实际的公钥、标识和角色 ID 替换示例值，并保留其他网关设置。
+
+```yaml
+mcp:
+  delegation:
+    require_human_token: true
+  cas_bridges:
+    - enabled: true
+      issuer: https://portal.example.org
+      client_id: sales
+      audience: urn:agentsql:orders
+      kid: sales-01
+      public_key_pem: |
+        -----BEGIN PUBLIC KEY-----
+        <sales application public key in base64>
+        -----END PUBLIC KEY-----
+      tenant_id: tenant_default
+      agent_id: sales_reader
+      datasource_id: sales_database
+      group_role_map:
+        staff: [sales_self_role_id]
+    - enabled: true
+      issuer: https://portal.example.org
+      client_id: operations
+      audience: urn:agentsql:orders
+      kid: operations-01
+      public_key_pem: |
+        -----BEGIN PUBLIC KEY-----
+        <operations application public key in base64>
+        -----END PUBLIC KEY-----
+      tenant_id: tenant_default
+      agent_id: operations_reader
+      datasource_id: sales_database
+      group_role_map:
+        staff: [operations_east_role_id]
+```
+
+每个条目必须使用独立的 Agent 和应用公钥，`tenant_id`、`issuer`、`client_id` 三项组合也必须唯一。重复绑定会阻止网关启动。以上两个应用共享签发方、受众和数据源，分别使用不同的客户端标识、Agent 和公钥。
+
+若其中一个应用需要换证，按 [MCP-Hub 的换证配置](mcp-hub.md) 启用网关 JWT，在该条目中填写单独的 HTTPS `exchange_audience`，将它的 `audience` 与 `mcp.delegation.jwt.audience` 设为同一值，并将该应用后台切到换证模式。其他直连应用不填 `exchange_audience`。
+
+**验证和回退**
+
+1. 重启网关，分别选择两个 Agent 和数据源读取有效权限快照。在测试库准备本人、同区域其他人和其他区域的订单，从两个应用发出同一查询，对照预期可见的订单。
+2. 临时停用一个应用时，在列表内将该项的 `enabled` 改成 `false`，保留其余完整配置并重启。检查该应用的请求被拒绝，另一个应用的范围保持不变。停用项继续占用 Agent，无法改走普通人员委托。重新启用时改回 `true`，重启并重新验证。
+3. 如果需要退回单应用版本，先停止要移除的应用流量，撤销它的专用 Agent 密钥及授权。确认拒绝后再恢复备份的单应用配置与旧版，重启并复查保留应用的范围。
+
 ## 2. 在权限页只配置角色
 
 在智盾「权限」选中目标表，配置租户列 `tenant_code`，固定值 `ACME`，归属列 `owner_id`。只配置角色，人员列表须为空。下面的 CSV 第一行角色按验签工号查询本人订单，第二行角色固定查华东区域。把角色 ID 换成真实值。提交前预览各组，`EMPLOYEE_ID` 是模拟占位符。实际查询的范围要以真实人员联测为准。

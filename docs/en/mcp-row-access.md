@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[Configure services, users and headers](mcp-hub.md) · Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing.
+[v8.14.0 · Configure two CAS applications](mcp-cas-bridge.md) · Applications can share employee codes and group names. Map each application’s groups to roles and configure row policies for its Agent. Use the same employee in both applications to compare visible orders in MySQL or PostgreSQL.
 
 ## Start with an orders table
 
