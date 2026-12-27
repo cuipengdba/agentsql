@@ -157,7 +157,7 @@ X-AgentSQL-CAS-Assertion: Bearer <gateway-cas-jwt>
 node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
 ```
 
-### 从一次调用找到网关审计
+### 从一次调用找到网关审计（v8.13.0）
 
 先看应用后台 `audit(event)` 收到的 `stage` 和 `outcome`。例如，销售同事连续点了两次“查订单”，可以用以下步骤区分两次请求。
 

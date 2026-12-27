@@ -7,7 +7,7 @@ typedef Json = Map<String, dynamic>;
 typedef Exchange = Future<Json> Function(Uri, String?, Json?);
 
 // Keep the health probe usable from the standalone Dart transport smoke test.
-const latestServer8Minor = 12;
+const latestServer8Minor = 13;
 
 bool supportsAskServer(String version, {required bool ios}) {
   final match = RegExp(

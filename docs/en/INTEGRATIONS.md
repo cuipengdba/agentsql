@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.12.0 · Run the example and check your list](mcp-hub.md) · Use Node.js 24 to pipe a UTF-8 JSON array into `examples/mcp/check-hub.mjs`. CI can distinguish success, entry errors and file errors by exit code. Keep credentials out of the list.
+[v8.13.0 · Trace one call](mcp-hub.md) · Implement `audit(event)` in the backend. Keep `traceId`, `callId`, stage, outcome and timings. Forward the `X-AgentSQL-Trace-ID` and `X-AgentSQL-Call-ID` response headers through the proxy. Exclude credentials, SQL and query results from application logs.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 

@@ -157,7 +157,7 @@ Run the isolated examples from the repository root. Test self scope, regional ac
 node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
 ```
 
-### Locate the gateway audit for one call
+### Locate the gateway audit for one call (v8.13.0)
 
 Check `stage` and `outcome` in the event received by your backend's `audit(event)`. For example, if a sales employee runs the same order query twice, use these steps to distinguish the two requests.
 
