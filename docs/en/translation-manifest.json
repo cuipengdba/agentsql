@@ -1782,6 +1782,11 @@
       "source_sha256": "d2746bfcb647c0466e3fad92c741b8039f44f68f8c786e10fcfeab93adbfc9df"
     },
     {
+      "source": "docs/chatbi-directory-review.md",
+      "english": "docs/en/chatbi-directory-review.md",
+      "source_sha256": "d711c9b6a3b9fdbc11d43ab00ce64703b8fa0a8af4c812afd5224b6e6acef88a"
+    },
+    {
       "source": "docs/mcp-cas-bridge.md",
       "english": "docs/en/mcp-cas-bridge.md",
       "source_sha256": "608b13334e1b21a0886651207089fde4607cf3c56ecda3d6eaf84edb1d040d21"

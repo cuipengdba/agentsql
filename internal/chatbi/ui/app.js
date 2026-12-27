@@ -7,6 +7,7 @@ import { setupScreenPublication } from './screen-publication.js';
 import { setupDashboard } from './dashboard.js';
 import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
+import { addDirectoryReview } from './directory-review.js';
 import { setupUserVariableEditor } from './user-variables.js';
 import { setupFileWorkspace } from './file-setup.js';
 import { renderSourceRelations } from './source-relations.js';
@@ -1025,6 +1026,8 @@ async function loadUsers(){
         catch{$('users-status').textContent=t('failed');$('users-status').classList.add('error');remove.disabled=false;}
       };
       const actions=node('div',undefined,'user-actions');actions.append(edit,reset,membership,action,remove);
+      addDirectoryReview({article,actions,user,node,api,lang,active:()=>usersVisible&&epoch===usersEpoch,refresh:loadUsers,
+        receipt:text=>{if(usersVisible&&!$('users-status').classList.contains('error'))$('users-status').textContent=text;}});
       article.append(details,actions);list.append(article);
     }
     if(!result.items?.length)list.append(node('p',t('usersEmpty'),'semantic-empty'));

@@ -121,6 +121,8 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/me/devices/{device}", h.auth(h.forgetDevice))
 	h.mux.HandleFunc("GET /api/v1/agentsql/access-status/{id}", h.bounded(h.auth(h.accessStatus)))
 	h.mux.HandleFunc("POST /api/v1/login/logout", h.auth(h.logout))
+	h.mux.HandleFunc("POST /api/v1/agentsql/directory/{id}/{mode}/preview", h.bounded(h.auth(h.directoryOperation)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/directory/{id}/{mode}/apply", h.bounded(h.auth(h.directoryOperation)))
 	h.mux.HandleFunc("GET /api/v1/user/info", h.auth(h.userInfo))
 	h.mux.HandleFunc("GET /api/v1/user/defaultPwd", h.auth(h.sqlbotDefaultPassword))
 	h.mux.HandleFunc("PUT /api/v1/user/pwd", h.auth(h.changeOwnPassword))
@@ -325,7 +327,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
+		case "app.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "directory-review.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)

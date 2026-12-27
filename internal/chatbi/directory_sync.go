@@ -55,6 +55,10 @@ type directoryChange struct {
 // Rebuild the entire plan on confirmation, then guard it against concurrent
 // local updates in the same transaction that writes the audit and users.
 func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string, selected ...ID) (DirectoryReport, error) {
+	return service.syncDirectoryUsers(ctx, enroll, apply, nil, selected...)
+}
+
+func (service *Service) syncDirectoryUsers(ctx context.Context, enroll bool, apply string, review *directoryReview, selected ...ID) (DirectoryReport, error) {
 	var report DirectoryReport
 	if service == nil || service.Store == nil || service.Identity == nil || service.Identity.directoryGateway == nil ||
 		!strings.HasPrefix(service.Identity.directoryGateway.Endpoint, "https://") {
@@ -70,7 +74,7 @@ func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string
 		}
 		targets[id] = true
 	}
-	snapshot, err := service.Store.directoryTransaction(ctx, nil, [32]byte{})
+	snapshot, err := service.Store.directoryTransaction(ctx, nil, [32]byte{}, review)
 	if err != nil {
 		return report, err
 	}
@@ -80,6 +84,12 @@ func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string
 	}
 	report = DirectoryReport{Mode: mode, Users: []DirectoryUserResult{}}
 	var plan []directoryChange
+	names := make(map[string]int)
+	if review != nil {
+		for _, user := range snapshot.users {
+			names[directoryName(user)]++
+		}
+	}
 	owners := make(map[string]map[ID]bool)
 	claim := func(subject string, user ID) {
 		if owners[subject] == nil {
@@ -91,12 +101,26 @@ func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string
 		if user.GatewayIdentity != nil {
 			claim(user.GatewayIdentity.Subject, user.ID)
 		}
-		if user.ID == "1" || user.Admin || user.Origin != 0 || !enroll && user.GatewayIdentity == nil ||
+		if user.ID == "1" || user.Admin || user.Origin != 0 || !enroll && user.GatewayIdentity == nil && review == nil ||
 			len(selected) > 0 && !targets[user.ID] {
 			continue
 		}
 		delete(targets, user.ID)
-		change := service.Identity.directoryDecision(ctx, user, snapshot.bindings[user.ID], enroll)
+		var change directoryChange
+		switch {
+		case review != nil && directoryName(user) != "" && names[directoryName(user)] > 1:
+			change = directoryChange{user: user, action: "review", reason: "duplicate_name"}
+		case !enroll && user.GatewayIdentity == nil:
+			change = directoryChange{user: user, action: "unlinked"}
+		default:
+			change = service.Identity.directoryDecision(ctx, user, snapshot.bindings[user.ID], enroll)
+		}
+		if review != nil && change.action == "enroll" && change.link != nil {
+			if reason := service.Identity.otherDirectoryOwner(ctx, snapshot, user.ID, change.link.Subject); reason != "" {
+				change.action, change.reason = "review", reason
+				change.link = nil
+			}
+		}
 		if change.link != nil {
 			claim(change.link.Subject, user.ID)
 		}
@@ -106,12 +130,20 @@ func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string
 		}
 	}
 	if len(targets) > 0 {
+		if review != nil {
+			return DirectoryReport{}, ErrNotFound
+		}
 		return DirectoryReport{}, errors.New("selection includes an unknown, protected or ineligible Q&A user")
 	}
 	mac := hmac.New(sha256.New, service.Store.indexKey)
 	mac.Write([]byte("agentsql:directory-review:v1:" + mode))
 	mac.Write(snapshot.digest[:])
 	encoder := json.NewEncoder(mac)
+	if review != nil {
+		if err := encoder.Encode([]any{"web:v1", review.actor.User.ID, review.actor.Workspace, review.actor.User.AuthRevision, review.session, review.expires}); err != nil {
+			return DirectoryReport{}, ErrUnavailable
+		}
+	}
 	if err := encoder.Encode([]any{service.Identity.directoryGateway.Endpoint, selected}); err != nil {
 		return DirectoryReport{}, ErrUnavailable
 	}
@@ -148,7 +180,12 @@ func (service *Service) SyncUsers(ctx context.Context, enroll bool, apply string
 	if report.Digest == "" || !hmac.Equal([]byte(apply), []byte(report.Digest)) {
 		return DirectoryReport{}, ErrConflict
 	}
-	if _, err = service.Store.directoryTransaction(ctx, writes, snapshot.digest); err != nil {
+	if review != nil {
+		if len(writes) != 1 || review.recheck(ctx) != nil {
+			return DirectoryReport{}, ErrUnauthenticated
+		}
+	}
+	if _, err = service.Store.directoryTransaction(ctx, writes, snapshot.digest, review); err != nil {
 		return DirectoryReport{}, err
 	}
 	report.Applied = true
@@ -242,13 +279,20 @@ func (i *Identity) directoryDecision(ctx context.Context, user User, bindings []
 // Read all relevant encrypted rows in canonical order. The second pass
 // verifies all ciphertexts, including insertions, deletions and same-revision
 // replacements. No network request occurs while holding a SQLite transaction.
-func (s *Store) directoryTransaction(ctx context.Context, writes []directoryChange, expected [32]byte) (directorySnapshot, error) {
+func (s *Store) directoryTransaction(ctx context.Context, writes []directoryChange, expected [32]byte, review *directoryReview) (directorySnapshot, error) {
 	var snapshot directorySnapshot
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return snapshot, ErrUnavailable
 	}
 	defer tx.Rollback()
+	actor := "local-operator"
+	if review != nil {
+		if err := s.verifyManagedWorkspaceActor(ctx, tx, review.actor); err != nil {
+			return snapshot, err
+		}
+		actor = string(review.actor.User.ID)
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT kind,scope,owner,id,revision,body FROM chatbi_objects
 		WHERE kind IN ('user','binding') ORDER BY kind,scope,owner,id LIMIT 50001`)
 	if err != nil {
@@ -332,7 +376,7 @@ func (s *Store) directoryTransaction(ctx context.Context, writes []directoryChan
 			return snapshot, err
 		}
 		key := objectKey{"management-audit", "system", "system", string(id)}
-		audit, err := s.seal(key, map[string]any{"action": "user.directory." + change.action, "actor": "local-operator", "user": user.ID,
+		audit, err := s.seal(key, map[string]any{"action": "user.directory." + change.action, "actor": actor, "user": user.ID,
 			"subject_ref": change.link.Subject[:16], "sources": len(change.link.Anchors), "time": time.Now().UTC()})
 		if err != nil {
 			return snapshot, err
@@ -340,6 +384,9 @@ func (s *Store) directoryTransaction(ctx context.Context, writes []directoryChan
 		if _, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,1,?)`, key.Kind, key.Scope, key.Owner, key.ID, audit); err != nil {
 			return snapshot, ErrUnavailable
 		}
+	}
+	if review != nil && time.Now().Unix() >= review.expires {
+		return snapshot, ErrConflict
 	}
 	if tx.Commit() != nil {
 		return snapshot, ErrUnavailable
