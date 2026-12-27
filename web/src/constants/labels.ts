@@ -38,6 +38,9 @@ export function statementLabel(stmtType: string | null | undefined): string {
 }
 
 const taskGrantActionLabels: Record<string, string> = {
+  cas_exchange: "CAS 换证",
+  mcp_human_delegation_issue: "人员委托签发",
+  mcp_human_delegation_revoke: "人员委托撤销",
   task_read_grant_request: "授权申请",
   task_read_grant_approve: "授权批准",
   task_read_grant_reject: "授权拒绝",

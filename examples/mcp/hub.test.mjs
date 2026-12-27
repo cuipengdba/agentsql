@@ -48,7 +48,7 @@ function fake(t, options = {}) {
     const gateway = gateways[generation];
     const kid = 'gateway-' + generation;
     const respond = (data, status = 200) => {
-      const res = Response.json(data, { status });
+      const res = Response.json(data, { status, headers: options.headers?.(path) });
       Object.defineProperty(res, 'url', { value: url });
       return res;
     };
@@ -121,6 +121,42 @@ test('interleaved employees, tenants, targets, rotation and both existing modes'
   assert.doesNotMatch(JSON.stringify(events), /alice|bob|SELECT|example-session|Bearer|key-/);
   await assert.rejects(run('north', a), /identity/);
   await assert.rejects(run('unknown', a), /binding/);
+});
+
+test('gateway receipts correlate issue and query, preserve timing on failure and ignore malformed fields', async t => {
+  const trace = 'mct_' + 'a'.repeat(32), call = 'mct_' + 'b'.repeat(32);
+  const options = { headers(path) {
+    if (path.endsWith('jwks')) return { 'X-AgentSQL-Trace-ID': 'private-jwks-value' };
+    if (path.startsWith('/mcp/')) return { 'X-AgentSQL-Trace-ID': options.swap ?? trace, 'X-AgentSQL-Call-ID': call };
+    return { 'X-AgentSQL-Trace-ID': trace };
+  } };
+  const { run, events } = fake(t, options);
+  await run('sales', employee());
+  await run('console', { ...employee(), accessToken: 'example-session' });
+  await run('direct', employee());
+  for (const event of events) {
+    assert.equal(event.traceId, trace);
+    assert.equal(event.callId, call);
+    assert.equal(event.stage, 'complete');
+  }
+  options.deny = true;
+  await assert.rejects(run('sales', employee()), /denied/);
+  assert.equal(events.at(-1).callId, call);
+  assert.equal(events.at(-1).stage, 'query');
+  options.deny = false;
+  for (const value of ['private-body', call, trace + ', ' + trace]) {
+    options.swap = value;
+    await run('sales', employee());
+    assert.equal(events.at(-1).traceMismatch, true);
+    assert.equal(events.at(-1).traceId, trace);
+    assert.equal(events.at(-1).callId, undefined);
+  }
+  options.interrupt = true;
+  await assert.rejects(run('sales', employee()), /query/);
+  assert.equal(events.at(-1).traceId, trace);
+  assert.equal(events.at(-1).callId, undefined);
+  assert.ok(Number.isInteger(events.at(-1).queryMs));
+  assert.doesNotMatch(JSON.stringify(events), /private|alice|SELECT|example-session|Bearer|key-/);
 });
 
 test('service disable, session change and directory outage prevent reads', async t => {

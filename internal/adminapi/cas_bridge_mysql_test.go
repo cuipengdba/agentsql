@@ -231,6 +231,10 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		if status != 200 {
 			return
 		}
+		require.Regexp(t, "^mct_[0-9a-f]{32}$", reply.trace)
+		require.Regexp(t, "^mct_[0-9a-f]{32}$", reply.call)
+		require.NotEqual(t, "mct_11111111111111111111111111111111", reply.call)
+		require.NotEqual(t, "mct_11111111111111111111111111111111", reply.trace)
 		var rpc struct {
 			Result struct {
 				Tool struct {
@@ -264,9 +268,13 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 			require.NotNil(t, entry.DetailsJSON)
 			var detail struct {
 				Human string `json:"delegated_user_id"`
+				Trace string `json:"mcp_trace_id"`
+				Call  string `json:"mcp_call_id"`
 			}
 			require.NoError(t, json.Unmarshal([]byte(*entry.DetailsJSON), &detail))
 			require.Equal(t, mcpserver.CASBridgeUserID(tenant, c.Issuer, c.ClientID, subject), detail.Human)
+			require.Equal(t, reply.trace, detail.Trace)
+			require.Equal(t, reply.call, detail.Call)
 			data, err := json.Marshal(entry)
 			require.NoError(t, err)
 			for _, value := range []string{token, subject, "E101", "E102", "ACME"} {

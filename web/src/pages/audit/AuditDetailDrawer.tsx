@@ -1,5 +1,5 @@
 import { currentLocale } from "@/i18n/locale";
-import { Alert, Descriptions, Drawer, Empty, Tag } from "antd";
+import { Alert, Descriptions, Drawer, Empty, Tag, Typography } from "antd";
 import type { CSSProperties, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -15,6 +15,7 @@ import { useThemeStore } from "@/theme/useThemeStore";
 import { safeBackendMessage } from "@/utils/safeBackendMessage";
 
 import { auditToFlow, normalizeAuditDecision, parseAuditRuleHits } from "./auditToFlow";
+import { parseTrace } from "./mcpTrace";
 import { SQLHighlight } from "./sqlHighlight";
 
 interface AuditDetailDrawerProps {
@@ -153,6 +154,7 @@ export function AuditDetailDrawer({ record, open, onClose }: AuditDetailDrawerPr
   const errorMessage = safeBackendMessage(record.error_msg);
   const auditPhase = parseAuditPhase(record.details_json);
   const taskGrant = parseTaskGrantInfo(record.details_json);
+  const receipt = parseTrace(record.details_json);
   const ceiling = record.action === "agent_access_ceiling_update" ? parseCeilingChange(record.details_json) : undefined;
   const colors = palette[mode];
   const conclusionStyle: ConclusionStyle = {
@@ -181,6 +183,12 @@ export function AuditDetailDrawer({ record, open, onClose }: AuditDetailDrawerPr
       <section className="audit-detail-section">
         <h3>基本信息</h3>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+          {receipt && <Descriptions.Item label="MCP 关联号" span={2}>
+            <Typography.Text code copyable>{receipt.traceID}</Typography.Text>
+          </Descriptions.Item>}
+          {receipt?.callID && receipt.callID !== receipt.traceID && <Descriptions.Item label="MCP 调用号" span={2}>
+            <Typography.Text code copyable>{receipt.callID}</Typography.Text>
+          </Descriptions.Item>}
           {management ? <>
             <Descriptions.Item label="管理操作">{auditActivityLabel(record.stmt_type, record.action)}</Descriptions.Item>
             <Descriptions.Item label="操作者">{text(record.actor_id)}</Descriptions.Item>

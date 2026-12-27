@@ -74,6 +74,11 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, or
 			return
 		}
 		ctx := verifiedHumanContext(r.Context(), verifier, token, a.ID, principal)
+		issued := ""
+		if verifier.cfg.ExchangeAudience != "" {
+			issued = token
+		}
+		ctx = withQueryTrace(ctx, w, a.TenantID, a.ID, issued)
 		ctx = pipeline.WithMCPBridge(ctx, a.ID, a.TenantID, ds, principal.UserID, employee)
 		// A fresh token can continue a session only for the same employee
 		// and effective roles. Neither the assertion nor the employee code

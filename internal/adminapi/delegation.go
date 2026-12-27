@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/mcptrace"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/rbac"
 	"github.com/cuipengdba/agentsql/internal/store"
@@ -235,7 +236,8 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 		handler.internal(writer, err)
 		return
 	}
-	detail := map[string]string{"agent_id": agent.ID, "token_id": issuedPayload.JTI, "expires_at": expires.Format(time.RFC3339)}
+	traceID := mcptrace.Issued(principal.TenantID, agent.ID, token)
+	detail := map[string]string{"agent_id": agent.ID, "token_id": issuedPayload.JTI, "expires_at": expires.Format(time.RFC3339), "mcp_trace_id": traceID}
 	if issuer != nil {
 		detail["format"] = "jwt"
 		detail["kid"] = issuer.kid
@@ -257,6 +259,7 @@ func (handler *Handler) delegationTokenIssue(writer http.ResponseWriter, request
 	}
 	handler.deps.Runtime.PublishManagementAudit(recorded)
 	writer.Header().Set("Cache-Control", "no-store")
+	writer.Header().Set(mcptrace.Header, traceID)
 	handler.ok(writer, map[string]string{"token": token, "token_id": issuedPayload.JTI, "expires_at": expires.Format(time.RFC3339), "agent_id": agent.ID})
 }
 

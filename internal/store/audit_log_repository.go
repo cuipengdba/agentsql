@@ -435,6 +435,14 @@ func buildAuditWhereForDialect(dialect Dialect, filter model.AuditFilter) (claus
 	if filter.EventUUID != nil {
 		appendCondition("event_uuid = ?", *filter.EventUUID)
 	}
+	if filter.MCPTraceID != nil {
+		encoded, _ := json.Marshal(*filter.MCPTraceID)
+		// Only these gateway writers produce trace fields. Use the same
+		// canonical JSON across SQLite and PostgreSQL, without casting legacy data.
+		appendCondition("((mcp_tool = 'query' OR action IN ('cas_exchange','mcp_human_delegation_issue')) AND (details_json LIKE ? ESCAPE '!' OR details_json LIKE ? ESCAPE '!'))",
+			auditLikeArgument(`"mcp_trace_id":`+string(encoded)),
+			auditLikeArgument(`"mcp_call_id":`+string(encoded)))
+	}
 	if filter.TaskGrantID != nil {
 		encoded, _ := json.Marshal(*filter.TaskGrantID)
 		appendCondition("(details_json LIKE ? ESCAPE '!' OR details_json LIKE ? ESCAPE '!' OR details_json LIKE ? ESCAPE '!')",
