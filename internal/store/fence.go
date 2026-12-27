@@ -77,11 +77,15 @@ type Protocol3Activation struct {
 	Lease            time.Duration
 }
 
-type FenceRepository struct{ repositoryBase }
+type FenceRepository struct {
+	repositoryBase
+	readers chan struct{}
+}
 
 // ControlSnapshot holds the reader fence and policy snapshot transaction.
 // Business resources may only be acquired after this object exists.
 type ControlSnapshot struct {
+	readers  chan struct{}
 	tx       *sql.Tx
 	dialect  Dialect
 	fence    ControlFence
@@ -185,9 +189,25 @@ func (repository *FenceRepository) BeginRead(ctx context.Context, protocol int, 
 	if err != nil {
 		return nil, fmt.Errorf("begin control snapshot: %w", err)
 	}
-	rankTransferred := false
+	start := time.Now()
+	if repository.readers != nil {
+		if cap(repository.readers) == 0 {
+			rank.Release()
+			return nil, fmt.Errorf("control snapshots require at least two metadata connections: %w", ErrFenceLost)
+		}
+		select {
+		case repository.readers <- struct{}{}:
+		case <-ctx.Done():
+			rank.Release()
+			return nil, fmt.Errorf("wait for control snapshot: %w", ctx.Err())
+		}
+	}
+	transferred := false
 	defer func() {
-		if !rankTransferred {
+		if !transferred {
+			if repository.readers != nil {
+				<-repository.readers
+			}
 			rank.Release()
 		}
 	}()
@@ -224,11 +244,12 @@ func (repository *FenceRepository) BeginRead(ctx context.Context, protocol int, 
 	if err := tx.QueryRowContext(ctx, instanceQuery, instanceID).Scan(&instance.InstanceID, &instance.ProtocolVersion, &instance.ArtifactDigest, &instance.Status, &instance.LastHeartbeatAt, &instance.LeaseExpiresAt, &instance.Revision); err != nil {
 		return nil, rollbackFenceTx(tx, errors.Join(ErrFenceLost, err))
 	}
-	if instance.Status != "active" || instance.ProtocolVersion != protocol || !instance.LeaseExpiresAt.After(now) {
+	// Time spent waiting for admission must not extend the lease.
+	if instance.Status != "active" || instance.ProtocolVersion != protocol || !instance.LeaseExpiresAt.After(now.Add(time.Since(start))) {
 		return nil, rollbackFenceTx(tx, ErrFenceLost)
 	}
-	rankTransferred = true
-	return &ControlSnapshot{tx: tx, dialect: repository.dialect, fence: fence, instance: instance, rank: rank}, nil
+	transferred = true
+	return &ControlSnapshot{readers: repository.readers, tx: tx, dialect: repository.dialect, fence: fence, instance: instance, rank: rank}, nil
 }
 
 type protocol3Queryer interface {
@@ -426,6 +447,9 @@ func (snapshot *ControlSnapshot) Close() error {
 	}
 	snapshot.closed = true
 	err := snapshot.tx.Rollback()
+	if snapshot.readers != nil {
+		<-snapshot.readers
+	}
 	snapshot.rank.Release()
 	return err
 }
