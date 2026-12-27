@@ -1,7 +1,7 @@
 // Server-side HTTP MCP integration. The application owns service configuration,
 // session validation, directory access and the secret store. No shared token cache.
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { createCASHeaders } from './cas-bridge.mjs';
+import { createCASHeaders, createCASEventHeaders } from './cas-bridge.mjs';
 
 const version = '2026-07-28';
 const assertion = 'X-AgentSQL-CAS-Assertion';
@@ -21,8 +21,9 @@ const https = x => {
 };
 
 const exchangePath = '/api/v1/auth/cas-exchange';
+const eventPath = '/api/v1/auth/cas-session-events';
 const fields = new Set(['name', 'mode', 'enabled', 'scope', 'origin', 'gatewayIssuer', 'audience',
-  'issuer', 'client_id', 'kid', 'tenant_id', 'agent_id', 'datasource_id', 'secretRef']);
+  'issuer', 'client_id', 'kid', 'tenant_id', 'agent_id', 'datasource_id', 'secretRef', 'sessionEvents']);
 const casAudience = x => typeof x === 'string' && /^[A-Za-z0-9_.:/@-]{1,256}$/.test(x);
 
 function profileIssue(b) {
@@ -46,7 +47,14 @@ function profileIssue(b) {
   } else if (!https(b.audience)) return 'audience';
   if (b.mode === 'exchange' && (!casAudience(b.origin + exchangePath) ||
       b.audience === b.origin + exchangePath)) return 'exchange_audience';
+  if (Object.hasOwn(b, 'sessionEvents') && (b.sessionEvents !== true || b.mode === 'delegation' ||
+      !casAudience(b.origin + eventPath) || b.audience === b.origin + eventPath)) return 'session_events';
 }
+
+const bridgeConfig = b => ({ ...b,
+  exchange_audience: b.mode === 'exchange' ? b.origin + exchangePath : undefined,
+  session_event_audience: b.sessionEvents ? b.origin + eventPath : undefined,
+});
 
 // Compile the same immutable profiles for the CLI and the runtime. Do not
 // invoke resolvers, read credentials or return profile contents to the CLI.
@@ -159,6 +167,28 @@ async function verifyGateway(b, token, account) {
 
 // Each resolver receives a trusted server-side context and a fixed profile.
 // Return the validated employee snapshot, never claims supplied by the model.
+// Bind the outbox to an application service, not to the current employee
+// session. The latter has usually ended before logout delivery starts.
+export function createEventSender({ services, resolveEvent, resolveSecrets }) {
+  const { profiles, issues } = compileServices(services);
+  if (issues.length || typeof resolveEvent !== 'function' || typeof resolveSecrets !== 'function') fail('binding');
+  return async function send(name, eventID) {
+    const b = profiles.get(name);
+    if (!b?.enabled || !b.sessionEvents) fail('binding');
+    try {
+      const { privateKey, agentKey } = await resolveSecrets(b.secretRef);
+      if (!bearer(agentKey)) fail('credentials');
+      const headers = await createCASEventHeaders(bridgeConfig(b), privateKey, agentKey,
+        ref => resolveEvent(ref, b))(eventID);
+      const ack = await request(b, eventPath, headers, undefined, 'session_event');
+      if (!['applied', 'unchanged', 'stale'].includes(ack?.result) || typeof ack.duplicate !== 'boolean') fail('receipt');
+      return { result: ack.result, duplicate: ack.duplicate };
+    } catch {
+      throw new Error('AgentSQL Hub: session event not confirmed');
+    }
+  };
+}
+
 export function createHub({ services, resolveSession, resolveSecrets, isEnabled, audit }) {
   const { profiles, issues } = compileServices(services);
   if (issues.length) fail('binding');
@@ -176,7 +206,8 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
             !Number.isSafeInteger(a.sessionExpiresAt) || a.sessionExpiresAt <= now()) fail('identity');
         return structuredClone(a);
       };
-      const snapshot = a => JSON.stringify([a.sub, a.tenant_id, a.employee_id, a.groups, a.sessionExpiresAt, a.sessionVersion]);
+      const snapshot = a => JSON.stringify([a.sub, a.tenant_id, a.employee_id, a.groups, a.sessionExpiresAt,
+        a.sessionVersion, ...(b.sessionEvents ? [a.sid, a.account_epoch] : [])]);
       stage = 'directory';
       const a = await current();
       stage = 'credentials';
@@ -193,8 +224,7 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
         }, JSON.stringify({ agent_id: b.agent_id, audience: b.audience, format: 'jwt' }), stage, receipt);
         token = res.data?.token;
       } else {
-        const cfg = { ...b, exchange_audience: b.mode === 'exchange' ? b.origin + exchangePath : undefined };
-        const proof = await createCASHeaders(cfg, privateKey, agentKey, async () => a)(session);
+        const proof = await createCASHeaders(bridgeConfig(b), privateKey, agentKey, async () => a)(session);
         if (b.mode === 'direct') {
           headers = proof;
           end = decode(proof[assertion].split('.')[1]).exp;

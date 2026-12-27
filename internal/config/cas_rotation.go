@@ -44,14 +44,18 @@ func (r *MCPCASKeyRotationConfig) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
-// yaml.v3 skips UnmarshalYAML for null pointers. Do not silently treat a
-// malformed plan as an instruction to trust the primary key indefinitely.
-func validateCASRotationNode(app *yaml.Node) error {
+// yaml.v3 skips null pointers. Reject explicit null instead of silently
+// trusting a retired key or removing the mandatory session check.
+func validateCASOptionsNode(app *yaml.Node) error {
 	var fields struct {
-		Plan yaml.Node `yaml:"key_rotation"`
+		Plan   yaml.Node `yaml:"key_rotation"`
+		Events yaml.Node `yaml:"session_events"`
 	}
 	if app.Decode(&fields) != nil || (fields.Plan.Kind != 0 && fields.Plan.Kind != yaml.MappingNode) {
 		return errCASRotation
+	}
+	if fields.Events.Kind != 0 && fields.Events.Kind != yaml.MappingNode {
+		return errors.New("session_events must contain an audience")
 	}
 	return nil
 }

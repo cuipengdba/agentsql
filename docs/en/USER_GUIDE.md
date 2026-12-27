@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.15.0 · Rotate keys in section 5](mcp-hub.md) · In Agent Access Center → Effective access, select the application’s Agent and data source. Read a snapshot and check the phase under MCP identity checks. Review every replica even after one observes the new key. Exchange mode records successful issuance only.
+[v8.16.0 · Set up session events in section 6](mcp-hub.md) · Back up the metadata database and configuration. Register two logins for one employee and query through a second replica. Sign out of one session, then disable the account and verify that neither session works. If records exist, retain the backup and have an administrator review revocations and the recovery plan before rollback.
 
 ## Current Q&A and gateway usage
 

@@ -381,6 +381,7 @@ func newHTTPHandlerWithRegistry(
 		),
 	)
 	mux := http.NewServeMux()
+	mux.Handle("POST "+casSessionEventsPath, authMiddleware(authenticator, http.HandlerFunc(bridges.sessionEvents)))
 	if mcpConfig.HasCASExchange() {
 		mux.Handle("POST "+casExchangePath, authMiddleware(authenticator, bridges.exchangeHandler(runtime)))
 	}

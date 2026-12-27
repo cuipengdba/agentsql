@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.16.0]
+
+- An employee signs in to the orders app on a phone and a laptop. Signing out on the phone leaves the laptop session active. Disabling the account ends both sessions. With session events enabled, the application sends signed notifications. Once the gateway commits an event to the shared metadata primary, each replica uses the new state at its next check. Reactivation requires a fresh login.
+- Enable events per application for direct CAS or CAS exchange. The application must deliver notifications and retry until confirmed. Back up metadata and configuration before upgrading. Existing session state or receipts block automatic rollback of this migration. Keep the backup and have an administrator approve the recovery plan.
+
 ## [v8.15.0]
 
 - For an orders service running on several servers, set when the gateway starts accepting the new public key and retires the original. Both keys work during the overlap, so the team can switch one server at a time. Read an Effective access snapshot to see the phase and the last successful verification for each key.

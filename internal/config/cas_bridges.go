@@ -47,23 +47,35 @@ func (m MCPConfig) validateCASBindings(demo bool) error {
 		if len(m.CASBridges) == 0 || len(m.CASBridges) > 128 {
 			return errors.New("mcp.cas_bridges must contain 1 to 128 applications")
 		}
+	} else if !m.CASBridge.Enabled && m.CASBridge.SessionEvents != nil {
+		return errors.New("validate mcp.cas_bridge: session_events requires an enabled bridge")
 	} else if !m.CASBridge.Enabled && m.CASBridge.KeyRotation != nil {
 		return errors.New("validate mcp.cas_bridge: key_rotation requires an enabled bridge")
 	} else if !m.CASBridge.Enabled && m.CASBridge.ExchangeAudience != "" {
 		return errors.New("validate mcp.cas_bridge: exchange requires an enabled bridge")
+	}
+	// A shared events endpoint is allowed. It must never double as an
+	// identity or exchange audience, including for another application.
+	bindings := m.CASBindings()
+	reserved := map[string]bool{m.Delegation.JWT.Audience: true}
+	for _, b := range bindings {
+		reserved[b.Audience], reserved[b.ExchangeAudience] = true, true
 	}
 	agents := map[string]bool{}
 	// The identity namespace mirrors CASBridgeUserID. Applications may
 	// share an issuer or audience without sharing a signing key or identity.
 	namespaces := map[[3]string]bool{}
 	publicKeys := map[string]bool{}
-	for i, b := range m.CASBindings() {
+	for i, b := range bindings {
 		field := "mcp.cas_bridge"
 		if m.CASBridges != nil {
 			field = fmt.Sprintf("mcp.cas_bridges[%d]", i)
 		}
 		if !m.Delegation.RequireHumanToken || demo {
 			return fmt.Errorf("validate %s: requires human delegation outside demo mode", field)
+		}
+		if b.SessionEvents != nil && reserved[b.SessionEvents.Audience] {
+			return fmt.Errorf("validate %s: session_events audience conflicts with an identity audience", field)
 		}
 		if b.Enabled && b.ExchangeAudience != "" && (!m.Delegation.JWT.Enabled || m.Delegation.JWT.Audience != b.Audience) {
 			return fmt.Errorf("validate %s: exchange requires CAS and delegation JWT with the same MCP audience", field)

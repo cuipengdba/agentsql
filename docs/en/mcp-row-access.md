@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[v8.15.0 · Rotate keys in section 5](mcp-hub.md) · Query the same MySQL or PostgreSQL orders table as one salesperson before and after the switch. Confirm that only their orders appear and that the gateway rejects credentials backed by the original key at the deadline.
+[v8.16.0 · Set up session events in section 6](mcp-hub.md) · Use two devices to query the same MySQL or PostgreSQL orders table as one employee. After signing out on one device, check that the other still follows its row policy. Disable the account and confirm both fail. After reactivation, only fresh logins can query under current roles.
 
 ## Start with an orders table
 
