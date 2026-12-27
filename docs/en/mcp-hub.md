@@ -169,7 +169,7 @@ The gateway generates IDs with prefix `mct_` and 32 lowercase hexadecimal charac
 
 IDs may be absent on older gateways, if a proxy drops headers, on early authentication failures or during network interruptions. A `traceMismatch` flag indicates malformed or inconsistent response IDs. Check the proxy and gateway logs. An ID alone cannot confirm successful execution. Never retry automatically. Keep application logs limited to the configured service name, stage, outcome, receipts and timings. Exclude credentials, personal information, SQL and result values. The gateway retains its existing successful query audit. No database migration is needed. Restoring an older gateway stops generating new IDs.
 
-## 5. Rotate a CAS application's signing key (v8.15.0 in development)
+## 5. Rotate a CAS application's signing key (v8.15.0)
 
 When several application servers sign orders requests, a period in which the gateway accepts both public keys lets you switch servers in batches. A plan affects one CAS application in direct or exchange mode. The Agent Key, gateway JWT signing keys and database row policies stay unchanged. Applications without a plan keep using their original public key.
 

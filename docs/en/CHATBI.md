@@ -12,7 +12,7 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.14.0 · Configure two CAS applications](mcp-cas-bridge.md) · External CAS applications can share a gateway using separate Agents. The application list governs MCP requests and creates no Q&A accounts. Check workspace membership and data source access for Q&A separately.
+[v8.15.0 · Rotate keys in section 5](mcp-hub.md) · An application that queries the same data source through MCP can rotate its signing key independently. Q&A model API keys, memberships and data source grants stay unchanged.
 
 ## Installation and startup
 

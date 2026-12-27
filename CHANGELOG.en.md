@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.15.0]
+
+- For an orders service running on several servers, set when the gateway starts accepting the new public key and retires the original. Both keys work during the overlap, so the team can switch one server at a time. Read an Effective access snapshot to see the phase and the last successful verification for each key.
+- This applies to direct CAS and CAS exchange. At the deadline, assertions signed with the original key and tokens obtained with it expire. Verification times cover only the current gateway replica since startup. Check each application server and verify query results.
+
 ## [v8.14.0]
 
 - A sales portal and an operations system can share one gateway. Give each application its own read-only Agent and verification key, then configure the data source and group mapping. The same employee can see different rows in each application.
