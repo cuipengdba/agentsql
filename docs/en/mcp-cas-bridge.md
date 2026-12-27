@@ -50,6 +50,59 @@ mcp:
 
 `issuer` identifies the signing backend. Use a PEM SubjectPublicKeyInfo public key with RSA 2048 to 4096 bits and exponent 65537. Keep the private key on the backend and away from the browser, sample configuration, logs and models. The CAS server does not need to support OIDC. Avoid repurposing a live shared Agent.
 
+## Connect two CAS applications to one gateway (v8.14.0)
+
+Employee `E101` uses a sales portal and an operations system. Both call the employee’s group `staff`. Sales should show the employee’s own orders, while operations should show orders for the eastern region. The gateway selects the application by the authenticated Agent before verifying the employee assertion and group mapping. Two Agents can apply different row policies to the same table.
+
+**Set up roles and table permissions first.** Follow the role configuration steps below. Give sales a self scope and operations a fixed eastern region. Create a dedicated read-only Agent for each application, bind its data source and configure table and column access. Each backend keeps its own Agent key and signing private key. The gateway receives the corresponding public key. Back up the current settings.
+
+**Choose one configuration format.** Existing single-application deployments can keep `mcp.cas_bridge`. To migrate, copy its entire configuration to the first entry under `mcp.cas_bridges`, remove the old field and add the second entry. The list accepts 1 to 128 complete entries. This example shows two direct applications. Replace the sample keys and identifiers, including role IDs, and keep other gateway settings.
+
+```yaml
+mcp:
+  delegation:
+    require_human_token: true
+  cas_bridges:
+    - enabled: true
+      issuer: https://portal.example.org
+      client_id: sales
+      audience: urn:agentsql:orders
+      kid: sales-01
+      public_key_pem: |
+        -----BEGIN PUBLIC KEY-----
+        <sales application public key in base64>
+        -----END PUBLIC KEY-----
+      tenant_id: tenant_default
+      agent_id: sales_reader
+      datasource_id: sales_database
+      group_role_map:
+        staff: [sales_self_role_id]
+    - enabled: true
+      issuer: https://portal.example.org
+      client_id: operations
+      audience: urn:agentsql:orders
+      kid: operations-01
+      public_key_pem: |
+        -----BEGIN PUBLIC KEY-----
+        <operations application public key in base64>
+        -----END PUBLIC KEY-----
+      tenant_id: tenant_default
+      agent_id: operations_reader
+      datasource_id: sales_database
+      group_role_map:
+        staff: [operations_east_role_id]
+```
+
+Each entry needs its own Agent and application public key. The combination of `tenant_id`, `issuer` and `client_id` must also be unique. Duplicate bindings prevent startup. These two applications share the issuer, audience and data source but use distinct client IDs, Agents and public keys.
+
+If one application needs exchange, enable the gateway JWT as described in the [MCP hub guide](mcp-hub.md). Set a separate HTTPS `exchange_audience` for that entry, match its `audience` to `mcp.delegation.jwt.audience` and switch that backend to exchange mode. Leave `exchange_audience` unset on direct entries.
+
+**Validation and rollback**
+
+1. Restart the gateway and read the effective access snapshot for each Agent and data source. Prepare test orders owned by the employee, other employees in the same region and employees outside it. Run one query from both applications and compare the visible orders.
+2. To pause one application, set its list entry to `enabled: false`, retain all other settings and restart. Check that this application is denied and the other retains its scope. A disabled entry reserves the Agent and blocks ordinary delegation. To restore it, set `enabled: true`, restart and check again.
+3. Before rolling back to a single-application version, stop traffic from the application being removed and revoke its dedicated Agent key and grants. Confirm denial, restore the previous single-application configuration and version, restart and verify the remaining application's scope.
+
 ## 2. Configure roles only
 
 In Policies select the target table. Set tenant column `tenant_code`, fixed tenant value `ACME` and owner column `owner_id`. Leave the users list empty. The first role in this CSV filters by the verified employee code and the second uses a fixed East region. Substitute gateway role IDs. Check each group before applying. `EMPLOYEE_ID` in the preview stands for a real code. Verify access with actual user sessions.
