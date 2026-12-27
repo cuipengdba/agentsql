@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.18.0. Q&A administrators can review one identity link or suspension in the browser. The command line remains available for batch work. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.19.0. Linked employees can open their default Q&A workspace from the enterprise portal with existing personal database permissions. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.18.0. Q&A administrators can review one identity link 
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.19.0 · Open Q&A from an enterprise portal
+
+Employees can follow a portal link, sign in through corporate OIDC and open their linked Q&A account’s default workspace. The source picker shows only reviewed personal database connections they can currently access. Administrators enable HTTPS sign-in on the gateway and Q&A service after checking identities and personal bindings. The session lasts up to 30 minutes and cannot switch workspaces. Signing out ends only this Q&A session. Local administrator sign-in remains available. [Configure enterprise sign-in and personal bindings](docs/en/chatbi-web-sso.md)
 
 ## v8.18.0 · Review identity links and suspensions in Q&A
 

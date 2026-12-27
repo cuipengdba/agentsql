@@ -25,7 +25,7 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
-[v8.18.0 · 按步骤预览、确认和核对回执](chatbi-directory-review.md) · 网页一次处理一个问数账号。批量操作可继续使用 `agentsql chatbi sync-users`。网页和命令行需要各自预览，确认信息不能混用。人员关联不改变外部应用的 CAS 或 MCP 接入方式。
+[v8.19.0 · 配置企业登录与个人连接](chatbi-web-sso.md) · 网关在 `auth.oidc` 下启用 `web_qa`。问数服务的 `web_oidc_client_id` 和 `web_oidc_callback` 必须与网关登记一致。门户链接指向问数 `/sso/start`，无需传递用户名、角色或密钥。
 
 ## v3.9.0 Oracle 与 SQL Server 受控读取
 
