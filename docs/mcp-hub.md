@@ -105,6 +105,28 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` 读取当前启用状态。`writeSafeEvent(event)` 保存服务名、结果和耗时，不写令牌、SQL 或业务数据。切换服务时使用独立的 `name` 和 `secretRef`。调用方不能指定目标 URL、认证头或私钥。
 - 适配器按次取证，发送查询前和返回数据前再核对身份。关闭服务、退出、在职信息改变或目录不可用时停止。网关逐次检查本地角色和策略。网关不主动订阅 CAS 退出事件，已签发令牌在有效期内仍可能使用，紧急停用应同时在网关撤销相关授权。
 
+### 上线前离线检查服务清单（v8.12.0）
+
+应用团队可以先用 Node.js 24 在项目根目录跑一次[三种模式的示例清单](../examples/mcp/hub.example.json)。测试自己的服务时，把示例文件换成传给 `createHub` 的 `services` 数组。只写凭据引用 `secretRef`，不要填入 Agent Key、私钥、令牌或请求头。
+
+```sh
+node examples/mcp/check-hub.mjs < examples/mcp/hub.example.json
+```
+
+PowerShell 可用 `Get-Content -Raw -Encoding UTF8 examples/mcp/hub.example.json | node examples/mcp/check-hub.mjs`。程序只读取标准输入，输出一行 JSON，不会把配置值打印出来。
+
+| 退出码 | 结果 | 下一步 |
+| --- | --- | --- |
+| `0` | `[{"index":0,"code":"ok"}]` | 与控制台的身份接入检查对照，再用两个岗位的测试账号联调。 |
+| `1` | 例如 `[{"index":2,"code":"duplicate_secret_ref"}]` | 第二个服务与前项共用凭据引用。为它配置独立引用和相应的服务凭据，重新检查。 |
+| `2` | 整份清单不符合输入要求，`index` 为 0 | 使用 UTF-8 JSON 数组，1 到 128 项，最多 256 KiB。去掉重复字段，检查文件编码与括号。 |
+
+- `duplicate_name` 或 `duplicate_secret_ref` 表示服务名或凭据引用重复，按大小写精确匹配。停用的服务也要检查。条目从 1 开始编号，每次修复后再跑一遍。
+- `origin` 应为规范的 HTTPS 来源，如 `https://gateway.example.org`，不带末尾斜杠、路径或参数。`exchange` 按此来源拼出固定换证路径 `/api/v1/auth/cas-exchange`。MCP 受众要与换证地址分开。`direct` 也可以使用双方约定的 URN。
+- `field` 表示存在清单外字段。升级已有示例时，先将业务自定义信息单独保存，只向适配器提供示例支持的字段。`binding` 需要核对租户、Agent 和数据源标识。其他字段错误请对照对应模式的示例。
+
+[离线检查器](../examples/mcp/check-hub.mjs)和适配器共用配置规则。检查器不会联网、解析凭据引用或查员工目录。上线前仍需验证反向代理、凭据、实际数据范围和撤权。替换旧适配器前请保留原文件和配置，回退时成套恢复。
+
 ## 4. 核对请求和排错
 
 ```text

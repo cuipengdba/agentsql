@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.11.0 · Review checks and corrective steps](mcp-hub.md) · Administrators need both data source and policy management permissions. Select the Agent and data source, read a snapshot and address each blocker. Read the snapshot again after changing data sources or policies.
+[v8.12.0 · Run the example and check your list](mcp-hub.md) · Export service settings with credential references only and run the offline check. Correct entries by number, then check the Agent and data source in Effective access.
 
 ## Current Q&A and gateway usage
 

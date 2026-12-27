@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.12.0]
+
+- Use Node.js 24 to check service lists before rollout. Find duplicate names, reused credential references, invalid addresses and identity configuration errors. The checker reports entry numbers and reason codes, with exit codes for CI.
+- The checker and reference adapter use the same rules. Supply credential references only and move custom fields out of the list before upgrading. The offline checker makes no network requests or secret lookups. Verify access and revocation online.
+
 ## [v8.11.0]
 
 - Open Effective access in the Agent access center. Select a MySQL or PostgreSQL data source and read a snapshot to identify the applicable mode and find missing bindings, row rules or column grants. The card covers direct CAS, CAS exchange and user delegation.

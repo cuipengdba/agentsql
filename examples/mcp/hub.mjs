@@ -12,6 +12,7 @@ const bearer = x => typeof x === 'string' && /^[A-Za-z0-9._~+\/=-]{1,16384}$/.te
 const fail = code => { throw new HubError(code); };
 class HubError extends Error {}
 const https = x => {
+  if (typeof x !== 'string' || x.length > 2048) return false;
   try {
     const u = new URL(x);
     return u.protocol === 'https:' && !u.username && !u.password && !u.search &&
@@ -19,15 +20,71 @@ const https = x => {
   } catch { return false; }
 };
 
-function profile(binding) {
-  const b = Object.freeze({ ...binding });
-  if (!['exchange', 'direct', 'delegation'].includes(b.mode) || !id(b.name) ||
-      ![b.tenant_id, b.agent_id, b.datasource_id, b.secretRef].every(id) ||
-      !https(b.origin + '/') || new URL(b.origin).origin !== b.origin ||
-      b.scope !== 'query' || typeof b.enabled !== 'boolean' ||
-      (b.mode !== 'direct' && (!https(b.gatewayIssuer) || !https(b.audience))) ||
-      (b.mode !== 'delegation' && (!https(b.issuer) || !id(b.client_id) || !id(b.kid)))) fail('binding');
-  return b;
+const exchangePath = '/api/v1/auth/cas-exchange';
+const fields = new Set(['name', 'mode', 'enabled', 'scope', 'origin', 'gatewayIssuer', 'audience',
+  'issuer', 'client_id', 'kid', 'tenant_id', 'agent_id', 'datasource_id', 'secretRef']);
+const casAudience = x => typeof x === 'string' && /^[A-Za-z0-9_.:/@-]{1,256}$/.test(x);
+
+function profileIssue(b) {
+  if (!id(b.name)) return 'name';
+  if (!['exchange', 'direct', 'delegation'].includes(b.mode)) return 'mode';
+  if (typeof b.enabled !== 'boolean') return 'enabled';
+  if (b.scope !== 'query') return 'scope';
+  if (![b.tenant_id, b.agent_id, b.datasource_id].every(id)) return 'binding';
+  if (!id(b.secretRef)) return 'secret_ref';
+  if (!https(b.origin) || new URL(b.origin).origin !== b.origin) return 'origin';
+  if ((b.mode !== 'direct' || b.gatewayIssuer !== undefined) && !https(b.gatewayIssuer)) return 'gateway_issuer';
+  if ((b.mode !== 'delegation' || b.issuer !== undefined) && (!https(b.issuer) || b.issuer.includes('@'))) return 'issuer';
+  if ((b.mode !== 'delegation' || b.client_id !== undefined) && !id(b.client_id)) return 'client_id';
+  if ((b.mode !== 'delegation' || b.kid !== undefined) && !id(b.kid)) return 'kid';
+  // CAS direct also supports an opaque resource identifier such as a URN.
+  // The other modes compare a gateway JWT audience to a fixed HTTPS resource.
+  if (b.mode !== 'delegation' && !casAudience(b.audience)) return 'audience';
+  if (b.mode === 'direct') {
+    if (/^(?:\/|\.{1,2}\/)/.test(b.audience) ||
+        (/^https?:|:\/\//i.test(b.audience) && !https(b.audience))) return 'audience';
+  } else if (!https(b.audience)) return 'audience';
+  if (b.mode === 'exchange' && (!casAudience(b.origin + exchangePath) ||
+      b.audience === b.origin + exchangePath)) return 'exchange_audience';
+}
+
+// Compile the same immutable profiles for the CLI and the runtime. Do not
+// invoke resolvers, read credentials or return profile contents to the CLI.
+function compileServices(services) {
+  const profiles = new Map();
+  const issues = [];
+  if (!Array.isArray(services) || !services.length || services.length > 128) {
+    return { profiles, issues: [{ index: 0, code: 'list' }] };
+  }
+  const refs = new Set();
+  for (let i = 0; i < services.length; i++) {
+    const entry = services[i];
+    const report = code => issues.push({ index: i + 1, code });
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      report('entry');
+      continue;
+    }
+    if (Reflect.ownKeys(entry).some(key => !fields.has(key) ||
+        !Object.hasOwn(Object.getOwnPropertyDescriptor(entry, key), 'value'))) {
+      report('field');
+      continue;
+    }
+    const b = Object.freeze({ ...entry });
+    const code = profileIssue(b);
+    if (code) {
+      report(code);
+      continue;
+    }
+    if (profiles.has(b.name)) report('duplicate_name');
+    if (refs.has(b.secretRef)) report('duplicate_secret_ref');
+    profiles.set(b.name, b);
+    refs.add(b.secretRef);
+  }
+  return { profiles, issues };
+}
+
+export function checkHubServices(services) {
+  return compileServices(services).issues;
 }
 
 async function request(b, path, headers, body, kind) {
@@ -86,14 +143,8 @@ async function verifyGateway(b, token, account) {
 // Each resolver receives a trusted server-side context and a fixed profile.
 // Return the validated employee snapshot, never claims supplied by the model.
 export function createHub({ services, resolveSession, resolveSecrets, isEnabled, audit }) {
-  const profiles = new Map();
-  const refs = new Set();
-  for (const entry of services) {
-    const b = profile(entry);
-    if (profiles.has(b.name) || refs.has(b.secretRef)) fail('binding');
-    profiles.set(b.name, b);
-    refs.add(b.secretRef);
-  }
+  const { profiles, issues } = compileServices(services);
+  if (issues.length) fail('binding');
   return async function query(name, session, sql) {
     const b = profiles.get(name);
     const started = performance.now();
@@ -124,13 +175,13 @@ export function createHub({ services, resolveSession, resolveSecrets, isEnabled,
         }, JSON.stringify({ agent_id: b.agent_id, audience: b.audience, format: 'jwt' }), stage);
         token = res.data?.token;
       } else {
-        const cfg = { ...b, exchange_audience: b.mode === 'exchange' ? b.origin + '/api/v1/auth/cas-exchange' : undefined };
+        const cfg = { ...b, exchange_audience: b.mode === 'exchange' ? b.origin + exchangePath : undefined };
         const proof = await createCASHeaders(cfg, privateKey, agentKey, async () => a)(session);
         if (b.mode === 'direct') {
           headers = proof;
           end = decode(proof[assertion].split('.')[1]).exp;
         } else {
-          token = (await request(b, '/api/v1/auth/cas-exchange', proof, undefined, stage)).token;
+          token = (await request(b, exchangePath, proof, undefined, stage)).token;
         }
       }
       if (b.mode !== 'direct') {

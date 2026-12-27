@@ -25,7 +25,7 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
-[v8.11.0 · 查看检查项和处理方法](mcp-hub.md) · 将「有效权限」显示的接入方式与应用配置中的 `mode` 对照。使用换证时，还要在应用侧核对 HTTPS 域名和端口。
+[v8.12.0 · 下载示例并检查清单](mcp-hub.md) · 使用 Node.js 24 将 UTF-8 JSON 清单送到 `examples/mcp/check-hub.mjs` 的标准输入。CI 可按退出码区分通过、条目错误和文件错误。不要将凭据值写入清单。
 
 ## v3.9.0 Oracle 与 SQL Server 受控读取
 

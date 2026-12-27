@@ -1,13 +1,13 @@
 # AgentSQL documentation
 
-The current release is **v8.11.0**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.11.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
+The current release is **v8.12.0**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.12.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
 | scene | current document |
 | --- | --- |
 | Native Q&A, independent MCP gateway, and combined use | [Three usage modes](PRODUCT_MODES.md) |
-| Choose an identity mode and check MySQL or PostgreSQL grants | [Review checks and corrective steps](mcp-hub.md) · [Public verification keys](mcp-delegation-jwt.md) |
+| Check service lists offline and review gateway identity settings | [Run the example and check your list](mcp-hub.md) · [Public verification keys](mcp-delegation-jwt.md) |
 | Install and complete the first controlled query | [Get started quickly](GETTING_STARTED.md) |
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
 | Connect a directory, offboard users, or issue an Agent workload key | [Identity lifecycle](v6.1.0-identity-lifecycle.md) |

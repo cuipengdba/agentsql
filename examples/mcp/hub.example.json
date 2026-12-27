@@ -1,0 +1,46 @@
+[
+  {
+    "name": "orders",
+    "mode": "exchange",
+    "enabled": true,
+    "scope": "query",
+    "origin": "https://gateway.example.org",
+    "gatewayIssuer": "https://gateway.example.org",
+    "audience": "https://gateway.example.org/mcp",
+    "issuer": "https://portal.example.org",
+    "client_id": "orders",
+    "kid": "portal-01",
+    "tenant_id": "company",
+    "agent_id": "orders-reader",
+    "datasource_id": "orders-db",
+    "secretRef": "orders-credentials"
+  },
+  {
+    "name": "stock",
+    "mode": "direct",
+    "enabled": true,
+    "scope": "query",
+    "origin": "https://stock-gateway.example.org",
+    "audience": "urn:agentsql:stock",
+    "issuer": "https://portal.example.org",
+    "client_id": "stock",
+    "kid": "portal-02",
+    "tenant_id": "company",
+    "agent_id": "stock-reader",
+    "datasource_id": "stock-db",
+    "secretRef": "stock-credentials"
+  },
+  {
+    "name": "reports",
+    "mode": "delegation",
+    "enabled": true,
+    "scope": "query",
+    "origin": "https://reports-gateway.example.org",
+    "gatewayIssuer": "https://reports-gateway.example.org",
+    "audience": "https://reports-gateway.example.org/mcp",
+    "tenant_id": "company",
+    "agent_id": "reports-reader",
+    "datasource_id": "reports-db",
+    "secretRef": "reports-credentials"
+  }
+]

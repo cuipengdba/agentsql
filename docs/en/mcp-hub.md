@@ -105,6 +105,28 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
 - The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. It does not subscribe to CAS logout events, so outstanding credentials can remain usable until expiry. Revoke the relevant gateway authorization for an emergency cutoff.
 
+### Check a service list offline before rollout (v8.12.0)
+
+From the repository root, run Node.js 24 against the [example covering all three modes](../../examples/mcp/hub.example.json). To test your own services, supply the same `services` array you pass to `createHub`. Use only a credential reference in `secretRef`. Keep Agent Keys, private keys, tokens and request headers out of the file.
+
+```sh
+node examples/mcp/check-hub.mjs < examples/mcp/hub.example.json
+```
+
+In PowerShell, use `Get-Content -Raw -Encoding UTF8 examples/mcp/hub.example.json | node examples/mcp/check-hub.mjs`. The tool reads standard input and prints a single line of JSON without configuration values.
+
+| Exit code | Result | Next step |
+| --- | --- | --- |
+| `0` | `[{"index":0,"code":"ok"}]` | Compare with the identity checks in the console. Then test with accounts in two different roles. |
+| `1` | For example, `[{"index":2,"code":"duplicate_secret_ref"}]` | Service 2 reuses a credential reference. Give it its own reference and service credentials, then check again. |
+| `2` | Invalid input with `index` set to 0 | Supply a UTF-8 JSON array with 1 to 128 entries and a maximum size of 256 KiB. Remove duplicate fields and check encoding and syntax. |
+
+- `duplicate_name` and `duplicate_secret_ref` flag repeated service names and credential references. Matching is case sensitive and includes disabled services. Entry numbers start at 1. Run the check again after each fix.
+- Use a canonical HTTPS `origin` such as `https://gateway.example.org`, without a trailing slash, path or parameters. The `exchange` mode appends the fixed path `/api/v1/auth/cas-exchange`. Keep the MCP audience distinct from that endpoint. The `direct` mode can also use an agreed URN.
+- `field` identifies an unsupported property. When upgrading, store custom metadata separately and only pass the supported fields to the adapter. For `binding`, check the tenant, Agent and data source IDs. Compare any other field errors with the example for your mode.
+
+The [offline checker](../../examples/mcp/check-hub.mjs) and the adapter share configuration rules. The checker uses no network and never resolves credential references or looks up employees. Verify the proxy, credentials, actual row scope and revocation before rollout. Keep a copy of the old adapter and configuration so you can restore them together.
+
 ## 4. Inspect requests and troubleshoot
 
 ```text

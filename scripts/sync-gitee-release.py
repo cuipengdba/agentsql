@@ -32,7 +32,7 @@ MAX_ANDROID_BYTES = 100_000_000
 
 
 def android_artifact(tag):
-    if re.fullmatch(r"v(?:7\.(?:[89]|1[0-9])\.0|7\.20\.(?:[0-9]|10)|8\.(?:[1-9]|10|11)\.0|8\.10\.[12345678])", tag):
+    if re.fullmatch(r"v(?:7\.(?:[89]|1[0-9])\.0|7\.20\.(?:[0-9]|10)|8\.(?:[1-9]|10|11|12)\.0|8\.10\.[12345678])", tag):
         return f"agentsql-{tag}-android.apk"
     return None
 
@@ -102,12 +102,20 @@ def api(url, *, method="GET", token="", fields=None):
 
 def refs(repo, tag):
     ref = f"refs/tags/{tag}"
-    result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", f"{repo}.git", ref, ref + "^{}"],
-                            capture_output=True, text=True, timeout=25, check=False,
-                            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    if result.returncode:
-        raise MirrorError("Could not read the public Git references")
-    return dict(line.split("\t", 1)[::-1] for line in result.stdout.splitlines())
+    cmd = ["git", "-c", "credential.helper=", "ls-remote", f"{repo}.git", ref, ref + "^{}"]
+    # Retry failed public reads only. A successful read, including an absent
+    # or different tag, must go straight to the existing comparison.
+    for delay in (0, 3, 9):
+        if delay:
+            time.sleep(delay)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=25, check=False,
+                                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except subprocess.TimeoutExpired:
+            continue
+        if result.returncode == 0:
+            return dict(line.split("\t", 1)[::-1] for line in result.stdout.splitlines())
+    raise MirrorError("Could not read the public Git references")
 
 
 def github_release(tag):
