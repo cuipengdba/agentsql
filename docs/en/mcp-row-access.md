@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · Personal and regional orders can overlap. Comparing scope sizes requires the same data source, enrolled table and tenant condition. Reference-only columns do not count as outputs. The masking rule count cannot establish whether a column is visible in plain text.
+[v8.18.0 · Preview a change and verify the receipt](chatbi-directory-review.md) · Linking or suspending a Q&A account leaves external MCP row rules unchanged. When an employee leaves, verify the Q&A login and each application’s delegated access separately.
 
 ## Start with an orders table
 

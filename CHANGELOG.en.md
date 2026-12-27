@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.18.0]
+
+- In Q&A, open Users → Review identity. Check one local member’s identity reference, workspaces and data sources before confirming the link. When an employee leaves, the suspension action appears only after all linked sources agree the employee is disabled.
+- The preview lasts at most five minutes. Confirmation ends existing sessions across the account’s workspaces. Review duplicate names, ambiguous matches and directory errors manually. Linking adds no data privileges. Upstream reactivation does not automatically restore a suspended Q&A account.
+
 ## [v8.17.0]
 
 - Two applications may both call a group `sales` while one limits orders to the salesperson and the other filters by region. In Agent Access Center → Effective access, compare application groups, row conditions and output columns to spot missing mappings and conflicts.
