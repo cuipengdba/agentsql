@@ -307,7 +307,7 @@ export function Agents() {
 
       <Drawer open={Boolean(inspecting)} title={inspecting ? `${tr("有效权限", "Effective access")} · ${inspecting.name}` : tr("有效权限", "Effective access")}
         width="min(860px, 100vw)" onClose={() => setInspecting(null)}>
-        {inspecting && <AgentEffectiveAccess key={inspecting.id} agentID={inspecting.id} />}
+        {inspecting && <AgentEffectiveAccess key={inspecting.id} agentID={inspecting.id} permissions={principal?.permissions ?? []} />}
       </Drawer>
       <Modal open={createOpen} title="新建 Agent" width={620} destroyOnClose maskClosable={false} onCancel={() => { setCreateOpen(false); setCredential(""); }} footer={createStep === 0 ? [<Button key="cancel" onClick={() => setCreateOpen(false)}>取消</Button>, <Button key="submit" type="primary" loading={submitting} onClick={() => void submitCreate()}>创建并生成密钥</Button>] : [<Button key="done" type="primary" onClick={() => { setCreateOpen(false); setCredential(""); }}>我已妥善保存</Button>]}>
         <Steps current={createStep} items={[{ title: "基本信息" }, { title: "保存凭证" }]} />

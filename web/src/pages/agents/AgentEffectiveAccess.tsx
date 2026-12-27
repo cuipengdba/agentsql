@@ -9,6 +9,7 @@ import { agentLevelMeta, configLabel } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { formatDateTime, httpStatus } from "../config/utils";
+import { MCPComparisonCard } from "./MCPComparisonCard";
 import { MCPIdentityCard } from "./MCPIdentityCard";
 import { matchesReviewTarget, parseTableTarget, TablePolicyReview, TableTargetInput, tableReviewError } from "./TablePolicyReview";
 
@@ -64,7 +65,7 @@ function Assessment({ value, title, tr }: { value: EffectiveAccessAssessment; ti
   </Card>;
 }
 
-export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
+export function AgentEffectiveAccess({ agentID, permissions }: { agentID: string; permissions: string[] }) {
   const locale = useLocaleStore((state) => state.locale);
   const tr = (zh: string, en: string) => localeText(zh, en, locale);
   const [page, setPage] = useState(1);
@@ -174,6 +175,7 @@ export function AgentEffectiveAccess({ agentID }: { agentID: string }) {
     {view && <>
       <Typography.Text type="secondary">{tr("读取时间", "Read at")} {formatDateTime(view.read_at)} · {view.dialect}</Typography.Text>
       <MCPIdentityCard review={view.mcp_identity} locale={locale} dialect={view.dialect} readAt={view.read_at} />
+      <MCPComparisonCard key={view.read_at} snapshot={view} permissions={permissions} locale={locale} />
       {byTable && view.table_match ? <TablePolicyReview match={view.table_match} policies={view.policies} tr={tr} /> :
         sql.trim() && <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />}
       <Assessment value={view.current} title={tr("当前权限快照", "Current access snapshot")} tr={tr} />

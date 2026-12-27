@@ -186,6 +186,9 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 		columns := "order_id,tenant_code,owner_id,region,status,unsafe_code"
 		if pg {
 			selected := "order_id,tenant_code,owner_id,region,status"
+			if agent == support.AgentID {
+				selected += ",display_label"
+			}
 			post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: table, Columns: &selected, Action: "allow"}, "id")
 			policyRequest(http.MethodPost, "/"+columnsID+"/bind-postgres", etag(columnsID), map[string]string{"sql": "SELECT " + selected + " FROM " + table}, 200)
 		} else {
@@ -193,6 +196,9 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 			bind := func(refs ...string) {
 				t.Helper()
 				grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
+				if agent == support.AgentID {
+					grants = append(grants, bootstrap.MySQLColumnGrant{Column: "status", Usage: "output"})
+				}
 				for _, col := range refs {
 					grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
 				}
@@ -322,6 +328,7 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 		checkApp(c, apiKey, token, status, subject, ids...)
 	}
 	const scope = `mcp_scope_v1:{"tenant_column":"tenant_code","tenant_value":"ACME","owner_column":"owner_id","roles":[{"role_id":"field-sales","scope":"self"},{"role_id":"east-manager","scope":"fixed","column":"region","value":"EAST"}],"users":[]}`
+	comparison := comparisonDatabase{server: server, runtime: runtime, root: root, agent: agent, other: support.AgentID, ds: ds, dialect: datasource.DBType}
 	if shared {
 		for _, id := range []string{tableID, supportTable} {
 			tag := etag(id)
@@ -329,6 +336,7 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 			require.True(t, preview.Ready && preview.Checks.CASBridge)
 			require.True(t, migrateTable(id, "apply", scope, tag, preview.Digest, "", 200).Ready)
 		}
+		comparison.exercise(t, ctx, true)
 		server.Close() // Retire the setup listener before testing the two TLS listeners.
 		exerciseCASSessionEvents(t, ctx, cfg, runtime, secret, pg, rows, checkAppOn, apiKey, supportAPI, signingKey, supportKey)
 		after, err := runtime.Store.RBAC().ListUsers(ctx, tenant)
@@ -382,6 +390,8 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 	check(otherAlice(), 401, "")
 	checkApp(support, supportAPI, otherAlice(), 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
 	check(alice(), 200, "sampleAlice", orderID(pg, "101"))
+	review := comparison.exercise(t, ctx, false)
+	comparison.checkColumns(t, ctx, rows, apiKey, alice(), supportAPI, otherAlice())
 	direct := server
 	paused := cfg
 	paused.MCP.CASBridges = []config.MCPCASBridgeConfig{c, support}
@@ -414,8 +424,10 @@ func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, d
 	if !pg {
 		t.Log("CAS_MYSQL_NO_USER_COPY_GROUP_PREVIEW_SELF_REGION_CONFLICT_AUDIT=PASS")
 	}
+	comparison.compare(t, ctx, false, []string{"sales"}, []string{"sales"}, &review, http.StatusOK)
 	old := alice()
 	require.NoError(t, runtime.Store.RBAC().DeleteRole(ctx, tenant, "field-sales"))
+	comparison.afterRevocation(t, ctx, review)
 	check(old, 401, "")
 	if !pg {
 		t.Log("CAS_MYSQL_REVOKED_ROLE_STILL_SIGNED_ASSERTION_REJECTED=PASS")

@@ -1797,6 +1797,11 @@
       "source_sha256": "085a0b9c3e648258c5382c3105f72fa770292bc650a11da8875548d37dc09d20"
     },
     {
+      "source": "docs/mcp-comparison.md",
+      "english": "docs/en/mcp-comparison.md",
+      "source_sha256": "6008bfd5c3d7baad8046bec878e8e007edc07e153ab1dc6a32bafa9a8a722e1c"
+    },
+    {
       "source": "docs/mcp-hub.md",
       "english": "docs/en/mcp-hub.md",
       "source_sha256": "6dda7a994b1dab5a6bd1a29d37d17603fa3c25b140384de2a83895e360c27e44"
