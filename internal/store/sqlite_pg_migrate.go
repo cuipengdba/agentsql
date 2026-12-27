@@ -321,6 +321,20 @@ var sqliteToPostgresTables = []migrationTable{
 		{name: "table_name", kind: migrationText}, {name: "row_count", kind: migrationInt32},
 		{name: "policy_id", kind: migrationText},
 	}},
+	{name: "cas_subject_state", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "subject_key", kind: migrationText}, {name: "tenant_id", kind: migrationText},
+		{name: "account_epoch", kind: migrationInt64}, {name: "status", kind: migrationText},
+	}},
+	{name: "cas_login_sessions", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "session_key", kind: migrationText}, {name: "tenant_id", kind: migrationText},
+		{name: "subject_key", kind: migrationText}, {name: "account_epoch", kind: migrationInt64},
+		{name: "status", kind: migrationText}, {name: "session_until", kind: migrationInt64},
+	}},
+	{name: "cas_event_receipts", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
+		{name: "event_key", kind: migrationText}, {name: "tenant_id", kind: migrationText},
+		{name: "payload_hash", kind: migrationText}, {name: "result", kind: migrationText},
+		{name: "recorded_at", kind: migrationInt64},
+	}},
 	{name: "admin_access_revocations", pkIndex: 0, target: migrationTargetMetadata, columns: []migrationColumn{
 		{name: "jti", kind: migrationText}, {name: "expires_at", kind: migrationTime}, {name: "revoked_at", kind: migrationTime},
 	}},

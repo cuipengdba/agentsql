@@ -179,7 +179,7 @@ theme:
 		require.Contains(t, metadataTables, table)
 	}
 	require.NotContains(t, metadataTables, "audit_logs", "the separate metadata store must not contain audit records")
-	require.Equal(t, []string{"audit_logs", "chain_state", "chain_verification", "schema_migrations"}, commandPostgresTableNames(t, ctx, auditDB))
+	require.Equal(t, []string{"audit_logs", "audit_stream_events", "audit_stream_state", "chain_state", "chain_verification", "schema_migrations"}, commandPostgresTableNames(t, ctx, auditDB))
 	auditIndexes := commandPostgresIndexNames(t, ctx, auditDB)
 	for _, index := range []string{"idx_audit_agent_ts", "idx_audit_decision", "idx_audit_logs_tenant", "idx_audit_ts", "ux_audit_logs_event_uuid"} {
 		require.Contains(t, auditIndexes, index)

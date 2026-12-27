@@ -103,7 +103,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 
 - `readServiceCredentials(secretRef)` 从密钥库返回 `{ agentKey, privateKey }`，其中应用私钥为 Node.js RSA KeyObject。普通委托只需要 Agent Key，人员记录另带本人智盾 `accessToken`，`sub` 取智盾用户 ID。
 - `checkServiceEnabled(name)` 读取当前启用状态。`writeSafeEvent(event)` 保存服务名、结果和耗时，不写令牌、SQL 或业务数据。切换服务时使用独立的 `name` 和 `secretRef`。调用方不能指定目标 URL、认证头或私钥。
-- 适配器按次取证，发送查询前和返回数据前再核对身份。关闭服务、退出、在职信息改变或目录不可用时停止。网关逐次检查本地角色和策略。网关不主动订阅 CAS 退出事件，已签发令牌在有效期内仍可能使用，紧急停用应同时在网关撤销相关授权。
+- 适配器按次取证，发送查询前和返回数据前再核对身份。关闭服务、退出、在职信息改变或目录不可用时停止。网关逐次检查本地角色和策略。没有接入第 6 节的事件通知时，CAS 退出后已签发的令牌在有效期内仍可能使用，紧急停用应同时在网关撤销相关授权。
 
 ### 上线前离线检查服务清单（v8.12.0 开发中）
 
@@ -210,3 +210,52 @@ key_rotation:
 - **截止前需要回退**　确认原钥仍可信且未过截止时间，应用后台同时切回原 `kid` 和私钥引用。验证查询后，恢复单钥配置并重启各网关副本。
 - **截止后整理配置**　把新钥的标识和公钥分别填入原来的 `kid` 和 `public_key_pem`，删除整个 `key_rotation`，重启并确认只接受新钥。要回退到 v8.14，先完成此步骤，避免恢复过期原钥。
 - **发现密钥泄露**　立即停用受影响的调用，移除不可信公钥，在所有副本加载并验证可信配置后再恢复。不要等到计划截止。
+
+## 6. 通知网关退出和停用（v8.16.0 开发中）
+
+同一员工可以在电脑和手机分别登录。员工退出手机时，只关闭手机的登录。管理员停用员工时，该应用内两台设备都停止访问。重新启用后，两台设备都需要重新登录。该功能适用于 CAS 直连和 CAS 换证。原系统仍管理人员和组，无需给每位员工建立智盾登录账号。
+
+### 先配置网关和应用
+
+1. 为所有副本配置同一个元数据主库并完成迁移。共享 PostgreSQL 主库的副本从主库核对状态。每个应用单独绑定只读 Agent 和业务数据源。配置变更前保留原配置并安排维护窗口，避免新旧副本使用不同的检查条件。
+2. 在目标 `mcp.cas_bridge` 或 `mcp.cas_bridges` 的对应应用里增加下面的配置。受众需要独立，示例使用网关的 HTTPS 地址。
+
+~~~yaml
+session_events:
+  audience: https://gateway.example.org/api/v1/auth/cas-session-events
+~~~
+
+3. 在对应服务清单中设置 `"sessionEvents": true`，`origin` 为 `https://gateway.example.org`。示例自动拼出上面的受众。用第 3 节的清单检查命令核对配置。先让试点应用的登录、退出和停用通知全部跑通，再扩大部署范围。
+4. 应用后台为每次登录分配新的 `sid`，为每条事件分配新的 `event_id`。两者均用 16 个随机字节编码为 32 位小写十六进制。不要传 CAS 票据、浏览器 Cookie 或原会话标识。后台按应用和用户持久保存正整数 `account_epoch`，从 1 开始，在停用、重新启用时递增。多实例共用这个计数。
+
+### 从业务后台发送事件
+
+服务端将事件写入可靠队列。让发送进程从队列按事件号和服务读取固定内容，禁止从浏览器或模型参数拼装事件。下例只演示发送一条已入队事件，队列、重试和告警由应用实现。
+
+~~~js
+import { createEventSender } from './examples/mcp/hub.mjs';
+
+const send = createEventSender({
+  services,
+  resolveSecrets: readServiceCredentials,
+  resolveEvent: (id, profile) => outbox.loadForService(id, profile.name),
+});
+const receipt = await send('orders', eventID);
+~~~
+
+队列记录包含 `event_id`、`action`、`sub`、`client_id`、`tenant_id`、`agent_id`、`datasource_id` 和 `account_epoch`。各事件另有以下要求。
+
+| 事件 | 后台要做的事 |
+| --- | --- |
+| `login` | 附加 `sid` 和 `session_until`，后者为登录到期的 Unix 秒数，最多 24 小时。网关确认后，`resolveSession` 还需返回同一 `sid` 和 `account_epoch`。 |
+| `logout` | 先停止本地签发，再附加本次登录的 `sid`。另一个设备的登录不受影响。 |
+| `disable` | 禁止该应用内此人的所有登录。提高账号代次，不带会话字段。 |
+| `enable` | 再次提高账号代次，不带会话字段。用新 `sid` 发送登录事件，旧会话保持关闭。 |
+
+发送器向 `POST /api/v1/auth/cas-session-events` 发送 Agent 身份和单独签名的事件头，消息有效期最多 60 秒。只保存回执，不记录请求头。响应丢失时用原事件号和原业务内容重新签名重试。`duplicate` 表示重复提交，`stale` 表示事件过时。遇到过时事件或未确认的登录，先核对当前状态，不能据此放行。停用通知未确认时持续重试并告警，必要时同时在网关撤权。
+
+### 验收与恢复
+
+在副本 A 登记两次登录，在 B 分别查同一张已授权表。退出其中一次后，B 仅允许另一次查询。停用后两次均应拒绝。重新启用并登录后，只有新会话可查。再断开专用测试环境的元数据库连接，核对不能继续发证或返回查询结果，恢复后旧会话仍被拒绝。
+
+网关以事件提交为生效点。源端尚未送达的通知无法提前生效，已经交付的数据也无法收回。多个应用分别通知。需要回退时先停用对应 Agent，完成所有副本的配置核对并等待旧凭据失效后再决定是否恢复接入。保留元数据中的停用和退出记录。

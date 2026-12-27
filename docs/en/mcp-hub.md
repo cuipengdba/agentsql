@@ -103,7 +103,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 
 - `readServiceCredentials(secretRef)` returns `{ agentKey, privateKey }` from your secret store. The application key is a Node.js RSA KeyObject. Ordinary delegation only needs the Agent Key plus the user's own gateway `accessToken` on the session record and gateway user ID in `sub`.
 - `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
-- The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. It does not subscribe to CAS logout events, so outstanding credentials can remain usable until expiry. Revoke the relevant gateway authorization for an emergency cutoff.
+- The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. Without the event integration in section 6, outstanding credentials may remain usable until expiry after CAS logout. Revoke the relevant gateway authorization for an emergency cutoff.
 
 ### Check a service list offline before rollout (v8.12.0 in development)
 
@@ -210,3 +210,52 @@ Run a read-only query as an authorized salesperson and confirm they still see on
 - **Before the deadline**, if the original key remains trusted, restore the original `kid` and private key reference together in the application backend. Verify a query, restore the single-key configuration, and restart each gateway replica.
 - **After the deadline**, promote the new key ID and public key to `kid` and `public_key_pem`. Remove the entire `key_rotation` block, restart and verify that only the new key works. Complete this step before downgrading to v8.14 to avoid restoring the retired key.
 - **If a key is compromised**, suspend affected calls immediately. Remove the untrusted public key and verify the trusted configuration on every replica before resuming. Do not wait for the deadline.
+
+## 6. Notify the gateway of sign-out and deactivation (v8.16.0 in development)
+
+An employee may sign in on a phone and a laptop. Signing out on the phone closes that login only. Disabling the employee in the application stops access on both devices. Both devices need a fresh login after reactivation. This option applies to direct CAS and CAS exchange. The application continues to own employees and groups without provisioning individual gateway logins.
+
+### Configure the gateway and application
+
+1. Connect all replicas to the same metadata primary and complete migrations. Replicas sharing PostgreSQL check state on that primary. Bind a dedicated read-only Agent and business datasource per application. Keep the previous configuration and schedule a maintenance window to avoid mixed enforcement during rollout.
+2. Add this block inside the application in `mcp.cas_bridge` or `mcp.cas_bridges`. Give events a distinct audience. The example uses the gateway HTTPS endpoint.
+
+~~~yaml
+session_events:
+  audience: https://gateway.example.org/api/v1/auth/cas-session-events
+~~~
+
+3. Set `"sessionEvents": true` in the corresponding service profile with `origin` set to `https://gateway.example.org`. The example derives the audience above. Run the profile check from section 3. Confirm login, logout and deactivation with a pilot application before rolling out.
+4. Allocate a new `sid` per login and a new `event_id` per event on the server. Encode each as 16 random bytes in 32 lowercase hexadecimal characters. Never pass a CAS ticket, browser cookie or original session identifier. Persist a positive integer `account_epoch` per application and user, starting at 1. Increment on deactivation and reactivation. Share the counter across application instances.
+
+### Send events from the application backend
+
+Use a durable outbox. The worker loads immutable facts by event ID and service. Keep browser and model inputs out of event construction. The example sends one queued event. The application owns persistence, retries and alerts.
+
+~~~js
+import { createEventSender } from './examples/mcp/hub.mjs';
+
+const send = createEventSender({
+  services,
+  resolveSecrets: readServiceCredentials,
+  resolveEvent: (id, profile) => outbox.loadForService(id, profile.name),
+});
+const receipt = await send('orders', eventID);
+~~~
+
+Each record includes `event_id`, `action`, `sub`, `client_id`, `tenant_id`, `agent_id`, `datasource_id` and `account_epoch`. The following rules apply per event.
+
+| Event | Application action |
+| --- | --- |
+| `login` | Include `sid` and `session_until`, the login expiry in Unix seconds up to 24 hours ahead. After confirmation, return the same `sid` and `account_epoch` from `resolveSession`. |
+| `logout` | Stop local issuance first. Include the current login's `sid`. Other device logins remain active. |
+| `disable` | Stop all logins for this employee in the application. Advance the account epoch and omit session fields. |
+| `enable` | Advance the account epoch again and omit session fields. Submit a new login with a fresh `sid`. Closed sessions stay closed. |
+
+The sender calls `POST /api/v1/auth/cas-session-events` with the Agent identity and a separately signed event header valid for up to 60 seconds. Store receipts and omit request headers from logs. If the response is lost, sign the same event ID and facts again. A `duplicate` indicates a repeated delivery. A `stale` result indicates an outdated event. Check current state before permitting access after a stale event or unconfirmed login. Retry and alert on unconfirmed deactivation. Revoke gateway access when urgent.
+
+### Acceptance and recovery
+
+Register two logins on replica A and query the same allowed table from B. After one logout, only the other login should succeed. Disable the account and confirm that both fail. After reactivation and a fresh login, only the new session should succeed. Disconnect the metadata database in an isolated test environment and check that issuance and results stop. Confirm the old sessions remain denied after recovery.
+
+Gateway state changes when the event commits. Events still awaiting delivery have no effect. Data already returned cannot be recalled. Notify each application separately. To roll back, disable the affected Agent, reconcile configuration across replicas and wait for old credentials to expire before considering reactivation. Preserve deactivation and logout records in metadata.

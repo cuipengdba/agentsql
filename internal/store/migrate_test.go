@@ -125,6 +125,9 @@ func TestMigrateIsIdempotentAndMatchesFrozenSchema(t *testing.T) {
 			"event_uuid", "action", "actor_type", "actor_id", "details_json", "created_at",
 			"attempts", "claimed_by", "claimed_at", "last_error", "next_attempt_at", "delivered_at", "tenant_id",
 		},
+		"cas_event_receipts":              {"event_key", "tenant_id", "payload_hash", "result", "recorded_at"},
+		"cas_login_sessions":              {"session_key", "tenant_id", "subject_key", "account_epoch", "status", "session_until"},
+		"cas_subject_state":               {"subject_key", "tenant_id", "account_epoch", "status"},
 		"admin_access_revocations":        {"jti", "expires_at", "revoked_at"},
 		"admin_refresh_families":          {"family_id", "tenant_id", "user_id", "username", "expires_at", "revoked_at", "created_at"},
 		"admin_refresh_tokens":            {"token_hash", "family_id", "expires_at", "state", "replaced_by_hash", "created_at", "used_at", "revoked_at"},
@@ -298,8 +301,8 @@ func TestSQLiteAuditErrorCodeMigrationFromV5(t *testing.T) {
 	require.NoError(t, Migrate(ctx, database, DialectSQLite))
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, false)
 	require.NoError(t, err)
-	require.Equal(t, 35, current)
-	require.Equal(t, 35, latest)
+	require.Equal(t, 36, current)
+	require.Equal(t, 36, latest)
 	require.Contains(t, tableColumnNames(t, database, "audit_logs"), "error_code")
 
 	var legacyCode sql.NullString
@@ -362,7 +365,7 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 	require.NoError(t, MigrateMetadata(ctx, database, DialectSQLite, true))
 	require.NoError(t, MigrateMetadata(ctx, database, DialectSQLite, true))
 	require.Equal(t, []string{
-		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens", "agents", "approvals", "auth_identities", "auth_login_challenges", "b5_dml_grants", "b5_result_receipts", "b5_sessions", "b5_transactions", "b5_tx_events", "chain_state", "chain_verification", "control_plane_compat", "data_tag_policy_columns", "data_tags", "datasources", "login_attempt_budgets", "managed_file_imports", "managed_file_tables", "management_audit_outbox", "mask_rules",
+		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens", "agents", "approvals", "auth_identities", "auth_login_challenges", "b5_dml_grants", "b5_result_receipts", "b5_sessions", "b5_transactions", "b5_tx_events", "cas_event_receipts", "cas_login_sessions", "cas_subject_state", "chain_state", "chain_verification", "control_plane_compat", "data_tag_policy_columns", "data_tags", "datasources", "login_attempt_budgets", "managed_file_imports", "managed_file_tables", "management_audit_outbox", "mask_rules",
 		"mcp_stream_event_cursors", "mcp_stream_events", "notification_channels", "notification_delivery_cursors", "notification_settings", "oidc_auth_requests", "permissions", "policies", "policy_bundle_baselines", "policy_bundle_proposals", "policy_column_permission_staging", "policy_column_permissions", "redaction_key_versions", "relation_policy_bindings", "role_inheritance", "role_permissions", "roles", "rules", "runtime_instances", "scim_directories", "scim_directory_users", "scim_group_members", "scim_groups", "sqlbot_bindings", "task_read_grant_requests", "task_read_grant_review_policies", "task_read_grant_review_steps", "task_read_grants", "tenants", "user_mfa", "user_mfa_recovery_codes", "user_roles", "users",
 	}, businessTableNames(t, database))
 	require.Equal(t, []string{
@@ -385,8 +388,8 @@ func TestSQLiteSeparatedMetadataMigrationOmitsAuditAndApprovalForeignKey(t *test
 
 	current, latest, err := MetadataMigrationVersions(ctx, database, DialectSQLite, true)
 	require.NoError(t, err)
-	require.Equal(t, 33, current)
-	require.Equal(t, 33, latest)
+	require.Equal(t, 34, current)
+	require.Equal(t, 34, latest)
 	require.NoError(t, VerifyMetadataSchema(ctx, database, DialectSQLite, true))
 }
 
@@ -421,9 +424,9 @@ VALUES('legacy','ds-1','users',' Email ','email','mask')`)
 			var current, enabled int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 35, current)
+				require.Equal(t, 36, current)
 			} else {
-				require.Equal(t, 33, current)
+				require.Equal(t, 34, current)
 			}
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT enabled FROM mask_rules WHERE id='legacy'").Scan(&enabled))
 			require.Equal(t, 1, enabled)
@@ -488,9 +491,9 @@ VALUES('legacy-v3','ds-1','users','phone','phone','mask',1)`)
 			var current int
 			require.NoError(t, database.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current))
 			if testCase.hasAudit {
-				require.Equal(t, 35, current)
+				require.Equal(t, 36, current)
 			} else {
-				require.Equal(t, 33, current)
+				require.Equal(t, 34, current)
 			}
 			require.Equal(t, []string{
 				"id", "datasource_id", "table_name", "column_name", "sensitive_type", "algo",
