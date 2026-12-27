@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:agentsql_mobile/main.dart';
+import 'package:agentsql_mobile/managed.dart' show clientBuild;
 import 'package:agentsql_mobile/workspace.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -241,6 +242,21 @@ void main() {
       expect(svc.paths, hasLength(before + 3));
     },
   );
+  test('server bounds follow the shipping client on Android and iOS', () {
+    expect(latestServer8Minor, clientBuild ~/ 100 % 100);
+    for (final ios in [false, true]) {
+      expect(supportsAskServer('7.9.0', ios: ios), !ios);
+      expect(supportsAskServer('v7.11.99', ios: ios), !ios);
+      expect(supportsAskServer('v7.12.0', ios: ios), isTrue);
+      expect(supportsAskServer('8.1.0', ios: ios), isTrue);
+      expect(supportsAskServer('v8.10.8', ios: ios), isTrue);
+      expect(supportsAskServer('v8.$latestServer8Minor.1', ios: ios), isTrue);
+      expect(
+        supportsAskServer('v8.${latestServer8Minor + 1}.0', ios: ios),
+        isFalse,
+      );
+    }
+  });
   test('an offline check or unsupported rollback clears a previously approved login', () async {
     var version = '7.9.0';
     var online = true;
@@ -267,7 +283,7 @@ void main() {
       'v8.0.0',
       'v8.01.0',
       '8.1.0-beta',
-      'v8.11.0',
+      'v8.${latestServer8Minor + 1}.0',
       'v9.0.0',
       '7.9.0-test',
       '7.07.0',
@@ -279,7 +295,7 @@ void main() {
     }
     version = 'v7.10.0';
     expect(await w.inspect(), version);
-    for (final current in ['v8.1.0', '8.1.1', 'v8.10.0']) {
+    for (final current in ['v8.1.0', '8.1.1', 'v8.$latestServer8Minor.0']) {
       version = current;
       expect(await w.inspect(), version);
     }

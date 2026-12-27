@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[Configure services, users and headers](mcp-hub.md) · Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.
+[v8.13.0 · Trace one call](mcp-hub.md) · Implement `audit(event)` in the backend. Keep `traceId`, `callId`, stage, outcome and timings. Forward the `X-AgentSQL-Trace-ID` and `X-AgentSQL-Call-ID` response headers through the proxy. Exclude credentials, SQL and query results from application logs.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 

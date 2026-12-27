@@ -2,6 +2,21 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.13.0]
+
+- An employee ran the same orders query twice. Which call was slow? Copy the trace ID from an audit event in the MCP hub example. In Audit → More filters, find the credential issuance and subsequent queries. Use the call ID to isolate one request when queries share a credential.
+- Direct CAS skips gateway issuance and uses one ID for both fields on each request. Preserve both response headers at the proxy. Network interruptions or early authentication failures may leave the application without IDs. Check the logs before taking further action.
+
+## [v8.12.0]
+
+- Use Node.js 24 to check service lists before rollout. Find duplicate names, reused credential references, invalid addresses and identity configuration errors. The checker reports entry numbers and reason codes, with exit codes for CI.
+- The checker and reference adapter use the same rules. Supply credential references only and move custom fields out of the list before upgrading. The offline checker makes no network requests or secret lookups. Verify access and revocation online.
+
+## [v8.11.0]
+
+- Open Effective access in the Agent access center. Select a MySQL or PostgreSQL data source and read a snapshot to identify the applicable mode and find missing bindings, row rules or column grants. The card covers direct CAS, CAS exchange and user delegation.
+- The eight checks read gateway settings and policy records without connecting to the business database or signing in to CAS. Test row visibility and revocation with different roles before rollout.
+
 ## [v8.10.8]
 
 - Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.

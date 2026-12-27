@@ -6,6 +6,19 @@ import 'dart:math';
 typedef Json = Map<String, dynamic>;
 typedef Exchange = Future<Json> Function(Uri, String?, Json?);
 
+// Keep the health probe usable from the standalone Dart transport smoke test.
+const latestServer8Minor = 13;
+
+bool supportsAskServer(String version, {required bool ios}) {
+  final match = RegExp(
+    r'^v?([78])\.([1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,5})$',
+  ).firstMatch(version);
+  if (match == null) return false;
+  final minor = int.parse(match[2]!);
+  if (match[1] == '8') return minor <= latestServer8Minor;
+  return minor >= (ios ? 12 : 9);
+}
+
 class Problem implements Exception {
   const Problem(this.message, {this.expired = false});
   final String message;
@@ -286,13 +299,11 @@ class Workspace {
       throw const Problem('此地址不是可用的问数入口，请向管理员确认。');
     }
     final version = response['version'];
-    if (version is! String ||
-        !RegExp(r'^v?(?:7\.(?:9|[1-9][0-9]{1,3})|8\.(?:[1-9]|10))\.(?:0|[1-9][0-9]{0,5})$')
-            .hasMatch(version)) {
-      throw const Problem('此客户端需要 v7.9 起的 7.x 或 v8.1 至 v8.10 系列问数服务。请核对入口或使用匹配的客户端。');
-    }
-    if (Platform.isIOS && int.parse(version.split('.')[1]) < 12) {
-      throw const Problem('iOS 客户端需要 v7.12.0 或更高的 7.x 问数服务。请联系管理员升级。');
+    if (version is! String || !supportsAskServer(version, ios: Platform.isIOS)) {
+      final minimum = Platform.isIOS ? '7.12' : '7.9';
+      throw Problem(
+        '此客户端需要 v$minimum 起的 7.x 或 v8.1 至 v8.$latestServer8Minor 系列问数服务。请核对入口或使用匹配的客户端。',
+      );
     }
     _oidcAvailable = response['mobile_oidc'] == true;
     _confirmed = true;
