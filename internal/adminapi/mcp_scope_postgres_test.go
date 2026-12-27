@@ -58,6 +58,8 @@ INSERT INTO scope_fixture.orders VALUES
     ('ORD_04','ACME','E101','EAST','pending','HIDDEN_NOTE'),
     ('ORD_05','OTHER','E101','EAST','shipped','HIDDEN_NOTE'),
     ('ORD_06','ACME','E102','WEST','shipped','HIDDEN_NOTE');
+ALTER TABLE scope_fixture.orders ADD COLUMN display_label text;
+UPDATE scope_fixture.orders SET display_label = status;
 GRANT USAGE ON SCHEMA scope_fixture TO scope_reader;
 GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 	require.NoError(t, err)

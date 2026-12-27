@@ -21,6 +21,7 @@ func TestSQLiteToPostgresTableOrderIsFrozen(t *testing.T) {
 		"tenants", "agents", "datasources", "rules", "mask_rules", "policies", "relation_policy_bindings",
 		"policy_column_permission_staging", "policy_column_permissions", "audit_logs", "approvals",
 		"notification_settings", "notification_channels", "notification_delivery_cursors", "redaction_key_versions", "management_audit_outbox", "policy_bundle_proposals", "policy_bundle_baselines", "sqlbot_bindings", "managed_file_imports", "managed_file_tables",
+		"cas_subject_state", "cas_login_sessions", "cas_event_receipts",
 		"admin_access_revocations", "admin_refresh_families", "admin_refresh_tokens",
 		"users", "task_read_grants", "task_read_grant_requests", "task_read_grant_review_policies", "task_read_grant_review_steps",
 		"permissions", "roles", "user_roles", "role_permissions", "role_inheritance",
@@ -335,6 +336,6 @@ func TestVerifyMigrationSourceRejectsNonLatestAndOrphan(t *testing.T) {
 		require.NoError(t, err)
 		defer tx.Rollback()
 		err = verifyMigrationSource(ctx, tx)
-		require.ErrorContains(t, err, "current=33 latest=35")
+		require.ErrorContains(t, err, "current=34 latest=36")
 	})
 }

@@ -59,13 +59,14 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		w.Header().Set(mcptrace.Header, traceID)
 		return true
 	}
-	deny := func() {
+	reject := func(cause error) {
 		if !record(false) {
 			writeHTTPError(w, 503, "audit unavailable")
 			return
 		}
-		writeHTTPError(w, 401, "unauthorized")
+		casAuthError(w, cause)
 	}
+	deny := func() { reject(errCASAssertion) }
 	values := r.Header.Values(casExchangeHeader)
 	if !ok || !v.cfg.Enabled || v.exchange == nil || v.cfg.ExchangeAudience == "" || a.ID != v.cfg.AgentID || a.TenantID != v.cfg.TenantID || a.Level != "readonly" || a.TaskGrantID != "" ||
 		r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" || r.URL.ForceQuery ||
@@ -90,9 +91,9 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		deny()
 		return
 	}
-	principal, _, err := v.authorize(ctx, c, a.ID)
+	principal, err := v.authorize(ctx, c, a.ID)
 	if err != nil {
-		deny()
+		reject(err)
 		return
 	}
 	actor = principal.UserID
@@ -106,7 +107,13 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		deny()
 		return
 	}
-	expires := c.Expires
+	// The assertion remains consumed even if the source revokes its session
+	// while the transaction or signer is running.
+	expires, err := v.sessionExpiry(ctx, c)
+	if err != nil {
+		reject(err)
+		return
+	}
 	if a.ExpiresAt != nil {
 		expires = min(expires, a.ExpiresAt.Unix())
 	}
@@ -123,6 +130,14 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 	if time.Now().Unix() >= expires || !record(true) || time.Now().Unix() >= expires {
 		writeHTTPError(w, 503, "exchange unavailable")
 		return
+	}
+	if v.cfg.SessionEvents != nil {
+		// Audit persistence can block long enough to race a committed logout.
+		// Record an outcome denial on the same trace and discard the token.
+		if until, err := v.sessionExpiry(ctx, c); err != nil || until < expires || time.Now().Unix() >= expires {
+			reject(err)
+			return
+		}
 	}
 	if v.cfg.KeyRotation != nil {
 		v.runtime.RecordCASKeyUse(a.TenantID, a.ID, v.cfg.DatasourceID, c.nextKey, time.Now())

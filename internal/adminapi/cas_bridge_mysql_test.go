@@ -57,6 +57,16 @@ func TestCASBridgeMySQLRealServer(t *testing.T) {
 }
 
 func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, datasource model.Datasource, reader string, secret []byte) {
+	runCASBridgeFixture(t, ctx, cfg, datasource, reader, secret)
+	if dsn := os.Getenv("AGENTSQL_CAS_SESSION_METADATA_URL"); dsn != "" {
+		t.Run("SharedSessionEvents", func(t *testing.T) {
+			cfg.Store = casSessionMetadata(t, dsn)
+			runCASBridgeFixture(t, ctx, cfg, datasource, reader, secret)
+		})
+	}
+}
+
+func runCASBridgeFixture(t *testing.T, ctx context.Context, cfg config.Config, datasource model.Datasource, reader string, secret []byte) {
 	const columnsID, tableID = "scope-columns", "scope-table"
 	ds, agent, table := datasource.ID, "mysql-orders-read", "scope_orders"
 	pg := datasource.DBType == "postgres"
@@ -83,7 +93,23 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	support.PublicKeyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: supportDER}))
 	support.GroupRoleMap = map[string][]string{"sales": {"east-manager"}, "east": {"field-sales"}}
 	cfg.MCP.CASBridges = []config.MCPCASBridgeConfig{c, support}
-	seed, err := store.OpenWithSecret(ctx, cfg.Store.SQLitePath, secret)
+	shared := cfg.Store.Metadata != nil
+	var issuer *DelegationJWT
+	var options []mcpserver.HTTPOption
+	if shared {
+		cfg.MCP.Delegation.JWT = testJWTConfig(t, "sessions")
+		cfg.MCP.CASBridges[0].Audience = cfg.MCP.Delegation.JWT.Audience
+		cfg.MCP.CASBridges[0].ExchangeAudience = "https://gateway.example.org/api/v1/auth/cas-exchange"
+		for i := range cfg.MCP.CASBridges {
+			cfg.MCP.CASBridges[i].SessionEvents = &config.MCPCASSessionEventsConfig{Audience: "https://gateway.example.org/api/v1/auth/cas-session-events"}
+		}
+		issuer, err = LoadDelegationJWT(cfg.MCP, DeriveTokenKey(secret))
+		require.NoError(t, err)
+		options = append(options, mcpserver.WithCASExchange(issuer))
+	}
+	resolved, err := config.ResolveStore(&cfg, nil)
+	require.NoError(t, err)
+	seed, err := store.OpenMetadata(ctx, resolved.MetadataOptions(), secret)
 	require.NoError(t, err)
 	_, err = seed.Datasources().Create(ctx, datasource, reader)
 	require.NoError(t, seed.Close())
@@ -96,11 +122,12 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		require.Equal(t, "mysql-single-and-two-table", runtime.B2Status().DatasourceModes[ds])
 	}
 	key := DeriveTokenKey(secret)
-	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
+	admin, err := NewHandler(Deps{Runtime: runtime, Config: cfg, DelegationJWT: issuer, AdminUsername: "admin", AdminPassword: "password", TokenKey: key}, zerolog.Nop())
 	require.NoError(t, err)
 	verifier, err := NewHumanDelegationVerifier(key, runtime.Store.AdminSessions(), rbac.NewService(runtime.Store.RBAC()))
 	require.NoError(t, err)
-	handler, err := mcpserver.NewHTTPHandler(runtime, cfg, zerolog.Nop(), mcpserver.WithAdminAPI(admin), mcpserver.WithHumanDelegation(verifier))
+	options = append(options, mcpserver.WithAdminAPI(admin), mcpserver.WithHumanDelegation(verifier))
+	handler, err := mcpserver.NewHTTPHandler(runtime, cfg, zerolog.Nop(), options...)
 	require.NoError(t, err)
 	server := httptest.NewServer(handler)
 	defer server.Close()
@@ -159,6 +186,9 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		columns := "order_id,tenant_code,owner_id,region,status,unsafe_code"
 		if pg {
 			selected := "order_id,tenant_code,owner_id,region,status"
+			if agent == support.AgentID {
+				selected += ",display_label"
+			}
 			post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: table, Columns: &selected, Action: "allow"}, "id")
 			policyRequest(http.MethodPost, "/"+columnsID+"/bind-postgres", etag(columnsID), map[string]string{"sql": "SELECT " + selected + " FROM " + table}, 200)
 		} else {
@@ -166,6 +196,9 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 			bind := func(refs ...string) {
 				t.Helper()
 				grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
+				if agent == support.AgentID {
+					grants = append(grants, bootstrap.MySQLColumnGrant{Column: "status", Usage: "output"})
+				}
 				for _, col := range refs {
 					grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
 				}
@@ -294,12 +327,36 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		t.Helper()
 		checkApp(c, apiKey, token, status, subject, ids...)
 	}
+	const scope = `mcp_scope_v1:{"tenant_column":"tenant_code","tenant_value":"ACME","owner_column":"owner_id","roles":[{"role_id":"field-sales","scope":"self"},{"role_id":"east-manager","scope":"fixed","column":"region","value":"EAST"}],"users":[]}`
+	comparison := comparisonDatabase{server: server, runtime: runtime, root: root, agent: agent, other: support.AgentID, ds: ds, dialect: datasource.DBType}
+	if shared {
+		for _, id := range []string{tableID, supportTable} {
+			tag := etag(id)
+			preview := migrateTable(id, "preview", scope, tag, "", "", 200)
+			require.True(t, preview.Ready && preview.Checks.CASBridge)
+			require.True(t, migrateTable(id, "apply", scope, tag, preview.Digest, "", 200).Ready)
+		}
+		comparison.exercise(t, ctx, true)
+		server.Close() // Retire the setup listener before testing the two TLS listeners.
+		exerciseCASSessionEvents(t, ctx, cfg, runtime, secret, pg, rows, checkAppOn, apiKey, supportAPI, signingKey, supportKey)
+		after, err := runtime.Store.RBAC().ListUsers(ctx, tenant)
+		require.NoError(t, err)
+		userIDs := func(users []model.User) []string {
+			ids := make([]string, 0, len(users))
+			for _, u := range users {
+				ids = append(ids, u.ID)
+			}
+			return ids
+		}
+		require.ElementsMatch(t, userIDs(before), userIDs(after))
+		t.Logf("CAS_SESSION_%s_TWO_REPLICAS_PG_METADATA_NO_USER_COPY=PASS", datasource.DBType)
+		return
+	}
 	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "direct", false)
 	alice := func() string { return sign("sampleAlice", "E101", "sales") }
 	check("", 401, "")
 	check("sampleAlice", 401, "")
 	check(alice(), 200, "")
-	const scope = `mcp_scope_v1:{"tenant_column":"tenant_code","tenant_value":"ACME","owner_column":"owner_id","roles":[{"role_id":"field-sales","scope":"self"},{"role_id":"east-manager","scope":"fixed","column":"region","value":"EAST"}],"users":[]}`
 	tag := etag(tableID)
 	mixed := strings.Replace(scope, `"users":[]`, `"users":[{"user_id":"any","value":"E111"}]`, 1)
 	rejected := migrate("preview", mixed, tag, "", "", 200)
@@ -333,6 +390,8 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	check(otherAlice(), 401, "")
 	checkApp(support, supportAPI, otherAlice(), 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
 	check(alice(), 200, "sampleAlice", orderID(pg, "101"))
+	review := comparison.exercise(t, ctx, false)
+	comparison.checkColumns(t, ctx, rows, apiKey, alice(), supportAPI, otherAlice())
 	direct := server
 	paused := cfg
 	paused.MCP.CASBridges = []config.MCPCASBridgeConfig{c, support}
@@ -365,8 +424,10 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	if !pg {
 		t.Log("CAS_MYSQL_NO_USER_COPY_GROUP_PREVIEW_SELF_REGION_CONFLICT_AUDIT=PASS")
 	}
+	comparison.compare(t, ctx, false, []string{"sales"}, []string{"sales"}, &review, http.StatusOK)
 	old := alice()
 	require.NoError(t, runtime.Store.RBAC().DeleteRole(ctx, tenant, "field-sales"))
+	comparison.afterRevocation(t, ctx, review)
 	check(old, 401, "")
 	if !pg {
 		t.Log("CAS_MYSQL_REVOKED_ROLE_STILL_SIGNED_ASSERTION_REJECTED=PASS")

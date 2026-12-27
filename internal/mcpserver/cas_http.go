@@ -27,7 +27,12 @@ type casScope struct{ datasource, session string }
 // On the ordinary endpoints, the Agent must independently select the bridge.
 func casAssertionRouteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (len(r.Header.Values(casAssertionHeader)) != 0 && r.URL.Path != "/mcp" && r.URL.Path != modernMCPPath) ||
+		event := len(r.Header.Values(casSessionEventHeader)) != 0
+		if event || r.URL.Path == casSessionEventsPath {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		if (event && (r.URL.Path != casSessionEventsPath || r.Method != http.MethodPost)) ||
+			(len(r.Header.Values(casAssertionHeader)) != 0 && r.URL.Path != "/mcp" && r.URL.Path != modernMCPPath) ||
 			(len(r.Header.Values(casExchangeHeader)) != 0 && (r.URL.Path != casExchangePath || r.Method != http.MethodPost)) {
 			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -64,11 +69,12 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, or
 			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		principal, employee, nextKey, err := verifier.authenticate(r.Context(), token, a.ID)
+		principal, claims, err := verifier.authenticate(r.Context(), token, a.ID)
 		if err != nil {
-			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
+			casAuthError(w, err)
 			return
 		}
+		employee := claims.EmployeeID
 		verifiedAt := time.Now()
 		ds := verifier.cfg.DatasourceID
 		if !casRPCAllowed(r, ds) {
@@ -80,14 +86,20 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, or
 		if verifier.cfg.ExchangeAudience != "" {
 			issued = token
 		} else if verifier.cfg.KeyRotation != nil {
-			runtime.RecordCASKeyUse(a.TenantID, a.ID, ds, nextKey, verifiedAt)
+			runtime.RecordCASKeyUse(a.TenantID, a.ID, ds, claims.nextKey, verifiedAt)
 		}
 		ctx = withQueryTrace(ctx, w, a.TenantID, a.ID, issued)
 		ctx = pipeline.WithMCPBridge(ctx, a.ID, a.TenantID, ds, principal.UserID, employee)
 		// A fresh token can continue a session only for the same employee
 		// and effective roles. Neither the assertion nor the employee code
 		// goes into the session registry.
-		facts, _ := json.Marshal([]any{ds, employee, principal.RoleIDs})
+		binding := []any{ds, employee, principal.RoleIDs}
+		if verifier.cfg.SessionEvents != nil {
+			// Only the digest is retained. A new source login cannot resume
+			// a transport session belonging to a previous sign-in.
+			binding = append(binding, claims.SID, claims.AccountEpoch)
+		}
+		facts, _ := json.Marshal(binding)
 		sum := sha256.Sum256(facts)
 		ctx = context.WithValue(ctx, casScopeKey{}, casScope{datasource: ds, session: hex.EncodeToString(sum[:])})
 		req := r.WithContext(ctx)

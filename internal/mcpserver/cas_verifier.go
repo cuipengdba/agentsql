@@ -19,6 +19,7 @@ import (
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/rbac"
+	"github.com/cuipengdba/agentsql/internal/store"
 )
 
 var (
@@ -59,6 +60,10 @@ func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runt
 	cfg.GroupRoleMap = mapping
 	cfg.PublicKeyPEM = ""
 	v := &casBridgeVerifier{cfg: cfg, key: keys[0], runtime: runtime}
+	if cfg.SessionEvents != nil {
+		events := *cfg.SessionEvents
+		v.cfg.SessionEvents = &events
+	}
 	if cfg.KeyRotation != nil {
 		start, end, err := cfg.RotationWindow()
 		if err != nil {
@@ -75,6 +80,8 @@ func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runt
 type casClaims struct {
 	nextKey      bool     // determined locally after signature verification
 	JTI          string   `json:"jti,omitempty"`
+	SID          string   `json:"sid,omitempty"`
+	AccountEpoch int64    `json:"account_epoch,omitempty"`
 	Issuer       string   `json:"iss"`
 	Audience     string   `json:"aud"`
 	ClientID     string   `json:"client_id"`
@@ -134,15 +141,11 @@ func (v *casBridgeVerifier) verificationKey(kid string, now int64) (*rsa.PublicK
 	return nil, false
 }
 
-func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims, error) {
-	if v == nil || v.key == nil || !v.cfg.Enabled || v.cfg.AgentID != agentID || len(token) == 0 || len(token) > 16384 {
-		return casClaims{}, errCASAssertion
-	}
-	typ, aud, lifetime := "JWT", v.cfg.Audience, int64(90)
-	fields := []string{"iss", "aud", "client_id", "sub", "employee_id", "groups", "tenant_id", "agent_id", "datasource_id", "iat", "nbf", "exp"}
-	if v.cfg.ExchangeAudience != "" {
-		typ, aud, lifetime = "agentsql-cas-exchange+jwt", v.cfg.ExchangeAudience, 60
-		fields = append(fields, "jti")
+// Verify before reading any event action or assertion claims. Each caller
+// supplies one exact purpose and checks that purpose's complete field set.
+func (v *casBridgeVerifier) verifiedPayload(token, typ string, now int64) (string, bool, error) {
+	if v == nil || v.key == nil || !v.cfg.Enabled || len(token) == 0 || len(token) > 16384 {
+		return "", false, errCASAssertion
 	}
 	parts := strings.Split(token, ".")
 	var header struct {
@@ -152,16 +155,34 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 	}
 	if len(parts) != 3 || !casObject(parts[0], &header, "alg", "typ", "kid") ||
 		header.Algorithm != "RS256" || header.Type != typ {
-		return casClaims{}, errCASAssertion
+		return "", false, errCASAssertion
 	}
 	key, next := v.verificationKey(header.KeyID, now)
 	signature, ok := casSegment(parts[2])
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if key == nil || !ok || rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
+		return "", false, errCASAssertion
+	}
+	return parts[1], next, nil
+}
+
+func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims, error) {
+	if v == nil || v.cfg.AgentID != agentID {
 		return casClaims{}, errCASAssertion
 	}
+	typ, aud, lifetime := "JWT", v.cfg.Audience, int64(90)
+	fields := []string{"iss", "aud", "client_id", "sub", "employee_id", "groups", "tenant_id", "agent_id", "datasource_id", "iat", "nbf", "exp"}
+	if v.cfg.ExchangeAudience != "" {
+		typ, aud, lifetime = "agentsql-cas-exchange+jwt", v.cfg.ExchangeAudience, 60
+		fields = append(fields, "jti")
+	}
+	if v.cfg.SessionEvents != nil {
+		fields = append(fields, "sid", "account_epoch")
+	}
+	payload, next, err := v.verifiedPayload(token, typ, now)
 	var c casClaims
-	if !casObject(parts[1], &c, fields...) || (v.cfg.ExchangeAudience != "" && !exchangeID.MatchString(c.JTI)) ||
+	if err != nil || !casObject(payload, &c, fields...) || (v.cfg.ExchangeAudience != "" && !exchangeID.MatchString(c.JTI)) ||
+		(v.cfg.SessionEvents != nil && (!exchangeID.MatchString(c.SID) || !validAccountEpoch(c.AccountEpoch))) ||
 		c.Issuer != v.cfg.Issuer || c.Audience != aud || c.ClientID != v.cfg.ClientID ||
 		c.TenantID != v.cfg.TenantID || c.AgentID != agentID || c.DatasourceID != v.cfg.DatasourceID ||
 		!casSubject.MatchString(c.Subject) || !casEmployee.MatchString(c.EmployeeID) ||
@@ -191,44 +212,60 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 // Verify is also called by verifiedHumanContext during execution. Revalidate
 // the assertion and reload the effective role graph on every such check.
 func (v *casBridgeVerifier) Verify(ctx context.Context, token, agentID string) (rbac.Principal, error) {
-	p, _, _, err := v.authenticate(ctx, token, agentID)
+	p, _, err := v.authenticate(ctx, token, agentID)
 	return p, err
 }
 
-func (v *casBridgeVerifier) authenticate(ctx context.Context, token, agentID string) (rbac.Principal, string, bool, error) {
+func (v *casBridgeVerifier) authenticate(ctx context.Context, token, agentID string) (rbac.Principal, casClaims, error) {
 	var bound string
 	if v != nil && v.cfg.ExchangeAudience != "" {
 		if v.exchange == nil {
-			return rbac.Principal{}, "", false, errCASAssertion
+			return rbac.Principal{}, casClaims{}, errCASAssertion
 		}
 		var err error
 		token, bound, err = v.exchange.OpenCAS(token, v.cfg.TenantID, agentID)
 		if err != nil || bound == "" {
-			return rbac.Principal{}, "", false, errCASAssertion
+			return rbac.Principal{}, casClaims{}, errCASAssertion
 		}
 	}
 	c, err := v.claims(token, agentID, time.Now().Unix())
 	if err != nil || (bound != "" && bound != CASBridgeUserID(c.TenantID, c.Issuer, c.ClientID, c.Subject)) {
-		return rbac.Principal{}, "", false, errCASAssertion
+		return rbac.Principal{}, casClaims{}, errCASAssertion
 	}
-	p, employee, err := v.authorize(ctx, c, agentID)
-	return p, employee, c.nextKey, err
+	p, err := v.authorize(ctx, c, agentID)
+	return p, c, err
 }
 
-func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID string) (rbac.Principal, string, error) {
+func (v *casBridgeVerifier) checkApplication(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil || v.runtime == nil || v.runtime.Store == nil {
-		return rbac.Principal{}, "", errCASAssertion
+		return errCASAssertion
 	}
-	store := v.runtime.Store
-	// Authenticate also applies a workspace access ceiling. A DML Agent
-	// temporarily restricted to reads is not a dedicated read-only Agent.
-	a, err := store.Agents().Get(ctx, agentID)
-	if err != nil || a.TenantID != c.TenantID || a.Level != "readonly" || a.Status != "active" || (a.ExpiresAt != nil && !time.Now().Before(*a.ExpiresAt)) {
-		return rbac.Principal{}, "", errCASAssertion
+	// A stronger Agent subject to a workspace ceiling cannot stand in for
+	// the dedicated read-only Agent registered by this application.
+	a, err := v.runtime.Store.Agents().Get(ctx, v.cfg.AgentID)
+	if err != nil && v.cfg.SessionEvents != nil && !errors.Is(err, store.ErrNotFound) {
+		return errCASSessionUnavailable
 	}
-	tenant, err := store.RBAC().GetTenant(ctx, c.TenantID)
+	if err != nil || a.TenantID != v.cfg.TenantID || a.Level != "readonly" || a.Status != "active" || a.TaskGrantID != "" ||
+		a.WithAccessCeiling().Status != "active" || (a.ExpiresAt != nil && !time.Now().Before(*a.ExpiresAt)) {
+		return errCASAssertion
+	}
+	tenant, err := v.runtime.Store.RBAC().GetTenant(ctx, v.cfg.TenantID)
+	if err != nil && v.cfg.SessionEvents != nil && !errors.Is(err, store.ErrNotFound) {
+		return errCASSessionUnavailable
+	}
 	if err != nil || tenant.Status != "active" {
-		return rbac.Principal{}, "", errCASAssertion
+		return errCASAssertion
+	}
+	return nil
+}
+
+func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID string) (rbac.Principal, error) {
+	if agentID != v.cfg.AgentID || c.TenantID != v.cfg.TenantID {
+		return rbac.Principal{}, errCASAssertion
+	}
+	if err := v.checkApplication(ctx); err != nil {
+		return rbac.Principal{}, err
 	}
 	var roles []model.Role
 	seen := map[string]bool{}
@@ -243,12 +280,15 @@ func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID 
 			continue
 		}
 		if len(seen) >= rbac.CASBridgeRoleLimit {
-			return rbac.Principal{}, "", errCASAssertion
+			return rbac.Principal{}, errCASAssertion
 		}
 		seen[id] = true
-		role, err := store.RBAC().GetRole(ctx, c.TenantID, id)
+		role, err := v.runtime.Store.RBAC().GetRole(ctx, c.TenantID, id)
+		if err != nil && v.cfg.SessionEvents != nil && !errors.Is(err, store.ErrNotFound) {
+			return rbac.Principal{}, errCASSessionUnavailable
+		}
 		if err != nil || role.TenantID != c.TenantID || role.ID != id {
-			return rbac.Principal{}, "", errCASAssertion
+			return rbac.Principal{}, errCASAssertion
 		}
 		roles = append(roles, role)
 		pending = append(pending, role.ParentIDs...)
@@ -256,7 +296,10 @@ func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID 
 	userID := CASBridgeUserID(c.TenantID, c.Issuer, c.ClientID, c.Subject)
 	principal, err := rbac.CASBridgePrincipal(c.TenantID, v.cfg.GroupRoleMap, userID, c.Groups, roles)
 	if err != nil || time.Now().Unix() >= c.Expires || ctx.Err() != nil {
-		return rbac.Principal{}, "", errCASAssertion
+		return rbac.Principal{}, errCASAssertion
 	}
-	return principal, c.EmployeeID, nil
+	if _, err := v.sessionExpiry(ctx, c); err != nil {
+		return rbac.Principal{}, err
+	}
+	return principal, nil
 }

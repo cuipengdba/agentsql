@@ -161,10 +161,12 @@ func (run *pipelineRun) processColumnAuthorizedSelect(
 	if err := run.checkTaskReadGrant(ctx); err != nil {
 		return run.finishOutcome(ctx, err)
 	}
+	result := cloneQueryResult(*run.response.Result)
+	// Recheck after preparing the delivery copy as well as after the durable
+	// audit. A logout on another replica during either step invalidates it.
 	if columnRequest.CheckMCPScope != nil && columnRequest.CheckMCPScope(ctx) != nil {
 		return run.finish(ctx, &executor.AuthError{Reason: executor.ReasonRowFilterUnsupported})
 	}
-	result := cloneQueryResult(*run.response.Result)
 	run.response.Result = &result
 	run.executionResult = &result
 	return run.finish(ctx, nil)
