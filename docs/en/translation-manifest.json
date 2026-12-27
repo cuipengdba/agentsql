@@ -1787,6 +1787,11 @@
       "source_sha256": "d711c9b6a3b9fdbc11d43ab00ce64703b8fa0a8af4c812afd5224b6e6acef88a"
     },
     {
+      "source": "docs/access-report.md",
+      "english": "docs/en/access-report.md",
+      "source_sha256": "2405c19d2cd823d36e0d23209d11f2fc6aa705ef2479d886c832804bcccdce11"
+    },
+    {
       "source": "docs/mcp-cas-bridge.md",
       "english": "docs/en/mcp-cas-bridge.md",
       "source_sha256": "608b13334e1b21a0886651207089fde4607cf3c56ecda3d6eaf84edb1d040d21"
