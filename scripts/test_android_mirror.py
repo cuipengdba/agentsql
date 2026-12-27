@@ -213,8 +213,9 @@ class AndroidDelivery(unittest.TestCase):
         self.assertEqual(mirror.android_artifact("v8.10.6"), "agentsql-v8.10.6-android.apk")
         self.assertEqual(mirror.android_artifact("v8.10.7"), "agentsql-v8.10.7-android.apk")
         self.assertEqual(mirror.android_artifact("v8.10.8"), "agentsql-v8.10.8-android.apk")
+        self.assertEqual(mirror.android_artifact("v8.11.0"), "agentsql-v8.11.0-android.apk")
         for tag in ("v8.10.9", "v7.19.1", "v7.20.01", "v7.20.11", "v7.21.0", "v8.0.0", "v8.1.1",
-                    "v8.01.0", "v8.10.0-rc1", "v8.11.0", "v8.1.0\n"):
+                    "v8.01.0", "v8.10.0-rc1", "v8.12.0", "v8.1.0\n"):
             self.assertIsNone(mirror.android_artifact(tag))
 
     def test_detached_signature_rejects_replaced_apk(self):

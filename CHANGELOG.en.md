@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.11.0]
+
+- Open Effective access in the Agent access center. Select a MySQL or PostgreSQL data source and read a snapshot to identify the applicable mode and find missing bindings, row rules or column grants. The card covers direct CAS, CAS exchange and user delegation.
+- The eight checks read gateway settings and policy records without connecting to the business database or signing in to CAS. Test row visibility and revocation with different roles before rollout.
+
 ## [v8.10.8]
 
 - Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.

@@ -195,6 +195,7 @@ GRANT SELECT ON scope_fixture.orders TO scope_reader;`)
 	filter := "mcp_scope_v1:" + string(mapping)
 	scope := policyInput{ID: "scope-table", AgentID: agent, DatasourceID: ds, ObjectType: "table", ObjectName: table, Action: "allow", RowFilter: &filter}
 	post("policies", root, scope, "id")
+	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "delegation", true)
 
 	const suffix = " FROM scope_fixture.orders WHERE status = 'paid' OR status = 'shipped'"
 	const rows = "SELECT order_id" + suffix + " LIMIT 20"

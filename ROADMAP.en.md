@@ -10,6 +10,31 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## Development plan for v8.11.0 through v8.20.0
+
+The current release is v8.11.0. Gateway administrators can review their settings before testing with the application team. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+
+| Version | User needs and features | Acceptance criteria |
+| --- | --- | --- |
+| v8.11.0 | In Agent access center → Effective access, select a data source to see the MCP-Hub identity mode, blocking checks and corrective steps. | Exercise direct, exchange and delegation with MySQL and PostgreSQL configurations. Clear stale results on selection changes, flag missing grants and never query business data. |
+| v8.12.0 | Check a service list offline before deployment. Identify duplicate services, reused credential references, invalid addresses and mode mismatches. | Use the same rules in the CLI and sample. Report only entry positions and reasons, with a CI exit code. Perform no network requests or secret lookups. |
+| v8.13.0 | Follow a request from the application through exchange and query audits with a correlation ID and per-stage timings. | Distinguish concurrent requests by the same employee, isolate tenants and omit SQL, tokens and business values from failure logs. |
+| v8.14.0 | Connect several CAS applications to one gateway, each with a separate tenant, read-only Agent, audience and data source binding. | Retain single-application settings. Isolate identical usernames across services, disable one independently and reject duplicate bindings at startup. |
+| v8.15.0 | Schedule overlapping application signing keys and track progress for each service during rotation. | Test overlap, retirement and rollback. Use explicit retirement dates, never file timestamps, for reminders. |
+| v8.16.0 | Receive trusted logout and deactivation events so unexpired delegations stop working across replicas. | Test two replicas with a shared metadata store, duplicate and out-of-order events, and dependency failure. Signing in again restores only the new session. |
+| v8.17.0 | Compare job roles across services and highlight expanded or reduced access, conflicts and unmapped roles before applying changes. | Test owner, regional manager and conflicting groups on both engines. Keep preview read-only and invalidate it when configuration changes. |
+| v8.18.0 | Bring the existing Q&A account linking and deactivation CLI workflow into the admin console with per-entry review and receipts. | Flag ambiguous identities and directory failures. Reject stale previews and prevent automatic account merging or reactivation. |
+| v8.19.0 | Let verified employees enter Q&A from the business application with single sign-on while retaining Q&A membership checks. | Test a first question, unlinked users, deactivation and workspace removal. Keep the existing administrator sign-in path. |
+| v8.20.0 | Compare expected and actual data scopes for the same employees across Q&A, MCP and BI in one acceptance report. | Use synthetic orders on both engines to test allowed and denied access, revocation and history. Distinguish expected differences from anomalies and retain only summaries, timestamps and audit IDs. |
+
+**Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
+
+**Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.11.0 · MCP identity checks
+
+Open Effective access in the Agent access center. Select a MySQL or PostgreSQL data source and read a snapshot to identify the applicable mode and find missing bindings, row rules or column grants. The card covers direct CAS, CAS exchange and user delegation. The eight checks read gateway settings and policy records without connecting to the business database or signing in to CAS. Test row visibility and revocation with different roles before rollout. [Review checks and corrective steps](docs/en/mcp-hub.md)
+
 ## v8.10.8 · MCP-Hub integrations by service
 
 Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes. Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing. [Configure services, users and headers](docs/en/mcp-hub.md)

@@ -14,6 +14,19 @@
 
 All modes require an independent Agent Key held by the backend for that service. A CAS ticket, username or self-reported role alone cannot authorize an exchange. The reference backend supports only the read-only `query` tool. Integrate your session, directory and secret store and validate your own MCP hub, MOVO and CAS versions in staging.
 
+### Check the current gateway mode (v8.11.0)
+
+With both data source and policy management permissions, open **Agent Access Center → Effective access**, select a data source and click **Read snapshot**. **MCP identity checks** shows the `mode` to configure in the application backend. The card uses the current workspace ceiling even when previewing a proposed one. Read a new snapshot after switching data sources. Older gateways and the static demo omit this card.
+
+| Finding | Next step |
+| --- | --- |
+| User identity mode unavailable | Check the console, human credential requirement and gateway JWT settings. Requiring human credentials affects other MCP clients on this gateway. |
+| CAS binding or exchange path blocked | Match the dedicated Agent, tenant and data source. The example appends `/api/v1/auth/cas-exchange` to the gateway HTTPS origin. Confirm the host and port on the application side. |
+| Column grant or row scope blocked | Under Policies, check the row rule, output columns and filter reference columns on the same table. For MySQL, also check the single-table setting and metadata account. Preview the role mappings in the batch migration tool. |
+| No configuration blockers | Run the same query as two employees and a manager in staging and compare their results. Disable one test employee or revoke their role and check the denial record and the other users' results. |
+
+The read-only snapshot checks the Agent, data source, human credential requirement, CAS binding, gateway JWT, column grant, row scope and exchange path. The check returns states only and omits private keys, tokens and personal data. It issues no credentials and contacts neither CAS nor the business database. Each request still enforces account status, authorization, row filtering and masking. No schema change is needed. Rolling back to v8.10.8 removes the card and new field while preserving query settings.
+
 ## 2. Configure an orders service
 
 Back up the configuration. Follow the [row access guide](mcp-row-access.md) to bind the database, table and columns and configure a dedicated read-only Agent. Assign self scope to sales and a fixed region to managers. Follow the [key guide](mcp-delegation-jwt.md) to set an independent gateway RSA private key and application RSA public key. Merge the following into your configuration, replace every sample value and restart.

@@ -96,6 +96,7 @@ func TestAgentEffectiveAccessRequiresWorkspaceAndPolicyPermissions(t *testing.T)
 	const endpoint = "/api/v1/agents/agent-1/effective-access"
 	const input = `{"datasource_id":"ds-1"}`
 	datasourceAdmin := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "access-datasource-admin", []string{rbac.PermissionDatasourceManage})
+	policyOnly := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "access-policy-only", []string{rbac.PermissionStrategyManage})
 	strategyAdmin := taskGrantTestToken(t, fixture, rbac.DefaultTenantID, "access-policy-admin", []string{rbac.PermissionDatasourceManage, rbac.PermissionStrategyManage})
 	foreignAdmin := taskGrantTestToken(t, fixture, "other-access-workspace", "access-foreign-admin",
 		[]string{rbac.PermissionDatasourceManage, rbac.PermissionStrategyManage, rbac.PermissionQueryExecute})
@@ -104,11 +105,15 @@ func TestAgentEffectiveAccessRequiresWorkspaceAndPolicyPermissions(t *testing.T)
 	require.Equal(t, http.StatusUnauthorized, status)
 	status, _ = fixture.request(http.MethodPost, endpoint, datasourceAdmin, input)
 	require.Equal(t, http.StatusForbidden, status)
+	status, _ = fixture.request(http.MethodPost, endpoint, policyOnly, input)
+	require.Equal(t, http.StatusForbidden, status)
 	status, body := fixture.request(http.MethodPost, endpoint, foreignAdmin, input)
 	require.Equal(t, http.StatusNotFound, status, body)
 	require.NotContains(t, body, "public.customers")
+	require.NotContains(t, body, "mcp_identity")
 	status, body = fixture.request(http.MethodPost, endpoint, strategyAdmin, input)
 	require.Equal(t, http.StatusOK, status, body)
+	require.Contains(t, body, `"mcp_identity":{"mode":"unavailable"`)
 	require.NotContains(t, body, `"task_grants"`)
 	status, _ = fixture.request(http.MethodPost, endpoint, fixture.adminToken,
 		`{"datasource_id":"ds-1","proposed_ceiling":"unlimited"}`)

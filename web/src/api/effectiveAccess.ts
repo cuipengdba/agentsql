@@ -24,6 +24,16 @@ export interface EffectiveAccessAssessment {
   sql_objects?: PolicyPreflightView["objects"];
 }
 
+export interface MCPIdentityCheck {
+  code: "agent" | "datasource" | "human_token" | "cas_binding" | "jwt" | "column_grant" | "row_scope" | "exchange_audience";
+  state: "pass" | "blocked" | "not_applicable";
+}
+
+export interface MCPIdentityReview {
+  mode: "direct" | "exchange" | "delegation" | "unavailable";
+  checks: MCPIdentityCheck[];
+}
+
 export interface EffectiveAccessView {
   read_at: string;
   datasource_id: string;
@@ -31,6 +41,7 @@ export interface EffectiveAccessView {
   agent_id: string;
   configured_level: string;
   current: EffectiveAccessAssessment;
+  mcp_identity?: MCPIdentityReview;
   proposed?: EffectiveAccessAssessment;
   table_match?: AccessTableMatch;
   policies: {
