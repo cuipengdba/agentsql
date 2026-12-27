@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.17.0. Administrators can review group mappings, row scopes and output columns before connecting a second application. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.18.0. Q&A administrators can review one identity link or suspension in the browser. The command line remains available for batch work. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.17.0. Administrators can review group mappings, row sc
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.18.0 · Review identity links and suspensions in Q&A
+
+In Q&A, open Users → Review identity. Check one local member’s identity reference, workspaces and data sources before confirming the link. When an employee leaves, the suspension action appears only after all linked sources agree the employee is disabled. The preview lasts at most five minutes. Confirmation ends existing sessions across the account’s workspaces. Review duplicate names, ambiguous matches and directory errors manually. Linking adds no data privileges. Upstream reactivation does not automatically restore a suspended Q&A account. [Preview a change and verify the receipt](docs/en/chatbi-directory-review.md)
 
 ## v8.17.0 · Compare job scopes across two trusted CAS services
 

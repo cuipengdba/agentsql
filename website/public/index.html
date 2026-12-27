@@ -67,14 +67,14 @@
     <section id="top" class="hero section">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v8.17.0</div>
+          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v8.18.0</div>
           <h1>独立 AI 问数<br>精细数据权限控制</h1>
           <p class="hero-lead">在 AgentSQL 工作台提问、追问，把多次问数的结果组合成个人 BI 大屏。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。使用<a href="https://gitee.com/dbaer/agentsql/blob/main/docs/v5.4.0-design.md">已发布指标口径</a>可按固定规则汇总数据并查阅审计。</p>
-          <p class="release-note"><a href="https://gitee.com/dbaer/agentsql/releases/tag/v8.17.0">v8.17.0 · 在智盾比较两个 CAS 服务的岗位权限</a></p>
+          <p class="release-note"><a href="https://gitee.com/dbaer/agentsql/releases/tag/v8.18.0">v8.18.0 · 在问数页面逐人核对身份关联和停用</a></p>
           <div class="hero-actions">
             <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
             <a class="button button-secondary" href="#product">查看权限控制</a>
-            <a class="button button-ghost" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.17.0" target="_blank" rel="noopener noreferrer">下载 v8.17.0</a>
+            <a class="button button-ghost" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.18.0" target="_blank" rel="noopener noreferrer">下载 v8.18.0</a>
           </div>
           <p class="badge-line">Apache-2.0 开源 · 可自托管 · Linux amd64 / arm64 · <a href="https://gitee.com/dbaer/agentsql">Gitee 国内访问镜像</a></p>
         </div>
@@ -129,10 +129,10 @@
 
     <section id="mcp-identity" class="section" aria-labelledby="mcp-identity-title">
       <div class="container">
-        <div class="section-heading"><h2 id="mcp-identity-title">把员工身份接入 MCP 网关</h2></div>
+        <div class="section-heading"><h2 id="mcp-identity-title">问数账号与 MCP 身份管理</h2></div>
         <div class="feature-grid access-grid">
           <article class="feature-card"><h3>在智盾比较两个 CAS 服务的岗位权限</h3><p>两个应用里的销售能看同样的订单吗？选择两边的岗位组，分别核对行条件、可返回的列和映射冲突。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-comparison.md">按订单示例比较两个岗位 →</a></article>
-          <article class="feature-card"><h3>将员工退出和账号停用同步到 MCP 网关</h3><p>手机退出只关闭本次登录。账号停用通知提交后，共用元数据主库的网关副本在后续校验时拒绝该应用内的旧会话。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-hub.md">按第 6 节接入会话事件 →</a></article>
+          <article class="feature-card"><h3>在问数页面逐人核对身份关联和停用</h3><p>在问数用户管理中核对一名员工的个人绑定。确认关联或停用后查看回执，遇到同名、身份冲突或目录异常时转人工核对。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/chatbi-directory-review.md">按步骤预览、确认和核对回执 →</a></article>
           <article class="feature-card"><h3>核对 JWT</h3><p>业务后台通过公钥核对签发方、接收服务和令牌有效期。网关在每次请求时复核当前权限。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-delegation-jwt.md">配置公钥与轮换 →</a></article>
           <article class="feature-card"><h3>对照两个岗位的结果</h3><p>用同一条查询检查 MySQL 或 PostgreSQL 订单表。让销售只看本人订单，经理只看负责区域，再验证撤权。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">查看行权限示例 →</a></article>
         </div>
@@ -290,8 +290,8 @@
         <details class="docs-archive"><summary>历史 PDF 手册 · v4.13.0</summary><p><a href="/assets/docs/agentsql-getting-started-v4.13.0.pdf" download>快速上手</a> · <a href="/assets/docs/agentsql-user-guide-v4.13.0.pdf" download>使用手册</a> · <a href="/assets/docs/agentsql-mcp-integrations-v4.13.0.pdf" download>MCP 接入</a></p></details>
         <div class="license-panel callout">
           <div class="docs-callout-copy"><h3>部署与安全文档</h3><p><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/DEPLOY.md">部署与离线安装</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/USER_GUIDE.md">控制台使用手册</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/SQLBOT.md">SQLBot 接入</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/RELEASE_ASSETS.md">签名校验</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/v5.6.0-design.md">归档和验签审计证据</a></p></div>
-          <p class="release-focus">在智盾比较两个 CAS 服务的岗位权限</p>
-          <div class="license-links"><a class="button button-secondary" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.17.0" target="_blank" rel="noopener noreferrer">Gitee 发行版（v8.17.0）</a><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/download/v8.17.0/agentsql-v8.17.0-android.apk">下载 Android 企业安装包（GitHub）</a><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/v8.17.0/docs/CHATBI.md">安装与验签说明 · 尚未做真机测试</a></div>
+          <p class="release-focus">在问数页面逐人核对身份关联和停用</p>
+          <div class="license-links"><a class="button button-secondary" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.18.0" target="_blank" rel="noopener noreferrer">Gitee 发行版（v8.18.0）</a><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/download/v8.18.0/agentsql-v8.18.0-android.apk">下载 Android 企业安装包（GitHub）</a><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/v8.18.0/docs/CHATBI.md">安装与验签说明 · 尚未做真机测试</a></div>
         </div>
       </div>
     </section>
@@ -360,11 +360,11 @@
         <div class="section-heading"><p class="kicker">开始使用</p><h2>快速开始</h2><p>在 Docker 与依赖网络已就绪时通常数分钟可完成（受网络环境影响）。GHCR tag 会自动匹配 linux/amd64 或 linux/arm64；源码路径仍以仓库 README 为准。</p></div>
         <div class="quick-grid">
           <article class="terminal-card"><div class="terminal-head"><span>GHCR</span><span>amd64 / arm64</span></div><pre><code><span class="comment"># Docker 自动选择当前平台镜像</span>
-docker pull ghcr.io/cuipengdba/agentsql:v8.17.0
+docker pull ghcr.io/cuipengdba/agentsql:v8.18.0
 
 <span class="comment"># 推荐使用仓库 quickstart 生成凭据并启动</span>
-curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.17.0/scripts/quickstart.sh -o quickstart.sh
-sh quickstart.sh --version v8.17.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
+curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.18.0/scripts/quickstart.sh -o quickstart.sh
+sh quickstart.sh --version v8.18.0</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
           <article class="terminal-card"><div class="terminal-head"><span>本地自建演示</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
 cp examples/docker/demo.env.example demo/demo.env
 
@@ -399,9 +399,9 @@ bash ./demo/reset.sh
 
     <section id="roadmap" class="section" aria-labelledby="roadmap-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://gitee.com/dbaer/agentsql/releases" target="_blank" rel="noopener noreferrer">Gitee 发行版</a>；当前支持边界以上方能力矩阵和 v8.17.0 发布说明为准。</p></div>
+        <div class="section-heading"><p class="kicker">后续范围</p><h2 id="roadmap-title">后续能力规划</h2><p>已发布的详细变更与验收保留在 <a href="https://gitee.com/dbaer/agentsql/releases" target="_blank" rel="noopener noreferrer">Gitee 发行版</a>；当前支持边界以上方能力矩阵和 v8.18.0 发布说明为准。</p></div>
         <ol class="roadmap">
-          <li><span>下一步</span><strong>在问数用户管理中逐人核对关联和停用</strong></li>
+          <li><span>下一步</span><strong>让已关联的员工从原系统进入问数工作台</strong></li>
         </ol>
       </div>
     </section>

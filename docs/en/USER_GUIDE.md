@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · In Agent Access Center → Effective access, select the baseline Agent and data source. Read a snapshot, then choose Compare trusted services → Load services. Select the comparison service and 1 to 32 application groups on each side. Click Compare job scopes.
+[v8.18.0 · Preview a change and verify the receipt](chatbi-directory-review.md) · Before confirming, check the account ID, identity reference, workspaces and data sources. If no receipt arrives, refresh Users and inspect the account status and management audit before deciding whether to retry.
 
 ## Current Q&A and gateway usage
 

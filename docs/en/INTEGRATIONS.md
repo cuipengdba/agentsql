@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · Each CAS service requires its own read-only Agent. Check permissions to manage data sources, policies, roles and users in this tenant. Copy baseline groups to find missing mappings, then review conditions for each job.
+[v8.18.0 · Preview a change and verify the receipt](chatbi-directory-review.md) · The web page handles one account at a time. Use `agentsql chatbi sync-users` for batches. Preview separately in each interface. Confirmations cannot be transferred between them. Linking leaves external CAS and MCP integrations unchanged.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 

@@ -1,13 +1,13 @@
 # AgentSQL documentation
 
-The current release is **v8.17.0**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.17.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
+The current release is **v8.18.0**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.18.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
 | scene | current document |
 | --- | --- |
 | Native Q&A, independent MCP gateway, and combined use | [Three usage modes](PRODUCT_MODES.md) |
-| Compare row scopes and output columns across CAS services | [Compare job scopes using sample orders](mcp-comparison.md) · [Register trusted applications](mcp-cas-bridge.md) |
+| Review Q&A identity links and suspension status | [Preview a change and verify the receipt](chatbi-directory-review.md) · [Batch operations and recovery](CHATBI-DIRECTORY.md) |
 | Install and complete the first controlled query | [Get started quickly](GETTING_STARTED.md) |
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
 | Connect a directory, offboard users, or issue an Agent workload key | [Identity lifecycle](v6.1.0-identity-lifecycle.md) |
