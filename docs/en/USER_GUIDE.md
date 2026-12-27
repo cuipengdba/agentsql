@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[Configure services, users and headers](mcp-hub.md) · Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.
+[v8.15.0 · Rotate keys in section 5](mcp-hub.md) · In Agent Access Center → Effective access, select the application’s Agent and data source. Read a snapshot and check the phase under MCP identity checks. Review every replica even after one observes the new key. Exchange mode records successful issuance only.
 
 ## Current Q&A and gateway usage
 
