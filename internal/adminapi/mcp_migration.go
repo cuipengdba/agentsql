@@ -153,10 +153,9 @@ func (h *Handler) migrateMCPScope(w http.ResponseWriter, r *http.Request) {
 			checks := &result.Checks
 			checks.Delegation = cfg.Delegation.RequireHumanToken && h.deps.Config.Server.ConsoleEnabled
 			checks.OAuth = cfg.OAuth.Enabled && cfg.OAuth.TenantID == actor.TenantID
-			cas := cfg.CASBridge
-			bridge := cas.Enabled && cas.AgentID == s.Agent.ID
+			cas, bridge := cfg.CASBindingForAgent(s.Agent.ID)
 			if bridge {
-				checks.CASBridge = checks.Delegation && cas.TenantID == actor.TenantID && cas.DatasourceID == s.Datasource.ID
+				checks.CASBridge = cas.Enabled && checks.Delegation && cas.TenantID == actor.TenantID && cas.DatasourceID == s.Datasource.ID
 				checks.Delegation, checks.OAuth = false, false
 				if !checks.CASBridge {
 					result.issue("cas_scope_unavailable", "")

@@ -108,6 +108,29 @@ func TestMCPIdentityModes(t *testing.T) {
 	require.Nil(t, hubReview(cfg, s, issuer))
 }
 
+func TestMCPIdentityMultipleCASApplications(t *testing.T) {
+	cfg, s := hubSnapshot()
+	b := cfg.MCP.CASBridge
+	a := b
+	a.AgentID = "agent-2"
+	a.ClientID = "second"
+	a.ExchangeAudience = "https://external.example.org/api/v1/auth/cas-exchange"
+	cfg.MCP.CASBridge = config.MCPCASBridgeConfig{}
+	cfg.MCP.CASBridges = []config.MCPCASBridgeConfig{a, b}
+	jwt := config.DelegationJWTConfig{Enabled: true, Issuer: "https://issuer.example.org", Audience: b.Audience}
+	cfg.MCP.Delegation.JWT = jwt
+	signer := &DelegationJWT{issuer: jwt.Issuer, resource: jwt.Audience}
+	require.Equal(t, "direct", hubReview(cfg, s, signer).Mode)
+	cfg.MCP.CASBridges[1].Enabled = false
+	blocked := hubReview(cfg, s, signer)
+	require.Equal(t, "unavailable", blocked.Mode)
+	require.Equal(t, mcpIdentityCheck{"cas_binding", "blocked"}, blocked.Checks[3])
+	s.Agent.ID = a.AgentID
+	require.Equal(t, "exchange", hubReview(cfg, s, signer).Mode)
+	s.Agent.ID = "unreserved"
+	require.Equal(t, "delegation", hubReview(cfg, s, signer).Mode)
+}
+
 func TestMCPIdentityBlockingConditions(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string

@@ -80,11 +80,15 @@ func LoadDelegationJWT(m config.MCPConfig, tokenKey []byte) (*DelegationJWT, err
 		ids = append(ids, kid)
 	}
 	sort.Strings(ids)
-	var cas *rsa.PublicKey
-	if m.CASBridge.Enabled {
-		cas, err = m.CASBridge.VerificationKey()
+	for _, binding := range m.CASBindings() {
+		appKey, err := binding.VerificationKey()
 		if err != nil {
 			return nil, bad
+		}
+		for _, key := range keys {
+			if appKey.Equal(key) {
+				return nil, bad
+			}
 		}
 	}
 	published := make([]map[string]string, 0, len(ids))
@@ -92,7 +96,7 @@ func LoadDelegationJWT(m config.MCPConfig, tokenKey []byte) (*DelegationJWT, err
 	for _, kid := range ids {
 		k := keys[kid]
 		n := base64.RawURLEncoding.EncodeToString(k.N.Bytes())
-		if seen[n] || cas != nil && cas.Equal(k) {
+		if seen[n] {
 			return nil, bad
 		}
 		seen[n] = true

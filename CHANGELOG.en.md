@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.14.0]
+
+- A sales portal and an operations system can share one gateway. Give each application its own read-only Agent and verification key, then configure the data source and group mapping. The same employee can see different rows in each application.
+- Existing single-application settings still work. The list accepts 1 to 128 complete entries and cannot be combined with the single-application setting. Restart the gateway after changes. A disabled entry reserves its Agent to prevent fallback to ordinary delegation.
+
 ## [v8.13.0]
 
 - An employee ran the same orders query twice. Which call was slow? Copy the trace ID from an audit event in the MCP hub example. In Audit → More filters, find the credential issuance and subsequent queries. Use the call ID to isolate one request when queries share a credential.

@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type exchangeTokens struct{ proof, alice, bob, manager string }
+type exchangeTokens struct{ proof, alice, bob, manager, support string }
 
 func orderID(pg bool, id string) string {
 	if pg {
@@ -36,14 +36,18 @@ func orderID(pg bool, id string) string {
 	return id
 }
 
-func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, runtime *bootstrap.Runtime, appKey *rsa.PrivateKey, apiKey, direct, sql string, pg bool) (*httptest.Server, exchangeTokens) {
+func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, runtime *bootstrap.Runtime, appKey, supportKey *rsa.PrivateKey, apiKey, supportAPI, direct, sql string, pg bool) (*httptest.Server, exchangeTokens) {
 	t.Helper()
 	cfg.MCP.Delegation.JWT = testJWTConfig(t, "gateway")
-	cfg.MCP.CASBridge.Audience = cfg.MCP.Delegation.JWT.Audience
+	require.Len(t, cfg.MCP.CASBridges, 2)
+	cfg.MCP.CASBridges = append([]config.MCPCASBridgeConfig(nil), cfg.MCP.CASBridges...)
 	server := httptest.NewUnstartedServer(nil)
 	t.Cleanup(server.Close)
-	cfg.MCP.CASBridge.ExchangeAudience = "https://" + server.Listener.Addr().String() + "/api/v1/auth/cas-exchange"
-	c := cfg.MCP.CASBridge
+	for i := range cfg.MCP.CASBridges {
+		cfg.MCP.CASBridges[i].Audience = cfg.MCP.Delegation.JWT.Audience
+		cfg.MCP.CASBridges[i].ExchangeAudience = "https://" + server.Listener.Addr().String() + "/api/v1/auth/cas-exchange"
+	}
+	c := cfg.MCP.CASBridges[0]
 	require.NoError(t, c.Validate())
 	key := DeriveTokenKey([]byte(adminTestSecret))
 	signer, err := LoadDelegationJWT(cfg.MCP, key)
@@ -113,7 +117,7 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 	}
 
 	now := time.Now().Unix()
-	proof := func(subject, employee, group string, change jwt.MapClaims) string {
+	proofFor := func(c config.MCPCASBridgeConfig, appKey *rsa.PrivateKey, subject, employee, group string, change jwt.MapClaims) string {
 		id, err := randomHex(16)
 		require.NoError(t, err)
 		claims := jwt.MapClaims{"iss": c.Issuer, "aud": c.ExchangeAudience, "client_id": c.ClientID, "sub": subject, "employee_id": employee, "groups": []string{group}, "tenant_id": c.TenantID, "agent_id": c.AgentID, "datasource_id": c.DatasourceID, "iat": now, "nbf": now, "exp": now + 55, "jti": id}
@@ -126,6 +130,10 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 		signed, err := token.SignedString(appKey)
 		require.NoError(t, err)
 		return signed
+	}
+	proof := func(subject, employee, group string, change jwt.MapClaims) string {
+		t.Helper()
+		return proofFor(c, appKey, subject, employee, group, change)
 	}
 	type result struct {
 		status int
@@ -190,5 +198,25 @@ func exerciseCASExchange(t *testing.T, ctx context.Context, cfg config.Config, r
 	manager := exchange(proof("sampleCarol", "E103", "east", nil), apiKey, "")
 	require.Equal(t, 200, bob.status)
 	require.Equal(t, 200, manager.status)
-	return server, exchangeTokens{alice, first.token, bob.token, manager.token}
+	supportProof := proofFor(cfg.MCP.CASBridges[1], supportKey, "sampleAlice", "E101", "sales", nil)
+	require.Equal(t, 401, exchange(supportProof, apiKey, "").status)
+	require.Equal(t, 401, exchange(proof("sampleAlice", "E101", "sales", nil), supportAPI, "").status)
+	// In a mixed deployment the direct-only Agent must not acquire
+	// access to the other application's exchange endpoint.
+	mixed := cfg
+	mixed.MCP.CASBridges = append([]config.MCPCASBridgeConfig(nil), cfg.MCP.CASBridges...)
+	mixed.MCP.CASBridges[1].ExchangeAudience = ""
+	mixedHandler, err := mcpserver.NewHTTPHandler(runtime, mixed, zerolog.Nop(), mcpserver.WithHumanDelegation(verifier), mcpserver.WithCASExchange(signer))
+	require.NoError(t, err)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/auth/cas-exchange", nil)
+	req.Header.Set("Authorization", "Bearer "+supportAPI)
+	req.Header.Set("X-AgentSQL-Exchange-Assertion", "Bearer "+supportProof)
+	res := httptest.NewRecorder()
+	mixedHandler.ServeHTTP(res, req)
+	require.Equal(t, 401, res.Code)
+	require.Equal(t, "no-store", res.Header().Get("Cache-Control"))
+	support := exchange(supportProof, supportAPI, "")
+	require.Equal(t, 200, support.status)
+	require.Equal(t, 401, exchange(supportProof, supportAPI, "").status)
+	return server, exchangeTokens{alice, first.token, bob.token, manager.token, support.token}
 }

@@ -72,7 +72,8 @@ type Config struct {
 type MCPConfig struct {
 	HTTP         MCPHTTPConfig         `yaml:"http"`
 	Delegation   MCPDelegationConfig   `yaml:"delegation"`
-	CASBridge    MCPCASBridgeConfig    `yaml:"cas_bridge"`
+	CASBridge    MCPCASBridgeConfig    `yaml:"cas_bridge,omitempty"`
+	CASBridges   []MCPCASBridgeConfig  `yaml:"cas_bridges,omitempty"`
 	OAuth        MCPOAuthConfig        `yaml:"oauth"`
 	Sessions     MCPSessionsConfig     `yaml:"sessions"`
 	Transactions MCPTransactionsConfig `yaml:"transactions"`
@@ -323,7 +324,10 @@ func Parse(contents []byte) (Config, error) {
 	if !loaded.ColumnAuthorization.enabledSet {
 		loaded.ColumnAuthorization.Enabled = true
 	}
-	httpFields, sessionFields, transactionFields := configuredMCPFields(contents)
+	httpFields, sessionFields, transactionFields, err := configuredMCPFields(contents)
+	if err != nil {
+		return Config{}, err
+	}
 	loaded.MCP.httpStatefulSet = httpFields["stateful"]
 	loaded.MCP.httpEventStoreSet = httpFields["event_store_enabled"]
 	loaded.MCP.sessionsEnabledSet = sessionFields["enabled"]
@@ -479,16 +483,31 @@ func configuredColumnAuthorizationFields(contents []byte) map[string]bool {
 	return configured
 }
 
-func configuredMCPFields(contents []byte) (map[string]bool, map[string]bool, map[string]bool) {
+func configuredMCPFields(contents []byte) (map[string]bool, map[string]bool, map[string]bool, error) {
 	var document struct {
 		MCP struct {
+			CASBridge    yaml.Node            `yaml:"cas_bridge"`
+			CASBridges   yaml.Node            `yaml:"cas_bridges"`
 			HTTP         map[string]yaml.Node `yaml:"http"`
 			Sessions     map[string]yaml.Node `yaml:"sessions"`
 			Transactions map[string]yaml.Node `yaml:"transactions"`
 		} `yaml:"mcp"`
 	}
 	if err := yaml.Unmarshal(contents, &document); err != nil {
-		return map[string]bool{}, map[string]bool{}, map[string]bool{}
+		return nil, nil, nil, errors.New("cannot read MCP configuration")
+	}
+	if n := document.MCP.CASBridges; n.Kind != 0 {
+		if document.MCP.CASBridge.Kind != 0 {
+			return nil, nil, nil, errors.New("configure only one of mcp.cas_bridge and mcp.cas_bridges")
+		}
+		if n.Kind != yaml.SequenceNode {
+			return nil, nil, nil, errors.New("mcp.cas_bridges must be a sequence")
+		}
+		for i, app := range n.Content {
+			if app.Kind != yaml.MappingNode {
+				return nil, nil, nil, fmt.Errorf("mcp.cas_bridges[%d] must be an application", i)
+			}
+		}
 	}
 	httpFields := make(map[string]bool, len(document.MCP.HTTP))
 	for field := range document.MCP.HTTP {
@@ -502,7 +521,7 @@ func configuredMCPFields(contents []byte) (map[string]bool, map[string]bool, map
 	for field := range document.MCP.Transactions {
 		transactions[field] = true
 	}
-	return httpFields, sessions, transactions
+	return httpFields, sessions, transactions, nil
 }
 
 // Validate checks every T01 startup invariant and fails closed on invalid input.
@@ -580,16 +599,8 @@ func (config Config) validateNonStore() error {
 			return fmt.Errorf("validate mcp.delegation.jwt: %w", err)
 		}
 	}
-	if mcp.CASBridge.ExchangeAudience != "" && (!mcp.CASBridge.Enabled || !mcp.Delegation.JWT.Enabled || mcp.Delegation.JWT.Audience != mcp.CASBridge.Audience) {
-		return errors.New("validate mcp.cas_bridge: exchange requires CAS and delegation JWT with the same MCP audience")
-	}
-	if mcp.CASBridge.Enabled {
-		if !mcp.Delegation.RequireHumanToken || config.DemoEnabled() {
-			return errors.New("validate mcp.cas_bridge: requires human delegation outside demo mode")
-		}
-		if err := mcp.CASBridge.Validate(); err != nil {
-			return fmt.Errorf("validate mcp.cas_bridge: %w", err)
-		}
+	if err := mcp.validateCASBindings(config.DemoEnabled()); err != nil {
+		return err
 	}
 	if err := mcp.OAuth.Validate(); err != nil {
 		return fmt.Errorf("validate mcp.oauth: %w", err)

@@ -26,7 +26,7 @@ import (
 
 // Pipeline is the immutable coordinator for one protected SQL flow.
 type Pipeline struct {
-	bridge            bridgeTarget
+	bridges           map[string]bridgeTarget
 	ports             Ports
 	secret            []byte
 	resolver          *policy.Resolver
@@ -71,7 +71,7 @@ func New(ports Ports, secret []byte, options ...Option) (*Pipeline, error) {
 		}
 	}
 	return &Pipeline{
-		bridge:            configuration.bridge,
+		bridges:           configuration.bridges,
 		queryBudgetNonce:  queryBudgetNonce,
 		ports:             ports,
 		secret:            append([]byte(nil), secret...),

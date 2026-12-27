@@ -63,7 +63,7 @@ mcp:
 ```
 
 - Set both `audience` values to the same HTTPS resource identifier. Set `exchange_audience` separately to the public exchange endpoint. This dedicated Agent then requires a gateway-issued CAS JWT. Test in isolation before switching both ends together. For rollback stop traffic, restore both configurations, restart and verify direct access.
-- Configure one CAS application, tenant, read-only Agent and datasource per gateway. Bind separate services to independent gateways or use ordinary delegation. Replicas need the same transactional metadata store, signing configuration and gateway secret, with synchronized clocks. Separate SQLite replicas cannot guarantee single use across replicas.
+- From v8.14.0, one gateway can use `mcp.cas_bridges` for 1 to 128 applications. Give each a dedicated read-only Agent and verification key. Single-application deployments can keep `mcp.cas_bridge`. Use only one format. [Configure two applications and plan rollback](mcp-cas-bridge.md). Replicas need the same transactional metadata store, signing configuration and gateway secret, with synchronized clocks. Separate SQLite replicas cannot guarantee single use across replicas.
 - Enabling `require_human_token` affects other ordinary HTTP MCP clients on the deployment. Use HTTPS, forward the required headers unchanged and disable sensitive header and response logging. Private keys stay with their issuer. Use public keys only for verification. Treat all tokens as sensitive.
 
 ## 3. Bind services in your backend

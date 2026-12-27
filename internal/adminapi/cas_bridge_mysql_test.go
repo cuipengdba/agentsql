@@ -72,7 +72,17 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		PublicKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: encoded})), AgentID: agent, TenantID: tenant, DatasourceID: ds,
 		GroupRoleMap: map[string][]string{"sales": {"field-sales"}, "east": {"east-manager"}}}
 	require.NoError(t, c.Validate())
-	cfg.MCP.CASBridge = c
+	// Same issuer, audience, tenant, employee, group name and data source.
+	// Only the independently authenticated application selects the roles.
+	supportKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	supportDER, err := x509.MarshalPKIXPublicKey(&supportKey.PublicKey)
+	require.NoError(t, err)
+	support := c
+	support.AgentID, support.ClientID = "support-read", "support"
+	support.PublicKeyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: supportDER}))
+	support.GroupRoleMap = map[string][]string{"sales": {"east-manager"}, "east": {"field-sales"}}
+	cfg.MCP.CASBridges = []config.MCPCASBridgeConfig{c, support}
 	seed, err := store.OpenWithSecret(ctx, cfg.Store.SQLitePath, secret)
 	require.NoError(t, err)
 	_, err = seed.Datasources().Create(ctx, datasource, reader)
@@ -109,6 +119,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	root := login("admin", "password")
 	apiKey := post("agents", root, map[string]string{"id": agent, "name": agent, "level": "readonly"}, "api_key")
 
+	supportAPI := post("agents", root, map[string]string{"id": support.AgentID, "name": support.AgentID, "level": "readonly"}, "api_key")
 	for _, name := range []string{"field-sales", "east-manager"} {
 		_, err := runtime.Store.RBAC().CreateRole(ctx, model.Role{ID: name, TenantID: tenant, Name: name, Permissions: []string{rbac.PermissionQueryExecute}})
 		require.NoError(t, err)
@@ -143,31 +154,36 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		require.NoError(t, err)
 		return policyETag(id, p.Revision)
 	}
-	columns := "order_id,tenant_code,owner_id,region,status,unsafe_code"
-	if pg {
-		selected := "order_id,tenant_code,owner_id,region,status"
-		post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: table, Columns: &selected, Action: "allow"}, "id")
-		policyRequest(http.MethodPost, "/"+columnsID+"/bind-postgres", etag(columnsID), map[string]string{"sql": "SELECT " + selected + " FROM " + table}, 200)
-	} else {
-		post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: "app." + table, Columns: &columns, Action: "allow"}, "id")
-		bind := func(refs ...string) {
-			t.Helper()
-			grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
-			for _, col := range refs {
-				grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
+	enroll := func(agent, columnsID, tableID string) {
+		t.Helper()
+		columns := "order_id,tenant_code,owner_id,region,status,unsafe_code"
+		if pg {
+			selected := "order_id,tenant_code,owner_id,region,status"
+			post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: table, Columns: &selected, Action: "allow"}, "id")
+			policyRequest(http.MethodPost, "/"+columnsID+"/bind-postgres", etag(columnsID), map[string]string{"sql": "SELECT " + selected + " FROM " + table}, 200)
+		} else {
+			post("policies", root, policyInput{ID: columnsID, AgentID: agent, DatasourceID: ds, ObjectType: "column", ObjectName: "app." + table, Columns: &columns, Action: "allow"}, "id")
+			bind := func(refs ...string) {
+				t.Helper()
+				grants := []bootstrap.MySQLColumnGrant{{Column: "order_id", Usage: "output"}}
+				for _, col := range refs {
+					grants = append(grants, bootstrap.MySQLColumnGrant{Column: col, Usage: "reference"})
+				}
+				policyRequest(http.MethodPost, "/"+columnsID+"/bind-mysql", etag(columnsID), mysqlColumnBindingInput{Schema: "app", Table: table, Grants: grants}, 200)
 			}
-			policyRequest(http.MethodPost, "/"+columnsID+"/bind-mysql", etag(columnsID), mysqlColumnBindingInput{Schema: "app", Table: table, Grants: grants}, 200)
+			bind("order_id", "tenant_code", "owner_id", "region", "status", "unsafe_code")
 		}
-		bind("order_id", "tenant_code", "owner_id", "region", "status", "unsafe_code")
-
+		// Start with a normal table allow. A bridge principal cannot query it.
+		post("policies", root, policyInput{ID: tableID, AgentID: agent, DatasourceID: ds, ObjectType: "table", ObjectName: table, Action: "allow"}, "id")
 	}
-	// Start with a normal table allow. A bridge principal cannot query it.
-	post("policies", root, policyInput{ID: tableID, AgentID: agent, DatasourceID: ds, ObjectType: "table", ObjectName: table, Action: "allow"}, "id")
+	const supportTable = "support-table"
+	enroll(agent, columnsID, tableID)
+	enroll(support.AgentID, "support-columns", supportTable)
 	rows := "SELECT order_id FROM app.scope_orders WHERE status = 'paid' OR status = 'shipped' ORDER BY scope_orders.order_id LIMIT 20"
 	if pg {
 		rows = "SELECT order_id FROM scope_fixture.orders WHERE status = 'paid' OR status = 'shipped' LIMIT 20"
 	}
-	migrate := func(op, rule, tag, digest, proof string, status int) migrationResult {
+	migrateTable := func(tableID, op, rule, tag, digest, proof string, status int) migrationResult {
 		t.Helper()
 		payload := migrationInput{Operation: op, RowFilter: rule, Digest: digest, RollbackProof: proof}
 		raw := policyRequest(http.MethodPost, "/"+tableID+"/mcp-migration", tag, payload, status)
@@ -178,7 +194,11 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		return result.Data
 	}
 
-	sign := func(subject, employee string, groups ...string) string {
+	migrate := func(op, rule, tag, digest, proof string, status int) migrationResult {
+		t.Helper()
+		return migrateTable(tableID, op, rule, tag, digest, proof, status)
+	}
+	signApp := func(c config.MCPCASBridgeConfig, signingKey *rsa.PrivateKey, subject, employee string, groups ...string) string {
 		t.Helper()
 		now := time.Now().Unix()
 		part := func(v any) string {
@@ -188,13 +208,17 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		}
 		payload := part(map[string]string{"alg": "RS256", "typ": "JWT", "kid": c.KeyID}) + "." + part(map[string]any{
 			"iss": c.Issuer, "aud": c.Audience, "client_id": c.ClientID, "sub": subject, "employee_id": employee, "groups": groups,
-			"tenant_id": tenant, "agent_id": agent, "datasource_id": ds, "iat": now, "nbf": now, "exp": now + 75})
+			"tenant_id": tenant, "agent_id": c.AgentID, "datasource_id": ds, "iat": now, "nbf": now, "exp": now + 75})
 		digest := sha256.Sum256([]byte(payload))
 		sig, err := rsa.SignPKCS1v15(rand.Reader, signingKey, crypto.SHA256, digest[:])
 		require.NoError(t, err)
 		return payload + "." + base64.RawURLEncoding.EncodeToString(sig)
 	}
-	check := func(token string, status int, subject string, ids ...string) {
+	sign := func(subject, employee string, groups ...string) string {
+		t.Helper()
+		return signApp(c, signingKey, subject, employee, groups...)
+	}
+	checkApp := func(c config.MCPCASBridgeConfig, apiKey, token string, status int, subject string, ids ...string) {
 		t.Helper()
 		reply := queryMCPScopeWithHeader(ctx, server, apiKey, token, ds, rows, false, "X-AgentSQL-CAS-Assertion")
 		require.NoError(t, reply.err)
@@ -262,6 +286,10 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		}
 		t.Fatal("missing query audit")
 	}
+	check := func(token string, status int, subject string, ids ...string) {
+		t.Helper()
+		checkApp(c, apiKey, token, status, subject, ids...)
+	}
 	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "direct", false)
 	alice := func() string { return sign("sampleAlice", "E101", "sales") }
 	check("", 401, "")
@@ -287,8 +315,32 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	check(sign("sampleCarol", "E103", "east"), 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
 	check(sign("sampleAlice", "E101", "sales", "east"), 200, "")
 	check(sign("sampleAlice", "E101", "unmapped"), 401, "")
+	supportTag := etag(supportTable)
+	otherPreview := migrateTable(supportTable, "preview", scope, supportTag, "", "", 200)
+	require.True(t, otherPreview.Ready, "%v", otherPreview.Issues)
+	require.True(t, otherPreview.Checks.CASBridge)
+	require.Len(t, otherPreview.Changes, 2)
+	require.Equal(t, "group:sales", otherPreview.Changes[1].UserID)
+	require.NotEqual(t, preview.Changes[1].After, otherPreview.Changes[1].After)
+	require.True(t, migrateTable(supportTable, "apply", scope, supportTag, otherPreview.Digest, "", 200).Ready)
+	requireHubIdentitySnapshot(t, ctx, server, root, support.AgentID, ds, "direct", true)
+	otherAlice := func() string { return signApp(support, supportKey, "sampleAlice", "E101", "sales") }
+	checkApp(support, supportAPI, alice(), 401, "")
+	check(otherAlice(), 401, "")
+	checkApp(support, supportAPI, otherAlice(), 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
+	check(alice(), 200, "sampleAlice", orderID(pg, "101"))
 	direct := server
-	exchangeServer, tokens := exerciseCASExchange(t, ctx, cfg, runtime, signingKey, apiKey, alice(), rows, pg)
+	paused := cfg
+	paused.MCP.CASBridges = []config.MCPCASBridgeConfig{c, support}
+	paused.MCP.CASBridges[0].Enabled = false
+	pausedHandler, err := mcpserver.NewHTTPHandler(runtime, paused, zerolog.Nop(), mcpserver.WithHumanDelegation(verifier))
+	require.NoError(t, err)
+	server = httptest.NewServer(pausedHandler)
+	defer server.Close()
+	check(alice(), 401, "")
+	checkApp(support, supportAPI, otherAlice(), 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
+	server = direct
+	exchangeServer, tokens := exerciseCASExchange(t, ctx, cfg, runtime, signingKey, supportKey, apiKey, supportAPI, alice(), rows, pg)
 	check(tokens.alice, 401, "")
 	server = exchangeServer
 	requireHubIdentitySnapshot(t, ctx, server, root, agent, ds, "exchange", true)
@@ -297,6 +349,10 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	check(tokens.alice, 200, "sampleAlice", orderID(pg, "101"))
 	check(tokens.bob, 200, "sampleBob", orderID(pg, "102"), orderID(pg, "106"))
 	check(tokens.manager, 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
+	requireHubIdentitySnapshot(t, ctx, server, root, support.AgentID, ds, "exchange", true)
+	checkApp(support, supportAPI, tokens.alice, 401, "")
+	check(tokens.support, 401, "")
+	checkApp(support, supportAPI, tokens.support, 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
 	server = direct
 	after, err := runtime.Store.RBAC().ListUsers(ctx, tenant)
 	require.NoError(t, err)
@@ -313,5 +369,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	server = exchangeServer
 	check(tokens.alice, 401, "")
 	check(tokens.manager, 200, "sampleCarol", orderID(pg, "101"), orderID(pg, "103"))
+	checkApp(support, supportAPI, tokens.support, 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
+	t.Logf("CAS_MULTI_APP_%s_SAME_EMPLOYEE_DISTINCT_SCOPES_EXCHANGE_REVOCATION=PASS", datasource.DBType)
 	t.Logf("CAS_JWT_EXCHANGE_%s_CONCURRENT_SPEND_EMPLOYEE_REGION_AUDIT_REVOCATION=PASS", datasource.DBType)
 }
