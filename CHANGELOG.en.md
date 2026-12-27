@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.17.0]
+
+- Two applications may both call a group `sales` while one limits orders to the salesperson and the other filters by region. In Agent Access Center → Effective access, compare application groups, row conditions and output columns to spot missing mappings and conflicts.
+- The gateway checks the MySQL or PostgreSQL catalog without reading business rows or changing grants. Overlapping row conditions may require manual review. Compare again after configuration changes. Every live query still checks current identity and policies.
+
 ## [v8.16.0]
 
 - An employee signs in to the orders app on a phone and a laptop. Signing out on the phone leaves the laptop session active. Disabling the account ends both sessions. With session events enabled, the application sends signed notifications. Once the gateway commits an event to the shared metadata primary, each replica uses the new state at its next check. Reactivation requires a fresh login.
