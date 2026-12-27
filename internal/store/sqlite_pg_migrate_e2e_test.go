@@ -278,6 +278,9 @@ func seedSQLiteMigrationSource(t *testing.T, ctx context.Context) string {
 		query string
 		args  []any
 	}{
+		{`INSERT INTO cas_subject_state(subject_key,tenant_id,account_epoch,status) VALUES(?,?,?,?)`, []any{strings.Repeat("7", 64), DefaultTenantID, int64(1 << 40), "disabled"}},
+		{`INSERT INTO cas_login_sessions(session_key,tenant_id,subject_key,account_epoch,status,session_until) VALUES(?,?,?,?,?,?)`, []any{strings.Repeat("8", 64), DefaultTenantID, strings.Repeat("7", 64), 1, "closed", 0}},
+		{`INSERT INTO cas_event_receipts(event_key,tenant_id,payload_hash,result,recorded_at) VALUES(?,?,?,?,?)`, []any{strings.Repeat("9", 64), DefaultTenantID, strings.Repeat("1", 64), "applied", 1789620000}},
 		{`INSERT INTO agents(id,name,owner,status,api_key_hash,level,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, []any{"agent-1", "Agent", nil, "active", "opaque-hash-not-rehashed", "readonly", "2026-09-17T20:34:56.123456789+08:00", "2026-09-17 12:00:00.987654321", "2026-09-17 12:00:01"}},
 		{`INSERT INTO datasources(id,name,db_type,host,port,database,username,password_enc,conn_limit,stmt_timeout_ms,row_limit,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, []any{"ds-1", "DB", "postgres", "127.0.0.1", 5432, "app", "runtime", "opaque-ciphertext", 5, 5000, 1000, "2026-09-17 12:00:00", "2026-09-17 12:00:00"}},
 		{`INSERT INTO users(id,tenant_id,username,display_name,password_hash,status) VALUES(?,?,?,?,?,?)`, []any{"task-issuer", "tenant_default", "task-issuer", "Task Issuer", "opaque-password-hash", "active"}},
@@ -350,6 +353,9 @@ func assertMigrationSummary(t *testing.T, summary SQLiteToPostgresSummary) {
 	require.Equal(t, int64(6), seen["notification_channels"].SourceRows)
 	require.Equal(t, int64(2), seen["redaction_key_versions"].SourceRows)
 	require.Equal(t, int64(1), seen["management_audit_outbox"].SourceRows)
+	for _, name := range []string{"cas_subject_state", "cas_login_sessions", "cas_event_receipts"} {
+		require.Equal(t, int64(1), seen[name].TargetRows, name)
+	}
 	require.Equal(t, int64(2), seen["task_read_grants"].SourceRows)
 	require.Equal(t, int64(1), seen["task_read_grant_requests"].SourceRows)
 	require.Equal(t, int64(10), *audit.MinID)

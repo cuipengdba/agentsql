@@ -507,12 +507,12 @@ func configuredMCPFields(contents []byte) (map[string]bool, map[string]bool, map
 			if app.Kind != yaml.MappingNode {
 				return nil, nil, nil, fmt.Errorf("mcp.cas_bridges[%d] must be an application", i)
 			}
-			if err := validateCASRotationNode(app); err != nil {
+			if err := validateCASOptionsNode(app); err != nil {
 				return nil, nil, nil, fmt.Errorf("mcp.cas_bridges[%d]: %w", i, err)
 			}
 		}
 	} else if app := &document.MCP.CASBridge; app.Kind != 0 {
-		if err := validateCASRotationNode(app); err != nil {
+		if err := validateCASOptionsNode(app); err != nil {
 			return nil, nil, nil, err
 		}
 	}

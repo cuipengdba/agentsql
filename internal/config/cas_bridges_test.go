@@ -32,6 +32,45 @@ func TestCASBridgesConfiguration(t *testing.T) {
 		require.NoError(t, err)
 		return base + "  cas_bridges:\n    " + strings.ReplaceAll(strings.TrimSpace(string(raw)), "\n", "\n    ") + "\n"
 	}
+	t.Run("CASSessionEvents", func(t *testing.T) {
+		const events = "https://gateway.example.org/api/v1/auth/cas-session-events"
+		c, d := a, b
+		c.SessionEvents = &MCPCASSessionEventsConfig{Audience: events}
+		d.SessionEvents = &MCPCASSessionEventsConfig{Audience: events}
+		multi := encode(c, d)
+		raw, err := yaml.Marshal(c)
+		require.NoError(t, err)
+		single := base + "  cas_bridge:\n    " + strings.ReplaceAll(strings.TrimSpace(string(raw)), "\n", "\n    ") + "\n"
+		for _, cfg := range []string{single, multi} {
+			parsed, err := Parse([]byte(cfg))
+			require.NoError(t, err)
+			require.Equal(t, c, parsed.EffectiveMCP().CASBindings()[0])
+			for _, bad := range []string{"", c.Audience, "http://127.0.0.1/events", "https://foo.example/endpoint?query=a", "https://user@foo.example/", "https://foo.example/events#fragment"} {
+				_, err := Parse([]byte(strings.Replace(cfg, events, bad, 1)))
+				require.Error(t, err)
+			}
+		}
+		bareRaw, err := yaml.Marshal(a)
+		require.NoError(t, err)
+		bare := base + "  cas_bridge:\n    " + strings.ReplaceAll(strings.TrimSpace(string(bareRaw)), "\n", "\n    ") + "\n"
+		for _, bad := range []string{bare + "    session_events: null\n", encode(a) + "      session_events: null\n",
+			encode(a) + "      session_events: {}\n", encode(a) + "      session_events: {unknown: field}\n",
+			base + "  cas_bridge:\n    enabled: false\n    session_events: {audience: " + events + "}\n"} {
+			_, err := Parse([]byte(bad))
+			require.Error(t, err)
+		}
+		c.ExchangeAudience = events
+		require.Error(t, c.Validate())
+		c.ExchangeAudience = ""
+		d.SessionEvents = nil
+		d.Audience = events
+		_, err = Parse([]byte(encode(c, d)))
+		require.Error(t, err)
+		m := MCPConfig{CASBridges: []MCPCASBridgeConfig{c}}
+		m.Delegation.RequireHumanToken = true
+		m.Delegation.JWT.Audience = events
+		require.Error(t, m.validateCASBindings(false))
+	})
 	cfg, err := Parse([]byte(encode(a, b)))
 	require.NoError(t, err)
 	m := cfg.EffectiveMCP()

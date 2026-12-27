@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, verify } from 'node
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { checkHubServices, createHub } from './hub.mjs';
+import { checkHubServices, createHub, createEventSender } from './hub.mjs';
 
 const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
 const gateways = [pair(), pair()];
@@ -27,6 +27,9 @@ const binding = (name, tenant_id = 'east', mode = 'exchange') => ({
 function fake(t, options = {}) {
   const services = [binding('sales'), binding('audit'), binding('north', 'west'),
     binding('direct', 'east', 'direct'), binding('console', 'east', 'delegation')];
+  if (options.sessionEvents) {
+    for (const b of services.filter(b => b.mode !== 'delegation')) b.sessionEvents = true;
+  }
   const calls = [], events = [], used = new Set(), subjects = new Map();
   const run = createHub({ services, resolveSession: options.session ?? (s => s),
     resolveSecrets: ref => ({ privateKey: app.privateKey, agentKey: ref }),
@@ -68,6 +71,7 @@ function fake(t, options = {}) {
         const c = decodeApp(token);
         assert.equal(c.typ, 'JWT');
         assert.equal(c.aud, b.audience);
+        options.observe?.(c);
         sub = c.sub;
       } else {
         assert.equal(subjects.get(token)?.name, b.name);
@@ -89,6 +93,7 @@ function fake(t, options = {}) {
       assert.equal(c.tenant_id, b.tenant_id);
       assert.equal(c.agent_id, b.agent_id);
       assert.equal(c.aud, url);
+      options.observe?.(c);
       assert.ok(!used.has(c.jti));
       used.add(c.jti);
       user = c.sub;
@@ -292,4 +297,87 @@ test('CLI limits bytes and item count, checks UTF-8, and reports only fixed file
   }
   cli('[{"name":"first","na\\u006de":"second"}]', 2, [{ index: 0, code: 'duplicate_field' }]);
   cli('[]', 2, [{ index: 0, code: 'format' }], ['private-path']);
+});
+
+test('session outbox isolates its route and returns only acknowledged results', async t => {
+  const b = { ...binding('sales'), sessionEvents: true };
+  const sid = randomBytes(16).toString('hex');
+  let ref;
+  const base = { sub: 'alice', tenant_id: b.tenant_id, agent_id: b.agent_id,
+    datasource_id: b.datasource_id, client_id: b.client_id, account_epoch: 8 };
+  let event, ack, sent = 0;
+  const send = createEventSender({ services: [b, binding('stock')],
+    resolveSecrets: () => ({ privateKey: app.privateKey, agentKey: 'example' }),
+    resolveEvent: (id, service) => id === ref && service.name === b.name && event });
+  t.mock.method(globalThis, 'fetch', async (url, req) => {
+    sent++;
+    assert.equal(url, b.origin + '/api/v1/auth/cas-session-events');
+    assert.equal(req.method, 'POST');
+    assert.equal(req.credentials, 'omit');
+    assert.equal(req.redirect, 'error');
+    assert.equal(req.body, undefined);
+    assert.deepEqual(Object.keys(req.headers).sort(), ['Authorization', 'X-AgentSQL-Session-Event']);
+    const [h, p, sig] = req.headers['X-AgentSQL-Session-Event'].slice(7).split('.');
+    assert.ok(verify('RSA-SHA256', Buffer.from(h + '.' + p), app.publicKey, Buffer.from(sig, 'base64url')));
+    assert.equal(decode(h).typ, 'agentsql-cas-session+jwt');
+    const { iat, nbf, exp, ...claims } = decode(p);
+    assert.equal(iat, nbf);
+    assert.equal(exp, iat + 60);
+    assert.deepEqual(claims, { ...event, iss: b.issuer, aud: url });
+    const res = Response.json(ack);
+    Object.defineProperty(res, 'url', { value: url });
+    return res;
+  });
+  ack = { result: 'applied', duplicate: false, extra: 'not for logging' };
+  for (const patch of [{ action: 'login', sid, session_until: now() + 900 }, { action: 'logout', sid },
+    { action: 'disable', account_epoch: 9 }, { action: 'enable', account_epoch: 10 }]) {
+    base.event_id = ref = randomBytes(16).toString('hex');
+    event = { ...base, ...patch };
+    assert.deepEqual(await send('sales', ref), { result: 'applied', duplicate: false });
+  }
+  ack = { result: 'applied', duplicate: true };
+  assert.deepEqual(await send('sales', ref), ack);
+  ref = randomBytes(16).toString('hex');
+  event = { ...base, event_id: ref, action: 'disable', account_epoch: 7 };
+  ack = { result: 'stale', duplicate: false };
+  assert.deepEqual(await send('sales', ref), ack);
+  ack = { duplicate: false };
+  await assert.rejects(send('sales', ref), /not confirmed/);
+  await assert.rejects(send('stock', ref), /binding/);
+  for (const patch of [{ action: 'login', sid }, { action: 'logout' }, { action: 'enable', sid },
+    { action: 'login', sid, session_until: now() + 90000 }, { action: 'disable', tenant_id: 'west' },
+    { action: 'enable', account_epoch: 0 }, { action: 'enable', client_id: 'other' }]) {
+    event = { ...base, event_id: ref, ...patch };
+    await assert.rejects(send('sales', ref), /not confirmed/);
+  }
+  assert.equal(sent, 7);
+});
+
+test('direct and exchanged access bind the registered session and recheck it', async t => {
+  const a = { ...employee(), sid: 'a'.repeat(32), account_epoch: 4 };
+  const proofs = [];
+  const { run, calls, events } = fake(t, { sessionEvents: true, observe: p => proofs.push(p) });
+  for (const service of ['direct', 'sales']) {
+    await assert.rejects(run(service, employee()), /issue/);
+    assert.deepEqual(await run(service, a), ['alice', service]);
+  }
+  assert.equal(proofs.length, 2);
+  for (const p of proofs) {
+    assert.equal(p.sid, a.sid);
+    assert.equal(p.account_epoch, 4);
+  }
+  assert.equal(calls.length, 4);
+  assert.ok(!JSON.stringify(events).includes(a.sid));
+  assert.deepEqual(checkHubServices([{ ...binding('other', 'east', 'delegation'), sessionEvents: true }]),
+    [{ index: 1, code: 'session_events' }]);
+  assert.deepEqual(checkHubServices([{ ...binding('sales'), sessionEvents: false }]),
+    [{ index: 1, code: 'session_events' }]);
+});
+
+test('no query after an application login changes during exchange', async t => {
+  let n = 0;
+  const { run, calls } = fake(t, { sessionEvents: true,
+    session: () => ({ ...employee(), account_epoch: 7, sid: (++n === 1 ? 'a' : 'b').repeat(32) }) });
+  await assert.rejects(run('sales', {}), /changed/);
+  assert.equal(calls.some(([, path]) => path.startsWith('/mcp/')), false);
 });

@@ -192,7 +192,13 @@ func (s *Store) mcpPolicySnapshot(ctx context.Context, tx *sql.Tx, current model
 // Only read stable IDs, lifecycle and membership, never credential material.
 // Bound each scan and fail the whole review if the directory cannot fit.
 func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tenant string, locked bool, s *MCPScopeSnapshot) error {
-	scan := func(query string, limit int, parent bool, each func(*sql.Rows) error) error {
+	return repo.mcpDirectoryForActor(ctx, tx, tenant, locked, s, "")
+}
+
+// Pass a specific operator ID for comparisons. The role graph is shared with
+// migrations, but that preview never needs a roster of unrelated users.
+func (repo *PolicyRepository) mcpDirectoryForActor(ctx context.Context, tx *sql.Tx, tenant string, locked bool, s *MCPScopeSnapshot, actor string) error {
+	scan := func(query string, limit int, parent bool, each func(*sql.Rows) error, extra ...any) error {
 		if s.DirectoryLimit {
 			return nil
 		}
@@ -204,7 +210,8 @@ func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tena
 				query += " FOR SHARE"
 			}
 		}
-		rows, err := tx.QueryContext(ctx, repo.bind(query), tenant, limit+1)
+		args := append([]any{tenant}, extra...)
+		rows, err := tx.QueryContext(ctx, repo.bind(query), append(args, limit+1)...)
 		if err != nil {
 			return err
 		}
@@ -222,7 +229,14 @@ func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tena
 		return rows.Err()
 	}
 	s.Assigned = make(map[string][]string)
-	if err := scan("SELECT id,status,auth_provider,created_at,updated_at FROM users WHERE tenant_id=? ORDER BY id", 4096, true, func(rows *sql.Rows) error {
+	users, assignments := "SELECT id,status,auth_provider,created_at,updated_at FROM users WHERE tenant_id=?", "SELECT user_id,role_id FROM user_roles WHERE tenant_id=?"
+	var operator []any
+	if actor != "" {
+		users += " AND id=?"
+		assignments += " AND user_id=?"
+		operator = []any{actor}
+	}
+	if err := scan(users+" ORDER BY id", 4096, true, func(rows *sql.Rows) error {
 		user := model.User{TenantID: tenant}
 		var created, updated databaseTimestamp
 		if err := rows.Scan(&user.ID, &user.Status, &user.AuthProvider, &created, &updated); err != nil {
@@ -237,7 +251,7 @@ func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tena
 		}
 		s.Users = append(s.Users, user)
 		return nil
-	}); err != nil {
+	}, operator...); err != nil {
 		return err
 	}
 	index := make(map[string]int)
@@ -255,8 +269,12 @@ func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tena
 	for kind, query := range []string{
 		"SELECT role_id,parent_role_id FROM role_inheritance WHERE tenant_id=? ORDER BY role_id,parent_role_id",
 		"SELECT role_id,permission_code FROM role_permissions WHERE tenant_id=? ORDER BY role_id,permission_code",
-		"SELECT user_id,role_id FROM user_roles WHERE tenant_id=? ORDER BY user_id,role_id",
+		assignments + " ORDER BY user_id,role_id",
 	} {
+		var extra []any
+		if kind == 2 {
+			extra = operator
+		}
 		if err := scan(query, 32768, false, func(rows *sql.Rows) error {
 			var id, value string
 			if err := rows.Scan(&id, &value); err != nil {
@@ -277,7 +295,7 @@ func (repo *PolicyRepository) mcpDirectory(ctx context.Context, tx *sql.Tx, tena
 				r.Permissions = append(r.Permissions, value)
 			}
 			return nil
-		}); err != nil {
+		}, extra...); err != nil {
 			return err
 		}
 	}
