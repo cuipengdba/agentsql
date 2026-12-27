@@ -187,25 +187,3 @@ func (h *Handler) finishWebLogin(w http.ResponseWriter, r *http.Request) {
 func loginAttemptKey(browser string) objectKey {
 	return objectKey{"web-login-attempt", "system", "system", browserChallenge(browser)}
 }
-
-// Each attempt is sealed. The revision timestamp below is for cleanup
-// only. The encrypted expiry governs authorization.
-func (s *Store) saveLoginAttempt(ctx context.Context, browser string, attempt webLoginAttempt, now int64) error {
-	key := loginAttemptKey(browser)
-	raw, err := s.seal(key, attempt)
-	if err != nil {
-		return err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return ErrUnavailable
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='web-login-attempt' AND scope='system' AND owner='system' AND revision<=?`, now); err != nil {
-		return ErrUnavailable
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,?,?)`, key.Kind, key.Scope, key.Owner, key.ID, attempt.Expires, raw); err != nil {
-		return ErrUnavailable
-	}
-	return tx.Commit()
-}
