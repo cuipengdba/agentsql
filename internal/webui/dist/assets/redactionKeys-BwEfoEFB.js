@@ -1,0 +1,1 @@
+import{k as e}from"./index-YRRh3eUq.js";function t(t){return e({method:`GET`,url:`/redaction/keys`,signal:t})}export{t};

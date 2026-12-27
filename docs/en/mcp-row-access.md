@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[v8.16.0 · Set up session events in section 6](mcp-hub.md) · Use two devices to query the same MySQL or PostgreSQL orders table as one employee. After signing out on one device, check that the other still follows its row policy. Disable the account and confirm both fail. After reactivation, only fresh logins can query under current roles.
+[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · Personal and regional orders can overlap. Comparing scope sizes requires the same data source, enrolled table and tenant condition. Reference-only columns do not count as outputs. The masking rule count cannot establish whether a column is visible in plain text.
 
 ## Start with an orders table
 

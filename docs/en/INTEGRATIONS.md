@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.16.0 · Set up session events in section 6](mcp-hub.md) · Set a separate `session_events.audience` for each trusted application and enable `sessionEvents` for the service. Generate a fresh `sid` on each login. Increment `account_epoch` on deactivation and reactivation. If a receipt is lost, sign and send the same event ID and facts again.
+[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · Each CAS service requires its own read-only Agent. Check permissions to manage data sources, policies, roles and users in this tenant. Copy baseline groups to find missing mappings, then review conditions for each job.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 

@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.16.0. A trusted application can close one login or disable an account across gateway replicas that share the same metadata primary. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.17.0. Administrators can review group mappings, row scopes and output columns before connecting a second application. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.16.0. A trusted application can close one login or dis
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.17.0 · Compare job scopes across two trusted CAS services
+
+Two applications may both call a group `sales` while one limits orders to the salesperson and the other filters by region. In Agent Access Center → Effective access, compare application groups, row conditions and output columns to spot missing mappings and conflicts. The gateway checks the MySQL or PostgreSQL catalog without reading business rows or changing grants. Overlapping row conditions may require manual review. Compare again after configuration changes. Every live query still checks current identity and policies. [Compare job scopes using sample orders](docs/en/mcp-comparison.md)
 
 ## v8.16.0 · Send sign-outs and account changes to the MCP gateway
 
