@@ -462,6 +462,14 @@ func (r *SQLBotBindingRepository) RecordImportReplay(ctx context.Context, child 
 		return err
 	}
 	defer tx.Rollback()
+	// Reserve SQLite's writer before reading the binding. A competing audit
+	// write could otherwise invalidate the read snapshot (SQLITE_BUSY_SNAPSHOT).
+	// The event is invisible until commit and rolls back on a denied replay.
+	details, _ := json.Marshal(map[string]any{"binding_id": child.ID, "parent_binding_id": child.ParentBindingID})
+	if err := r.outbox.Append(ctx, tx, model.ManagementAuditOutbox{EventUUID: uuid.NewString(),
+		Action: "managed_file.replay", ActorType: "user", ActorID: actor, DetailsJSON: string(details)}); err != nil {
+		return err
+	}
 	var count int
 	err = tx.QueryRowContext(ctx, r.bind(`SELECT COUNT(*) FROM sqlbot_bindings b WHERE b.id=? AND b.tenant_id=?
 		AND b.enabled=TRUE AND b.revision=? AND b.agentsql_user_id=? AND b.agent_id=?
@@ -471,11 +479,6 @@ func (r *SQLBotBindingRepository) RecordImportReplay(ctx context.Context, child 
 		child.WorkspaceID, child.ParentBindingID, child.ParentRevision).Scan(&count)
 	if err != nil || count != 1 {
 		return ErrSQLBotBindingDenied
-	}
-	details, _ := json.Marshal(map[string]any{"binding_id": child.ID, "parent_binding_id": child.ParentBindingID})
-	if err := r.outbox.Append(ctx, tx, model.ManagementAuditOutbox{EventUUID: uuid.NewString(),
-		Action: "managed_file.replay", ActorType: "user", ActorID: actor, DetailsJSON: string(details)}); err != nil {
-		return err
 	}
 	return tx.Commit()
 }

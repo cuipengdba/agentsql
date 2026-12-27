@@ -122,6 +122,46 @@ func TestSQLBotBindingIsolationCredentialRotationAndRevocation(t *testing.T) {
 	}
 }
 
+func TestSQLBotConcurrentImportReplay(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	r := s.SQLBotBindings()
+	parent, _, err := r.Create(ctx, sqlbotTestBinding(t, s), "operator")
+	require.NoError(t, err)
+	child := parent
+	child.DatasourceName = "replay"
+	child.ParentBindingID, child.ParentRevision = parent.ID, parent.Revision
+	child, _, err = r.Create(ctx, child, "operator")
+	require.NoError(t, err)
+
+	// Several retries after a lost response can share a binding. Each must
+	// commit exactly one audit even when the other connections are writing.
+	const workers, repeats = 4, 5
+	start := make(chan struct{})
+	results := make(chan error, workers*repeats)
+	for range workers {
+		go func() {
+			<-start
+			for range repeats {
+				results <- r.RecordImportReplay(ctx, child, child.AgentSQLUserID)
+			}
+		}()
+	}
+	close(start)
+	for range workers * repeats {
+		if err := <-results; err != nil {
+			t.Errorf("concurrent replay: %v", err)
+		}
+	}
+
+	_, _, err = r.Rotate(ctx, parent.ID, parent.Revision, "operator")
+	require.NoError(t, err)
+	require.ErrorIs(t, r.RecordImportReplay(ctx, child, child.AgentSQLUserID), ErrSQLBotBindingDenied)
+	var audits int
+	require.NoError(t, s.metaDB.QueryRow(`SELECT COUNT(*) FROM management_audit_outbox WHERE action='managed_file.replay' AND actor_id=?`, child.AgentSQLUserID).Scan(&audits))
+	require.Equal(t, workers*repeats, audits, "denied retries must leave no success audit")
+}
+
 func TestSQLBotChildBindingInheritsParentRevocation(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()

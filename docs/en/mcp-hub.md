@@ -14,7 +14,7 @@
 
 All modes require an independent Agent Key held by the backend for that service. A CAS ticket, username or self-reported role alone cannot authorize an exchange. The reference backend supports only the read-only `query` tool. Integrate your session, directory and secret store and validate your own MCP hub, MOVO and CAS versions in staging.
 
-### Check the current gateway mode (v8.11.0 in development)
+### Check the current gateway mode (v8.11.0)
 
 With both data source and policy management permissions, open **Agent Access Center → Effective access**, select a data source and click **Read snapshot**. **MCP identity checks** shows the `mode` to configure in the application backend. The card uses the current workspace ceiling even when previewing a proposed one. Read a new snapshot after switching data sources. Older gateways and the static demo omit this card.
 
@@ -105,7 +105,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
 - The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. Without the event integration in section 6, outstanding credentials may remain usable until expiry after CAS logout. Revoke the relevant gateway authorization for an emergency cutoff.
 
-### Check a service list offline before rollout (v8.12.0 in development)
+### Check a service list offline before rollout (v8.12.0)
 
 From the repository root, run Node.js 24 against the [example covering all three modes](../../examples/mcp/hub.example.json). To test your own services, supply the same `services` array you pass to `createHub`. Use only a credential reference in `secretRef`. Keep Agent Keys, private keys, tokens and request headers out of the file.
 
@@ -157,7 +157,7 @@ Run the isolated examples from the repository root. Test self scope, regional ac
 node --test examples/mcp/cas-bridge.test.mjs examples/mcp/hub.test.mjs
 ```
 
-### Locate the gateway audit for one call
+### Locate the gateway audit for one call (v8.13.0)
 
 Check `stage` and `outcome` in the event received by your backend's `audit(event)`. For example, if a sales employee runs the same order query twice, use these steps to distinguish the two requests.
 
@@ -169,7 +169,7 @@ The gateway generates IDs with prefix `mct_` and 32 lowercase hexadecimal charac
 
 IDs may be absent on older gateways, if a proxy drops headers, on early authentication failures or during network interruptions. A `traceMismatch` flag indicates malformed or inconsistent response IDs. Check the proxy and gateway logs. An ID alone cannot confirm successful execution. Never retry automatically. Keep application logs limited to the configured service name, stage, outcome, receipts and timings. Exclude credentials, personal information, SQL and result values. The gateway retains its existing successful query audit. No database migration is needed. Restoring an older gateway stops generating new IDs.
 
-## 5. Rotate a CAS application's signing key (v8.15.0 in development)
+## 5. Rotate a CAS application's signing key (v8.15.0)
 
 When several application servers sign orders requests, a period in which the gateway accepts both public keys lets you switch servers in batches. A plan affects one CAS application in direct or exchange mode. The Agent Key, gateway JWT signing keys and database row policies stay unchanged. Applications without a plan keep using their original public key.
 
@@ -211,7 +211,7 @@ Run a read-only query as an authorized salesperson and confirm they still see on
 - **After the deadline**, promote the new key ID and public key to `kid` and `public_key_pem`. Remove the entire `key_rotation` block, restart and verify that only the new key works. Complete this step before downgrading to v8.14 to avoid restoring the retired key.
 - **If a key is compromised**, suspend affected calls immediately. Remove the untrusted public key and verify the trusted configuration on every replica before resuming. Do not wait for the deadline.
 
-## 6. Notify the gateway of sign-out and deactivation (v8.16.0 in development)
+## 6. Notify the gateway of sign-out and deactivation (v8.16.0)
 
 An employee may sign in on a phone and a laptop. Signing out on the phone closes that login only. Disabling the employee in the application stops access on both devices. Both devices need a fresh login after reactivation. This option applies to direct CAS and CAS exchange. The application continues to own employees and groups without provisioning individual gateway logins.
 
@@ -259,3 +259,5 @@ The sender calls `POST /api/v1/auth/cas-session-events` with the Agent identity 
 Register two logins on replica A and query the same allowed table from B. After one logout, only the other login should succeed. Disable the account and confirm that both fail. After reactivation and a fresh login, only the new session should succeed. Disconnect the metadata database in an isolated test environment and check that issuance and results stop. Confirm the old sessions remain denied after recovery.
 
 Gateway state changes when the event commits. Events still awaiting delivery have no effect. Data already returned cannot be recalled. Notify each application separately. To roll back, disable the affected Agent, reconcile configuration across replicas and wait for old credentials to expire before considering reactivation. Preserve deactivation and logout records in metadata.
+
+Before upgrading, back up the metadata database and configuration and test the restore. Automatic rollback of this migration requires empty session event tables. If records exist, retain the backup and have an administrator reconcile disabled accounts, closed sessions and event receipts before approving a recovery plan. Do not drop tables or restore a stale snapshot directly. After recovery, confirm that every replica rejects old sessions before allowing fresh logins.
