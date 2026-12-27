@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.11.0. Gateway administrators can review their settings before testing with the application team. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.12.0. Application teams can check service lists offline alongside the administrator’s gateway review. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.11.0. Gateway administrators can review their settings
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.12.0 · Offline checks for MCP hub services
+
+Use Node.js 24 to check service lists before rollout. Find duplicate names, reused credential references, invalid addresses and identity configuration errors. The checker reports entry numbers and reason codes, with exit codes for CI. The checker and reference adapter use the same rules. Supply credential references only and move custom fields out of the list before upgrading. The offline checker makes no network requests or secret lookups. Verify access and revocation online. [Run the example and check your list](docs/en/mcp-hub.md)
 
 ## v8.11.0 · MCP identity checks
 

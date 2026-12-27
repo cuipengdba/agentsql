@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[v8.11.0 · Review checks and corrective steps](mcp-hub.md) · If a row scope or column grant is blocked, check output columns, filter references and role mappings on the same orders table. On MySQL, also check the single-table setting and metadata account. Then compare results as a salesperson and a manager.
+[v8.12.0 · Run the example and check your list](mcp-hub.md) · Check service names, modes and credential references offline. Then review the gateway snapshot and query the same table with two roles. A valid list alone does not establish data access.
 
 ## Start with an orders table
 

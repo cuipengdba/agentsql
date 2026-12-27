@@ -105,7 +105,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
 - The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. It does not subscribe to CAS logout events, so outstanding credentials can remain usable until expiry. Revoke the relevant gateway authorization for an emergency cutoff.
 
-### Check a service list offline before rollout (v8.12.0 in development)
+### Check a service list offline before rollout (v8.12.0)
 
 From the repository root, run Node.js 24 against the [example covering all three modes](../../examples/mcp/hub.example.json). To test your own services, supply the same `services` array you pass to `createHub`. Use only a credential reference in `secretRef`. Keep Agent Keys, private keys, tokens and request headers out of the file.
 

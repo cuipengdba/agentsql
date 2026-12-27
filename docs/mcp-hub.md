@@ -105,7 +105,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` 读取当前启用状态。`writeSafeEvent(event)` 保存服务名、结果和耗时，不写令牌、SQL 或业务数据。切换服务时使用独立的 `name` 和 `secretRef`。调用方不能指定目标 URL、认证头或私钥。
 - 适配器按次取证，发送查询前和返回数据前再核对身份。关闭服务、退出、在职信息改变或目录不可用时停止。网关逐次检查本地角色和策略。网关不主动订阅 CAS 退出事件，已签发令牌在有效期内仍可能使用，紧急停用应同时在网关撤销相关授权。
 
-### 上线前离线检查服务清单（v8.12.0 开发中）
+### 上线前离线检查服务清单（v8.12.0）
 
 应用团队可以先用 Node.js 24 在项目根目录跑一次[三种模式的示例清单](../examples/mcp/hub.example.json)。测试自己的服务时，把示例文件换成传给 `createHub` 的 `services` 数组。只写凭据引用 `secretRef`，不要填入 Agent Key、私钥、令牌或请求头。
 
