@@ -25,7 +25,7 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
-[配置服务、用户与请求头](mcp-hub.md) · 员工沿用 CAS 登录。应用后台按服务选择认证方式，可用一次性签名证明换取最长 60 秒的网关 JWT。MySQL 与 PostgreSQL 继续按当前人员和角色过滤。
+[v8.17.0 · 按订单示例比较两个岗位](mcp-comparison.md) · 两项 CAS 服务分别使用专用只读 Agent。比较前核对当前租户下的数据源、策略、角色及用户管理权限。用「带入基准组名」排查缺少的映射，再按真实岗位核对条件。
 
 ## v3.9.0 Oracle 与 SQL Server 受控读取
 

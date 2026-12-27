@@ -40,3 +40,5 @@ Click **Recheck** to verify the same selection again. The panel shows when the g
 | Configuration changed, a service is disabled or verification timed out | Inspect the services, roles and policies. Restore dependencies and reload. A blocked comparison cannot establish a narrower scope. |
 
 The comparison reviews current configuration only. It changes no grants, issues no credentials and reveals neither fixed predicate values nor order counts. Before rollout, use two test salespeople and one regional manager to query the same synthetic orders through both services and inspect the audit records. Each live request still checks identity, roles, sessions and data policies.
+
+When checking live queries, [find each call in the gateway audit](mcp-hub.md) and compare the two services’ records.

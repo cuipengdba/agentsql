@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[Configure services, users and headers](mcp-hub.md) · Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.
+[v8.17.0 · Compare job scopes using sample orders](mcp-comparison.md) · Each CAS service requires its own read-only Agent. Check permissions to manage data sources, policies, roles and users in this tenant. Copy baseline groups to find missing mappings, then review conditions for each job.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 
