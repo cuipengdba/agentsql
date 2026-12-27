@@ -14,7 +14,7 @@
 
 All modes require an independent Agent Key held by the backend for that service. A CAS ticket, username or self-reported role alone cannot authorize an exchange. The reference backend supports only the read-only `query` tool. Integrate your session, directory and secret store and validate your own MCP hub, MOVO and CAS versions in staging.
 
-### Check the current gateway mode (v8.11.0 in development)
+### Check the current gateway mode (v8.11.0)
 
 With both data source and policy management permissions, open **Agent Access Center → Effective access**, select a data source and click **Read snapshot**. **MCP identity checks** shows the `mode` to configure in the application backend. The card uses the current workspace ceiling even when previewing a proposed one. Read a new snapshot after switching data sources. Older gateways and the static demo omit this card.
 
@@ -105,7 +105,7 @@ const rows = await query('orders', serverSession, 'SELECT order_id FROM orders L
 - `checkServiceEnabled(name)` returns the current service status. `writeSafeEvent(event)` records the service name, outcome and latency. Keep tokens, SQL and business data out of these logs. Give each service its own `name` and `secretRef`. Callers cannot supply a target URL, auth headers or keys.
 - The adapter obtains fresh credentials for each query and checks identity before sending and before returning data. It stops if the service is disabled, the user signs out, employment details change or the directory is unavailable. The gateway checks local roles and policies on every request. It does not subscribe to CAS logout events, so outstanding credentials can remain usable until expiry. Revoke the relevant gateway authorization for an emergency cutoff.
 
-### Check a service list offline before rollout (v8.12.0 in development)
+### Check a service list offline before rollout (v8.12.0)
 
 From the repository root, run Node.js 24 against the [example covering all three modes](../../examples/mcp/hub.example.json). To test your own services, supply the same `services` array you pass to `createHub`. Use only a credential reference in `secretRef`. Keep Agent Keys, private keys, tokens and request headers out of the file.
 

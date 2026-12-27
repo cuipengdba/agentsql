@@ -12,7 +12,7 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[Configure services, users and headers](mcp-hub.md) · Keep existing CAS logins and choose authentication per service. The backend can exchange a single-use signed proof for a gateway JWT valid for up to 60 seconds. MySQL and PostgreSQL enforce current user and role scopes.
+[v8.12.0 · Run the example and check your list](mcp-hub.md) · When Q&A and external MCP applications share a gateway, application teams can check their service lists offline. Q&A users still need workspace membership and a data source binding. Checking a list does not create accounts or grant access.
 
 ## Installation and startup
 
