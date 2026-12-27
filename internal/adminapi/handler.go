@@ -214,6 +214,8 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/auth/mfa/confirm", handler.mfaConfirm)
 	mux.HandleFunc("DELETE /api/v1/auth/mfa", handler.mfaDisable)
 	mux.HandleFunc("GET /api/v1/auth/oidc/start", handler.oidcStart)
+	mux.HandleFunc("GET "+webQAStartPath, handler.webQAStart)
+	mux.HandleFunc("POST "+webQAExchangePath, handler.webQAExchange)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", handler.oidcCallback)
 	mux.HandleFunc("POST /api/v1/auth/oidc/logout", handler.oidcLogout)
 	mux.HandleFunc("POST /api/v1/auth/ldap/login", handler.ldapLogin)
@@ -402,6 +404,10 @@ func bootstrapRBAC(service *rbac.Service, username, password string) error {
 
 func (handler *Handler) adminAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodGet && request.URL.Path == webQAStartPath || request.Method == http.MethodPost && request.URL.Path == webQAExchangePath {
+			next.ServeHTTP(writer, request)
+			return
+		}
 		// Each of these exact routes authenticates its own connector credential.
 		// No management route accepts connector credentials.
 		if request.Method == http.MethodPost && (request.URL.Path == "/api/v1/integrations/sqlbot/resolve" ||

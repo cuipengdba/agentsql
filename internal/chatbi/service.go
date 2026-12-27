@@ -397,6 +397,17 @@ func (service *Service) readRecord(ctx context.Context, p Principal, id ID, with
 }
 
 func (service *Service) live(ctx context.Context, p Principal) error {
+	if p.webProof != "" || p.webSession.Kind != "" {
+		current, err := service.Identity.verifyWebSession(ctx, p.webSession, false)
+		if err != nil || p.webProof != current.webProof || p.webEndpoint != current.webEndpoint ||
+			current.Workspace != p.Workspace || current.User.ID != p.User.ID || p.EmbeddedApp != "" ||
+			p.mobileProof != "" || p.VisitorScope != "" || p.CatalogBridgeKey != "" ||
+			current.User.AuthRevision != p.User.AuthRevision || p.User.Admin || p.User.GatewayIdentity == nil ||
+			p.User.GatewayIdentity.Subject != current.User.GatewayIdentity.Subject {
+			return ErrUnauthenticated
+		}
+		return nil
+	}
 	if p.VisitorScope != "" && (p.EmbeddedApp == "" || !validVisitorScope(p.VisitorScope)) {
 		return ErrUnauthenticated
 	}
@@ -466,6 +477,9 @@ func (service *Service) enrollmentBinding(ctx context.Context, p Principal, id I
 	}
 	if binding.User != p.User.ID || binding.Workspace != p.Workspace || binding.Datasource != id {
 		return Binding{}, 0, [32]byte{}, ErrUnavailable
+	}
+	if p.webProof != "" && !webReviewedBinding(p, binding) {
+		return Binding{}, 0, [32]byte{}, ErrNotFound
 	}
 	return binding, revision, digest, nil
 }

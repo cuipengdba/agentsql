@@ -147,6 +147,8 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 		ExpectedSubject string  `json:"expected_subject,omitempty"`
 		MobileCode      *string `json:"mobile_oidc_code,omitempty"`
 		MobileProof     *string `json:"mobile_oidc_proof,omitempty"`
+		WebTicket       *string `json:"web_oidc_ticket,omitempty"`
+		WebProof        *string `json:"web_oidc_proof,omitempty"`
 	}
 	if decodeJSON(writer, request, &input) != nil || input.BindingID != b.ID || input.WorkspaceID != b.WorkspaceID ||
 		input.DatasourceName != b.DatasourceName || input.SQLBotUserID != b.SQLBotUserID ||
@@ -169,6 +171,18 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 	if err != nil {
 		handler.fail(writer, http.StatusForbidden, "SQLBot identity or datasource mapping unavailable")
 		return
+	}
+	var webProof string
+	if input.WebTicket != nil || input.WebProof != nil {
+		if input.ExpectedSubject == "" || input.MobileCode != nil || input.MobileProof != nil {
+			handler.fail(writer, 403, "Web sign-in unavailable")
+			return
+		}
+		webProof, err = handler.resolveWebQA(ctx, current, input.WebTicket, input.WebProof)
+		if err != nil {
+			handler.fail(writer, 403, "Web sign-in unavailable")
+			return
+		}
 	}
 	var mobileProof string
 	if input.MobileCode != nil || input.MobileProof != nil {
@@ -197,6 +211,8 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 	action, actorType, encoded := "sqlbot_identity_issue", "user", string(details)
 	if input.MobileCode != nil {
 		action = "mobile_oidc_exchange"
+	} else if input.WebTicket != nil {
+		action = "web_oidc_exchange"
 	}
 	recorded, err := handler.deps.Runtime.ManagementAudit.Record(ctx, model.AuditLog{AgentID: &b.AgentID, DatasourceID: &b.DatasourceID,
 		Decision: string(model.DecisionAllow), Action: &action, ActorType: &actorType, ActorID: &principal.UserID, DetailsJSON: &encoded})
@@ -221,6 +237,9 @@ func (handler *Handler) sqlbotResolve(writer http.ResponseWriter, request *http.
 	result := map[string]any{"binding_id": current.ID, "revision": current.Revision, "agent_id": current.AgentID,
 		"datasource_id": current.DatasourceID, "schema": current.SchemaName, "numeric_columns": current.NumericColumns,
 		"dialect": dialect, "user_token": token, "expires_at": expires.Format(time.RFC3339)}
+	if webProof != "" {
+		result["web_oidc_proof"] = webProof
+	}
 	if mobileProof != "" {
 		result["mobile_oidc_proof"] = mobileProof
 	}

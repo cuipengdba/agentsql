@@ -195,7 +195,7 @@ func (h *Handler) mcpBodyPrincipal(w http.ResponseWriter, r *http.Request, token
 
 func (h *Handler) mcpVerifiedPrincipal(w http.ResponseWriter, r *http.Request, token string, selected *ID) (Principal, bool) {
 	p, err := h.service.Identity.Verify(r.Context(), token)
-	if err != nil || p.EmbeddedApp != "" {
+	if err != nil || p.EmbeddedApp != "" || p.webProof != "" {
 		failure(w, ErrUnauthenticated)
 		return Principal{}, false
 	}
@@ -226,7 +226,7 @@ func (h *Handler) mcpQuestionPrincipal(w http.ResponseWriter, r *http.Request, t
 		return forbidden()
 	}
 	p, err := h.service.Identity.Verify(r.Context(), token)
-	if err != nil || p.EmbeddedApp != "" {
+	if err != nil || p.EmbeddedApp != "" || p.webProof != "" {
 		return forbidden()
 	}
 	if err := h.service.live(r.Context(), p); err != nil {

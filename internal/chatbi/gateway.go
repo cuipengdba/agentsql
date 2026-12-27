@@ -78,6 +78,7 @@ type ControlledGateway struct {
 }
 
 type resolvedBinding struct {
+	WebProof       string    `json:"web_oidc_proof,omitempty"`
 	MobileProof    string    `json:"mobile_oidc_proof,omitempty"`
 	ID             string    `json:"binding_id"`
 	Revision       int64     `json:"revision"`
@@ -94,6 +95,9 @@ func (gateway *ControlledGateway) resolve(ctx context.Context, p Principal, b Bi
 	return gateway.resolveFor(ctx, p, b, "", p.mobileProof)
 }
 func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b Binding, code, proof string) (resolvedBinding, error) {
+	return gateway.resolveIdentity(ctx, p, b, code, proof, "")
+}
+func (gateway *ControlledGateway) resolveIdentity(ctx context.Context, p Principal, b Binding, code, proof, ticket string) (resolvedBinding, error) {
 	if b.User != p.User.ID || b.Workspace != p.Workspace || !b.Datasource.Valid() || b.Name == "" || b.BindingID == "" || b.ConnectorToken == "" || b.AgentKey == "" || (b.Dialect != "pg" && b.Dialect != "mysql") {
 		return resolvedBinding{}, ErrGateway
 	}
@@ -117,6 +121,23 @@ func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b
 	}
 	if proof != "" {
 		values["mobile_oidc_proof"] = proof
+	}
+	web := ticket != "" || p.webProof != "" || p.webSession.Kind != ""
+	if web {
+		if code != "" || proof != "" || u.Scheme != "https" || !webReviewedBinding(p, b) {
+			return resolvedBinding{}, ErrGatewaySourceDenied
+		}
+		if ticket != "" {
+			if p.webProof != "" || p.webSession.Kind != "" || !validBrowserValue(ticket) {
+				return resolvedBinding{}, ErrGatewaySourceDenied
+			}
+			values["web_oidc_ticket"] = ticket
+		} else {
+			if !validWebProof(p.webProof) || !p.webSession.valid() || p.webEndpoint != gateway.Endpoint {
+				return resolvedBinding{}, ErrGatewaySourceDenied
+			}
+			values["web_oidc_proof"] = p.webProof
+		}
 	}
 	payload, _ := json.Marshal(values)
 	u.Path = strings.TrimSuffix(u.Path, "/mcp") + "/api/v1/integrations/sqlbot/resolve"
@@ -153,6 +174,9 @@ func (gateway *ControlledGateway) resolveFor(ctx context.Context, p Principal, b
 		return resolvedBinding{}, ErrGateway
 	}
 	r := envelope.Data
+	if web && (r.MobileProof != "" || !validWebProof(r.WebProof) || p.webProof != "" && r.WebProof != p.webProof) || !web && r.WebProof != "" {
+		return resolvedBinding{}, ErrGatewaySourceDenied
+	}
 	if (code != "" || proof != "") && (r.MobileProof == "" || len(r.MobileProof) > 3072 || (proof != "" && proof != r.MobileProof)) {
 		return resolvedBinding{}, ErrGatewaySourceDenied
 	}
@@ -169,7 +193,7 @@ type managedPreview struct {
 }
 
 func previewContext(ctx context.Context, p Principal, b Binding) (context.Context, *managedPreview) {
-	if b.Type != "excel" || b.ManagedFileID == "" || b.Dialect != "pg" || p.EmbeddedApp != "" || p.mobileProof != "" || p.CatalogBridgeKey != "" {
+	if b.Type != "excel" || b.ManagedFileID == "" || b.Dialect != "pg" || p.EmbeddedApp != "" || p.mobileProof != "" || p.webProof != "" || p.CatalogBridgeKey != "" {
 		return ctx, nil
 	}
 	buf, err := json.Marshal([]any{p.User.ID, p.User.AuthRevision, p.Workspace, b.Datasource, b.User, b.Workspace, b.BindingID, b.ManagedFileID, b.Configuration, b.SelectedTables, b.DisabledFields, b.DisabledTables, b.Created})
