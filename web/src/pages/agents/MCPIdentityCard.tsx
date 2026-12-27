@@ -1,6 +1,6 @@
 import { Alert, Card, Space, Tag, Typography } from "antd";
 
-import type { MCPIdentityCheck, MCPIdentityReview } from "@/api/effectiveAccess";
+import type { MCPIdentityCheck, MCPIdentityReview, MCPKeyRotation } from "@/api/effectiveAccess";
 import english from "@/i18n/en.json";
 import type { AppLocale } from "@/i18n/locale";
 
@@ -27,6 +27,60 @@ const items = {
 
 const codes = Object.keys(items) as CheckCode[];
 
+const phases = {
+  scheduled: ["等待新钥启用", "当前只接受原钥。确认各网关副本都已加载计划，再按启用时间切换应用。"],
+  overlap: ["双钥过渡中", "两把公钥都可用于验签。请在原钥停用前切换应用的签名密钥和对应编号。"],
+  retired: ["原钥已停用", "当前只接受新钥。核对各副本的新钥记录和业务查询审计，再整理配置。"],
+} satisfies Record<MCPKeyRotation["phase"], [Message, Message]>;
+
+// Compare UTC seconds against the server's snapshot, never the browser clock.
+function utcSecond(value: unknown, fractional = false): string | undefined {
+  if (typeof value !== "string") return;
+  const stamp = fractional ? value.replace(/\.\d{1,9}Z$/, "Z") : value;
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(stamp)) return;
+  const ms = Date.parse(stamp);
+  return Number.isFinite(ms) && new Date(ms).toISOString() === stamp.replace("Z", ".000Z") ? stamp : undefined;
+}
+
+function validRotation(plan: MCPKeyRotation, readAt?: string): boolean {
+  if (!plan || !Object.keys(phases).includes(plan.phase) ||
+      Object.keys(plan).some(k => !["phase", "accept_from", "retire_at", "current_last_seen", "next_last_seen"].includes(k))) return false;
+  const at = utcSecond(readAt, true);
+  const { accept_from: start, retire_at: end, current_last_seen: original, next_last_seen: next } = plan;
+  if (!at || !utcSecond(start) || !utcSecond(end) || start <= "1970-01-01T00:00:00Z" || start >= end) return false;
+  if (original !== undefined && (!utcSecond(original) || original > at || original >= end)) return false;
+  if (next !== undefined && (!utcSecond(next) || next > at || next < start)) return false;
+  return plan.phase === (at < start ? "scheduled" : at < end ? "overlap" : "retired");
+}
+
+function KeyRotationNotice({ plan, readAt, tr }: {
+  plan: MCPKeyRotation; readAt?: string; tr: (key: Message) => string;
+}) {
+  const heading = tr("CAS 应用公钥交接");
+  if (!validRotation(plan, readAt)) return <Alert type="warning" showIcon message={heading}
+    description={tr("无法确认交接状态，请重新读取快照。")} />;
+  const [label, help] = phases[plan.phase];
+  const stamp = (value?: string) => value
+    ? <time dateTime={value}>{value.slice(0, 19).replace("T", " ")}</time> : tr("尚未观察到");
+  return <Alert type={plan.phase === "overlap" ? "warning" : "info"} showIcon
+    message={<Space wrap><strong>{heading}</strong><Tag>{tr(label)}</Tag></Space>}
+    description={<Space direction="vertical" size={6}>
+      <div>{tr(help)}</div>
+      <Space wrap size={[24, 4]}>
+        <span>{tr("新钥启用")} {stamp(plan.accept_from)}</span>
+        <span>{tr("原钥停用")} {stamp(plan.retire_at)}</span>
+      </Space>
+      <div>{tr("本副本自启动以来，最近通过校验的时间")}</div>
+      <Space wrap size={[24, 4]}>
+        <span>{tr("原钥")} {stamp(plan.current_last_seen)}</span>
+        <span>{tr("新钥")} {stamp(plan.next_last_seen)}</span>
+      </Space>
+      <Typography.Text type="secondary">
+        {tr("以上均为 UTC 时间，重读快照可更新。单个副本的记录无法证明全部应用已切换或查询成功。")}
+      </Typography.Text>
+    </Space>} />;
+}
+
 // Only a complete, consistent snapshot may offer the next integration step.
 // Never substitute a default mode or display arbitrary server-provided text.
 function readChecks(review: MCPIdentityReview) {
@@ -48,7 +102,9 @@ function readChecks(review: MCPIdentityReview) {
   return checks;
 }
 
-export function MCPIdentityCard({ review, locale, dialect }: { review?: MCPIdentityReview; locale: AppLocale; dialect: string }) {
+export function MCPIdentityCard({ review, locale, dialect, readAt }: {
+  review?: MCPIdentityReview; locale: AppLocale; dialect: string; readAt?: string;
+}) {
   if (review === undefined) return null;
   const tr = (key: Message) => locale === "en-US" ? english[key] : key;
   const checks = readChecks(review);
@@ -84,6 +140,9 @@ export function MCPIdentityCard({ review, locale, dialect }: { review?: MCPIdent
       {skipped.length > 0 && <Typography.Text type="secondary">
         {tr("不适用")} · {skipped.map(code => tr(items[code][0])).join(" · ")}
       </Typography.Text>}
+      {(mode === "direct" || mode === "exchange") && checks.get("cas_binding") === "pass" &&
+        checks.get("datasource") === "pass" && checks.get("human_token") === "pass" &&
+        review.key_rotation !== undefined && <KeyRotationNotice plan={review.key_rotation} readAt={readAt} tr={tr} />}
       <Typography.Text type="secondary">
         {tr("仅检查所选 Agent 和数据源当前的 MCP-Hub 按人行权限配置。未验证数据库连接、CAS 登录或实际查询权限。")}
         {mode === "exchange" && <> {tr("换证地址只核对路径，外部域名需另行联调。")}</>}

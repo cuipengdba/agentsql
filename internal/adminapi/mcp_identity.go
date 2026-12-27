@@ -3,6 +3,7 @@ package adminapi
 import (
 	"net/url"
 	"regexp"
+	"time"
 
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/model"
@@ -11,11 +12,20 @@ import (
 	"github.com/cuipengdba/agentsql/internal/store"
 )
 
-// Only fixed codes leave the diagnostic. Do not include configuration values,
+// Expose only fixed codes and handover timestamps, never key identifiers,
 // identity attributes, policy expressions or errors from the underlying checks.
 type mcpIdentityView struct {
-	Mode   string             `json:"mode"`
-	Checks []mcpIdentityCheck `json:"checks"`
+	Mode        string              `json:"mode"`
+	Checks      []mcpIdentityCheck  `json:"checks"`
+	KeyRotation *mcpKeyRotationView `json:"key_rotation,omitempty"`
+}
+
+type mcpKeyRotationView struct {
+	Phase           string `json:"phase"`
+	AcceptFrom      string `json:"accept_from"`
+	RetireAt        string `json:"retire_at"`
+	CurrentLastSeen string `json:"current_last_seen,omitempty"`
+	NextLastSeen    string `json:"next_last_seen,omitempty"`
 }
 
 type mcpIdentityCheck struct {
@@ -39,7 +49,8 @@ var hubBindingID = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
 // inspectMCPIdentity describes the Hub mode for the current Agent, independently
 // of any proposed ceiling. A passing configuration still needs a real user,
 // live authorization and a query against the enrolled database.
-func inspectMCPIdentity(cfg config.Config, issuer *DelegationJWT, tenant string, s store.AgentAccessSnapshot, current agentAccessAssessment) *mcpIdentityView {
+func inspectMCPIdentity(deps Deps, tenant string, s store.AgentAccessSnapshot, current agentAccessAssessment) *mcpIdentityView {
+	cfg, issuer := deps.Config, deps.DelegationJWT
 	if cfg.DemoEnabled() {
 		return nil
 	}
@@ -71,7 +82,7 @@ func inspectMCPIdentity(cfg config.Config, issuer *DelegationJWT, tenant string,
 	if sourceOK && a.TenantID == tenant {
 		columnGrant, rowScope = mcpIdentityPolicies(cfg.ColumnAuthorization, s, reserved)
 	}
-	return &mcpIdentityView{Mode: mode, Checks: []mcpIdentityCheck{
+	view := &mcpIdentityView{Mode: mode, Checks: []mcpIdentityCheck{
 		identityCheck("agent", true, agentOK),
 		identityCheck("datasource", true, sourceOK),
 		identityCheck("human_token", true, human),
@@ -81,6 +92,40 @@ func inspectMCPIdentity(cfg config.Config, issuer *DelegationJWT, tenant string,
 		identityCheck("row_scope", true, rowScope),
 		identityCheck("exchange_audience", exchange, exchange && hubExchangePath(cas.ExchangeAudience)),
 	}}
+	if human && binding && sourceOK && cas.KeyRotation != nil {
+		view.KeyRotation = inspectCASKeyRotation(deps, cas, s.ReadAt)
+	}
+	return view
+}
+
+// A plan describes which keys are eligible at the snapshot time. Seeing a
+// signature on this replica does not establish authorization or SQL success.
+func inspectCASKeyRotation(deps Deps, cas config.MCPCASBridgeConfig, readAt time.Time) *mcpKeyRotationView {
+	start, end, err := cas.RotationWindow()
+	if err != nil || start.IsZero() || readAt.IsZero() {
+		return nil
+	}
+	if _, err := cas.VerificationKeys(); err != nil {
+		return nil
+	}
+	view := &mcpKeyRotationView{Phase: "overlap", AcceptFrom: start.Format(time.RFC3339), RetireAt: end.Format(time.RFC3339)}
+	if readAt.Before(start) {
+		view.Phase = "scheduled"
+	} else if !readAt.Before(end) {
+		view.Phase = "retired"
+	}
+	// A concurrent request may already have updated the process-local
+	// observations after the metadata snapshot began. Omit future readings.
+	if deps.Runtime != nil {
+		current, next := deps.Runtime.CASKeyLastSeen(cas.TenantID, cas.AgentID, cas.DatasourceID)
+		if !current.IsZero() && current.Before(end) && !current.After(readAt) {
+			view.CurrentLastSeen = current.UTC().Format(time.RFC3339)
+		}
+		if !next.Before(start) && !next.After(readAt) {
+			view.NextLastSeen = next.UTC().Format(time.RFC3339)
+		}
+	}
+	return view
 }
 
 // The adapter constructs the proof audience from its own HTTPS origin. The

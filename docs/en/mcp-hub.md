@@ -168,3 +168,45 @@ Check `stage` and `outcome` in the event received by your backend's `audit(event
 The gateway generates IDs with prefix `mct_` and 32 lowercase hexadecimal characters. Preserve the `X-AgentSQL-Trace-ID` and `X-AgentSQL-Call-ID` response headers on your proxy. Request headers with those names do not control the audit record or authorization. The admin endpoint `GET /api/v1/audit?mcp_trace_id=<full-id>` accepts an exact ID and returns records in the current tenant.
 
 IDs may be absent on older gateways, if a proxy drops headers, on early authentication failures or during network interruptions. A `traceMismatch` flag indicates malformed or inconsistent response IDs. Check the proxy and gateway logs. An ID alone cannot confirm successful execution. Never retry automatically. Keep application logs limited to the configured service name, stage, outcome, receipts and timings. Exclude credentials, personal information, SQL and result values. The gateway retains its existing successful query audit. No database migration is needed. Restoring an older gateway stops generating new IDs.
+
+## 5. Rotate a CAS application's signing key (v8.15.0)
+
+When several application servers sign orders requests, a period in which the gateway accepts both public keys lets you switch servers in batches. A plan affects one CAS application in direct or exchange mode. The Agent Key, gateway JWT signing keys and database row policies stay unchanged. Applications without a plan keep using their original public key.
+
+### Step 1. Load the new public key on the gateway
+
+1. Back up both configurations and synchronize the UTC clocks on all nodes. Generate an RSA key pair in the application backend (2048–4096 bits, exponent 65537). Store the private key in the backend's secret store. Verify the public key's source and fingerprint through a trusted channel.
+2. Under `mcp.cas_bridge` in section 2, or inside the orders entry in `mcp.cas_bridges`, keep the original `kid` and `public_key_pem`. Add this block alongside them. Substitute the entire public key and your own schedule. Set a different `kid` for the new key within this application. Both public keys must be distinct from all keys used by other applications, including paused applications, and from the gateway's delegation signing and verification keys.
+
+```yaml
+key_rotation:
+  next_kid: portal-02
+  next_public_key_pem: |
+    -----BEGIN PUBLIC KEY-----
+    <new application RSA public key>
+    -----END PUBLIC KEY-----
+  accept_from: "2027-01-15T02:00:00Z"
+  retire_at: "2027-01-16T02:00:00Z"
+```
+
+Supply all four fields. Use UTC timestamps with whole seconds and set `accept_from` strictly before `retire_at`. Upgrade all gateway replicas ahead of time. Restart each replica with the new configuration and confirm the original signature still works before switching application servers.
+
+| Gateway time | Accepted application signatures | Console phase |
+| --- | --- | --- |
+| Before the start | Original key only | Scheduled |
+| From the start until just before the deadline | Both keys | Both keys accepted |
+| At and after the deadline | New key only | Original key retired |
+
+### Step 2. Switch application servers in batches
+
+Open **Agent Access Center → Effective access**, select the orders Agent and datasource, and click **Read snapshot**. Find **CAS application key rotation** under **MCP identity checks**. When the gateway accepts both keys, change `orders.kid` in section 3 to `portal-02` on one application server. At the same time, change `secretRef` to a reference that resolves to the same Agent Key and the new private key. Reload the service configuration. Each service signs with one private key at a time.
+
+Run a read-only query as an authorized salesperson and confirm they still see only their own orders. Use `traceId` and `callId` from the application event to check the audit and the actual result. Then switch the remaining servers. Assertions signed by the new key must have an `iat` at or after the start. The deadline caps the validity of direct assertions signed with the original key and gateway tokens obtained with that key. Their original expiry times may be earlier.
+
+**Reading the last verification times.** Each gateway replica records successful verifications locally since startup. A restart clears the observations. In exchange mode, the time reflects successful issuance. Subsequent queries using that token do not update it. If a key has no observations, check which replica received the request. After seeing a new-key observation, still confirm the switch on every application server and check query results.
+
+### Step 3. Finish or roll back
+
+- **Before the deadline**, if the original key remains trusted, restore the original `kid` and private key reference together in the application backend. Verify a query, restore the single-key configuration, and restart each gateway replica.
+- **After the deadline**, promote the new key ID and public key to `kid` and `public_key_pem`. Remove the entire `key_rotation` block, restart and verify that only the new key works. Complete this step before downgrading to v8.14 to avoid restoring the retired key.
+- **If a key is compromised**, suspend affected calls immediately. Remove the untrusted public key and verify the trusted configuration on every replica before resuming. Do not wait for the deadline.

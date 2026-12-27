@@ -25,7 +25,7 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
-[v8.14.0 · 配置两个 CAS 应用](mcp-cas-bridge.md) · 每个应用向自己的 Agent 发送请求。CAS 直连与换证可以在不同条目并存。启用换证时，该条目的 `audience` 必须与 `mcp.delegation.jwt.audience` 相同，`exchange_audience` 另填 HTTPS 换证地址。
+[v8.15.0 · 按第 5 节轮换密钥](mcp-hub.md) · 在对应应用下配置 `key_rotation`，用 UTC 整秒设置 `accept_from` 和 `retire_at`，加载配置并重启各网关副本。进入过渡期后，逐台同时切换应用后台的 `kid` 和私钥引用。保留原 Agent Key。
 
 ## v3.9.0 Oracle 与 SQL Server 受控读取
 

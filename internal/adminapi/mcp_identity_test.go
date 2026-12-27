@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/bootstrap"
 	"github.com/cuipengdba/agentsql/internal/config"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/policy"
@@ -58,7 +59,7 @@ func hubSnapshot() (config.Config, store.AgentAccessSnapshot) {
 
 func hubReview(cfg config.Config, s store.AgentAccessSnapshot, issuer *DelegationJWT) *mcpIdentityView {
 	current := evaluateAgentAccess(policy.NewResolver(), s, s.Agent, nil, false)
-	return inspectMCPIdentity(cfg, issuer, rbac.DefaultTenantID, s, current)
+	return inspectMCPIdentity(Deps{Config: cfg, DelegationJWT: issuer}, rbac.DefaultTenantID, s, current)
 }
 
 func TestMCPIdentityModes(t *testing.T) {
@@ -204,15 +205,120 @@ func TestMCPIdentityMySQLSingleTable(t *testing.T) {
 	check("blocked")
 }
 
-func TestMCPIdentityEffectiveAccessHTTP(t *testing.T) {
-	f := newAdminFixture(t)
-	ctx := context.Background()
-	cfg, s := hubSnapshot()
+func hubApplicationKey(t *testing.T) string {
+	t.Helper()
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	pub, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
 	require.NoError(t, err)
-	cfg.MCP.CASBridge.PublicKeyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub}))
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub}))
+}
+
+func TestMCPIdentityKeyRotationSnapshot(t *testing.T) {
+	cfg, s := hubSnapshot()
+	start := time.Date(2027, 1, 15, 2, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
+	b := cfg.MCP.CASBridge
+	b.PublicKeyPEM = hubApplicationKey(t)
+	b.KeyRotation = &config.MCPCASKeyRotationConfig{
+		NextKeyID: "private-next", NextPublicKeyPEM: hubApplicationKey(t),
+		AcceptFrom: start.Format(time.RFC3339), RetireAt: end.Format(time.RFC3339),
+	}
+	original := hubReview(cfg, s, nil)
+	require.Nil(t, original.KeyRotation)
+	cfg.MCP.CASBridge = b
+	runtime := &bootstrap.Runtime{}
+	read := func() *mcpIdentityView {
+		current := evaluateAgentAccess(policy.NewResolver(), s, s.Agent, nil, false)
+		return inspectMCPIdentity(Deps{Config: cfg, Runtime: runtime}, rbac.DefaultTenantID, s, current)
+	}
+	for _, tc := range []struct {
+		at    time.Time
+		phase string
+	}{
+		{start.Add(-time.Second), "scheduled"}, {start, "overlap"},
+		{end.Add(-time.Second), "overlap"}, {end, "retired"}, {end.Add(time.Hour), "retired"},
+	} {
+		s.ReadAt = tc.at
+		view := read()
+		require.Equal(t, original.Mode, view.Mode)
+		require.Equal(t, original.Checks, view.Checks)
+		require.Equal(t, &mcpKeyRotationView{Phase: tc.phase, AcceptFrom: b.KeyRotation.AcceptFrom, RetireAt: b.KeyRotation.RetireAt}, view.KeyRotation)
+	}
+	s.ReadAt = start.Add(2 * time.Second)
+	for _, scope := range [][3]string{{"another", b.AgentID, b.DatasourceID}, {b.TenantID, "another", b.DatasourceID}, {b.TenantID, b.AgentID, "another"}} {
+		runtime.RecordCASKeyUse(scope[0], scope[1], scope[2], true, start)
+	}
+	require.Empty(t, read().KeyRotation.NextLastSeen)
+	runtime.RecordCASKeyUse(b.TenantID, b.AgentID, b.DatasourceID, false, start.Add(-time.Second))
+	runtime.RecordCASKeyUse(b.TenantID, b.AgentID, b.DatasourceID, true, start.Add(time.Second))
+	s.ReadAt = start
+	require.Empty(t, read().KeyRotation.NextLastSeen, "a later observation must not enter an earlier snapshot")
+	s.ReadAt = end
+	observation := read().KeyRotation
+	require.Equal(t, "2027-01-15T01:59:59Z", observation.CurrentLastSeen)
+	require.Equal(t, "2027-01-15T02:00:01Z", observation.NextLastSeen)
+	b.ExchangeAudience = "https://portal.example.org/api/v1/auth/cas-exchange"
+	cfg.MCP.CASBridge = config.MCPCASBridgeConfig{}
+	cfg.MCP.CASBridges = []config.MCPCASBridgeConfig{b}
+	s.Datasource.DBType = "mysql"
+	require.Equal(t, "exchange", read().Mode)
+	require.Equal(t, observation, read().KeyRotation)
+	for _, change := range []func(*config.MCPCASBridgeConfig){
+		func(c *config.MCPCASBridgeConfig) { c.Enabled = false },
+		func(c *config.MCPCASBridgeConfig) { c.TenantID = "another" },
+		func(c *config.MCPCASBridgeConfig) { c.AgentID = "another" },
+		func(c *config.MCPCASBridgeConfig) { c.DatasourceID = "another" },
+		func(c *config.MCPCASBridgeConfig) { c.KeyRotation = &config.MCPCASKeyRotationConfig{} },
+		func(c *config.MCPCASBridgeConfig) { c.PublicKeyPEM = "invalid" },
+	} {
+		other := b
+		change(&other)
+		cfg.MCP.CASBridges[0] = other
+		require.Nil(t, read().KeyRotation)
+	}
+	cfg.MCP.CASBridges[0] = b
+	cfg.Demo.Enabled = true
+	require.Nil(t, read())
+}
+
+func TestMCPIdentityKeyRotationHTTP(t *testing.T) {
+	f := newAdminFixture(t)
+	cfg, _ := hubSnapshot()
+	b := &cfg.MCP.CASBridge
+	b.PublicKeyPEM = hubApplicationKey(t)
+	b.KeyRotation = &config.MCPCASKeyRotationConfig{
+		NextKeyID: "private-next", NextPublicKeyPEM: hubApplicationKey(t),
+		AcceptFrom: "2020-01-01T00:00:00Z", RetireAt: "2021-01-01T00:00:00Z",
+	}
+	f.runtime.RecordCASKeyUse(b.TenantID, b.AgentID, b.DatasourceID, true, time.Date(2021, 1, 2, 0, 0, 0, 0, time.UTC))
+	var err error
+	f.handler, err = NewHandler(Deps{Runtime: f.runtime, Config: cfg, AdminPassword: "password",
+		TokenKey: DeriveTokenKey([]byte(adminTestSecret)), DatasourcePinger: f.pinger}, zerolog.New(f.logs))
+	require.NoError(t, err)
+	status, body := f.request(http.MethodPost, "/api/v1/agents/agent-1/effective-access", f.adminToken, `{"datasource_id":"ds-1"}`)
+	require.Equal(t, http.StatusOK, status)
+	var result struct {
+		Data struct {
+			Identity struct {
+				Rotation json.RawMessage `json:"key_rotation"`
+			} `json:"mcp_identity"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &result))
+	require.JSONEq(t, `{"phase":"retired","accept_from":"2020-01-01T00:00:00Z","retire_at":"2021-01-01T00:00:00Z","next_last_seen":"2021-01-02T00:00:00Z"}`, string(result.Data.Identity.Rotation))
+	for _, marker := range []string{"private-", "BEGIN PUBLIC KEY", "portal.example.org", "urn:private:orders"} {
+		require.NotContains(t, body+f.logs.String(), marker)
+	}
+	require.Zero(t, f.pinger.calls)
+}
+
+func TestMCPIdentityEffectiveAccessHTTP(t *testing.T) {
+	f := newAdminFixture(t)
+	ctx := context.Background()
+	cfg, s := hubSnapshot()
+	cfg.MCP.CASBridge.PublicKeyPEM = hubApplicationKey(t)
+	var err error
 	f.handler, err = NewHandler(Deps{Runtime: f.runtime, Config: cfg, AdminPassword: "password",
 		TokenKey: DeriveTokenKey([]byte(adminTestSecret)), DatasourcePinger: f.pinger}, zerolog.New(f.logs))
 	require.NoError(t, err)

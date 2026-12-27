@@ -50,6 +50,7 @@ type Runtime struct {
 	// mcp.sessions.enabled is effective.
 	B5 *B5Runtime
 
+	casKeyUsage        casKeyUsage
 	mu                 sync.Mutex
 	secret             []byte
 	redactors          *redactorBuilder

@@ -218,7 +218,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		t.Helper()
 		return signApp(c, signingKey, subject, employee, groups...)
 	}
-	checkApp := func(c config.MCPCASBridgeConfig, apiKey, token string, status int, subject string, ids ...string) {
+	checkAppOn := func(server *httptest.Server, c config.MCPCASBridgeConfig, apiKey, token string, status int, subject string, ids ...string) {
 		t.Helper()
 		reply := queryMCPScopeWithHeader(ctx, server, apiKey, token, ds, rows, false, "X-AgentSQL-CAS-Assertion")
 		require.NoError(t, reply.err)
@@ -286,6 +286,10 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 		}
 		t.Fatal("missing query audit")
 	}
+	checkApp := func(c config.MCPCASBridgeConfig, apiKey, token string, status int, subject string, ids ...string) {
+		t.Helper()
+		checkAppOn(server, c, apiKey, token, status, subject, ids...)
+	}
 	check := func(token string, status int, subject string, ids ...string) {
 		t.Helper()
 		checkApp(c, apiKey, token, status, subject, ids...)
@@ -340,6 +344,7 @@ func runCASBridgeDatabase(t *testing.T, ctx context.Context, cfg config.Config, 
 	check(alice(), 401, "")
 	checkApp(support, supportAPI, otherAlice(), 200, "sampleAlice", orderID(pg, "101"), orderID(pg, "103"))
 	server = direct
+	exerciseCASKeyHandover(t, ctx, cfg, runtime, pg, checkAppOn, apiKey, supportAPI, signingKey, supportKey)
 	exchangeServer, tokens := exerciseCASExchange(t, ctx, cfg, runtime, signingKey, supportKey, apiKey, supportAPI, alice(), rows, pg)
 	check(tokens.alice, 401, "")
 	server = exchangeServer

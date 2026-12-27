@@ -150,6 +150,34 @@ func TestGatewayJWTDelegation(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestGatewayJWTRejectsCASRotationKeyOverlap(t *testing.T) {
+	m := config.MCPConfig{}
+	m.Delegation.RequireHumanToken = true
+	key := DeriveTokenKey([]byte(adminTestSecret))
+	newIssuer := func(kid string) *DelegationJWT {
+		t.Helper()
+		m.Delegation.JWT = testJWTConfig(t, kid)
+		issuer, err := LoadDelegationJWT(m, key)
+		require.NoError(t, err)
+		return issuer
+	}
+	app := newIssuer("app")
+	past := newIssuer("past")
+	active := newIssuer("active")
+	m.Delegation.JWT.VerificationKeys = map[string]string{"past": testJWTKey(t, past)}
+	plan := &config.MCPCASKeyRotationConfig{NextKeyID: "second", AcceptFrom: "2020-01-01T00:00:00Z", RetireAt: "2020-01-02T00:00:00Z"}
+	m.CASBridges = []config.MCPCASBridgeConfig{{Enabled: false, KeyID: "first", PublicKeyPEM: testJWTKey(t, app), KeyRotation: plan}}
+	for _, other := range []*DelegationJWT{active, past} {
+		plan.NextPublicKeyPEM = testJWTKey(t, other)
+		_, err := LoadDelegationJWT(m, key)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "BEGIN PUBLIC KEY")
+	}
+	m.Delegation.JWT.VerificationKeys = nil
+	_, err := LoadDelegationJWT(m, key)
+	require.NoError(t, err)
+}
+
 func TestGatewayJWTConfig(t *testing.T) {
 	m := config.MCPConfig{}
 	key := DeriveTokenKey([]byte(adminTestSecret))

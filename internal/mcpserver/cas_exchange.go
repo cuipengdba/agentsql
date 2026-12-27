@@ -110,15 +110,22 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 	if a.ExpiresAt != nil {
 		expires = min(expires, a.ExpiresAt.Unix())
 	}
+	if time.Now().Unix() >= expires {
+		deny()
+		return
+	}
 	token, err := v.exchange.SignCAS(proof, actor, a.TenantID, a.ID, expires)
 	if err != nil || token == "" {
 		writeHTTPError(w, 503, "exchange unavailable")
 		return
 	}
 	traceID = mcptrace.Issued(a.TenantID, a.ID, token)
-	if !record(true) || time.Now().Unix() >= expires {
+	if time.Now().Unix() >= expires || !record(true) || time.Now().Unix() >= expires {
 		writeHTTPError(w, 503, "exchange unavailable")
 		return
+	}
+	if v.cfg.KeyRotation != nil {
+		v.runtime.RecordCASKeyUse(a.TenantID, a.ID, v.cfg.DatasourceID, c.nextKey, time.Now())
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"token": token, "expires_at": expires})

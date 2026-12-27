@@ -2,7 +2,7 @@
 
 **语言 / Language:** [简体中文](README.md) | [English](README.en.md)
 
-![Version v8.14.0](https://img.shields.io/badge/Version-v8.14.0-blue)
+![Version v8.15.0](https://img.shields.io/badge/Version-v8.15.0-blue)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
@@ -10,13 +10,13 @@
 
 AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工问数和外部 AI 客户端各用自己的身份与授权，共用受控执行、结果脱敏和持久审计。
 
-[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v8.14.0（Gitee）](https://gitee.com/dbaer/agentsql/releases/tag/v8.14.0) · [GitHub 原始下载](https://github.com/cuipengdba/agentsql/releases/tag/v8.14.0) · [文档索引](docs/README.md)
+[官网](https://agentsql.cn/) · [模拟问数演示](https://agentsql.cn/demo/qa/) · [下载 v8.15.0（Gitee）](https://gitee.com/dbaer/agentsql/releases/tag/v8.15.0) · [GitHub 原始下载](https://github.com/cuipengdba/agentsql/releases/tag/v8.15.0) · [文档索引](docs/README.md)
 
 [GitHub 源站](https://github.com/cuipengdba/agentsql) · [Gitee 国内访问镜像](https://gitee.com/dbaer/agentsql)
 
-**一个网关接入多个 CAS 应用**
+**分批轮换 CAS 应用签名密钥**
 
-销售门户和运营系统可以共用一套智盾网关，各自配置专用只读 Agent、验签公钥、数据源和岗位映射。同一名员工从不同应用查询时，网关按当前应用的授权范围过滤数据。 [配置两个 CAS 应用](docs/mcp-cas-bridge.md) · [按人过滤示例](https://agentsql.cn/guide/mcp-rows/)
+订单系统有多台应用服务器时，可以先在智盾网关为该应用设置新公钥启用时间和原公钥停用时间。过渡期内网关同时接受两把公钥，应用团队可逐台切换签名。管理员在「有效权限」读取快照，查看交接阶段和两把公钥最近一次验签时间。 [按第 5 节轮换密钥](docs/mcp-hub.md) · [按人过滤示例](https://agentsql.cn/guide/mcp-rows/)
 
 在**数据源**里一键初始化个人文件问数，上传 Excel 或 CSV，选择工作表，试问“总计多少条数据”或“按地区汇总金额”。系统会检查网关和工作空间权限，管理员可直接统计自己的文件，无需配置模型。[文件问数与限制](docs/CHATBI.md#excel-文件问数) · [MCP 人员与角色行权限](docs/INTEGRATIONS.md#mcp-人员与角色行权限v8101) · [查看中文实测截图](website/public/assets/promo/excel-first-query-zh.png)
 
@@ -90,18 +90,18 @@ AgentSQL 也可作为**独立 MCP Server 数据库安全网关**部署。员工�
 
 ## 快速开始
 
-Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.14.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
+Linux `amd64` / `arm64` 原生包要求 glibc ≥ 2.28 和 PID 1 的 systemd。下载正式包后先按[发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.15.0)核对签名和哈希。以下命令安装网关；自有问数需要按[三种使用方式](docs/PRODUCT_MODES.md)安装问数组件并配置本地文本模型与个人数据源绑定。
 
 ```bash
-curl -fsSLo install.sh https://gitee.com/dbaer/agentsql/raw/v8.14.0/scripts/install.sh
+curl -fsSLo install.sh https://gitee.com/dbaer/agentsql/raw/v8.15.0/scripts/install.sh
 # 先按已验签的清单核验 install.sh 的 SHA-256，再执行安装。
-sudo sh ./install.sh install --version v8.14.0
+sudo sh ./install.sh install --version v8.15.0
 ```
 
 Docker 使用多架构正式镜像；一键脚本仅绑定本机回环地址并创建持久卷：
 
 ```bash
-curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.14.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.14.0
+curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.15.0/scripts/quickstart.sh -o quickstart.sh && sh quickstart.sh --version v8.15.0
 ```
 
 网关控制台默认 `http://127.0.0.1:7780`，安装了问数组件后自有页面默认 `http://127.0.0.1:8000`。安装器生成持久管理员密码；非交互日志不输出，可由 root 在 `/etc/agentsql/agentsql.env` 查看。远程访问应使用 SSH 本地转发或受控 HTTPS 反向代理，不直接暴露管理端口。离线安装、密钥、备份和升级步骤见[部署指南](docs/DEPLOY.md)。

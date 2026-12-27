@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.14.0. Administrators can share a gateway across CAS applications and manage employee access separately for each one. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.15.0. Application teams can switch signing keys in batches and administrators can review progress for each application. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.14.0. Administrators can share a gateway across CAS ap
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.15.0 · Rotate CAS application signing keys in batches
+
+For an orders service running on several servers, set when the gateway starts accepting the new public key and retires the original. Both keys work during the overlap, so the team can switch one server at a time. Read an Effective access snapshot to see the phase and the last successful verification for each key. This applies to direct CAS and CAS exchange. At the deadline, assertions signed with the original key and tokens obtained with it expire. Verification times cover only the current gateway replica since startup. Check each application server and verify query results. [Rotate keys in section 5](docs/en/mcp-hub.md)
 
 ## v8.14.0 · Connect multiple CAS applications to one gateway
 
