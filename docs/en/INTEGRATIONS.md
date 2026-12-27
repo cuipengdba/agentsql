@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.18.0 · Preview a change and verify the receipt](chatbi-directory-review.md) · The web page handles one account at a time. Use `agentsql chatbi sync-users` for batches. Preview separately in each interface. Confirmations cannot be transferred between them. Linking leaves external CAS and MCP integrations unchanged.
+[v8.19.0 · Configure enterprise sign-in and personal bindings](chatbi-web-sso.md) · Enable `web_qa` under gateway `auth.oidc`. Match `web_oidc_client_id` and `web_oidc_callback` in Q&A to the gateway registration. Link to Q&A `/sso/start` without adding a username, role or key.
 
 ## v3.9.0 Oracle and SQL Server controlled reads
 

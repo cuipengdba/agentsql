@@ -12,7 +12,7 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.18.0 · Preview a change and verify the receipt](chatbi-directory-review.md) · In Q&A, open Users → Review identity. Configure an HTTPS gateway and personal data source bindings for the active local member. Ask the employee to sign in again after linking. Manage workspace membership and data privileges separately.
+[v8.19.0 · Configure enterprise sign-in and personal bindings](chatbi-web-sso.md) · Add a link to `/sso/start` on the Q&A host in your portal. After corporate OIDC sign-in, employees choose a reviewed personal database connection in their default workspace. Local sign-in remains available.
 
 ## Installation and startup
 

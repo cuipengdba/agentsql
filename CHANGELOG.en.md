@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.19.0]
+
+- Employees can follow a portal link, sign in through corporate OIDC and open their linked Q&A account’s default workspace. The source picker shows only reviewed personal database connections they can currently access.
+- Administrators enable HTTPS sign-in on the gateway and Q&A service after checking identities and personal bindings. The session lasts up to 30 minutes and cannot switch workspaces. Signing out ends only this Q&A session. Local administrator sign-in remains available.
+
 ## [v8.18.0]
 
 - In Q&A, open Users → Review identity. Check one local member’s identity reference, workspaces and data sources before confirming the link. When an employee leaves, the suspension action appears only after all linked sources agree the employee is disabled.

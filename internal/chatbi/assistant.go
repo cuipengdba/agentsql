@@ -93,6 +93,9 @@ func assistantOriginAllowed(domains, asserted string) bool {
 // bindings of the account named in its token. An empty list keeps the original
 // page-embed behavior: the account's currently authorized sources are visible.
 func (service *Service) embeddedSourceAllowed(ctx context.Context, p Principal, datasource ID) error {
+	if p.webProof != "" || p.webSession.Kind != "" {
+		return service.webSourceAllowed(ctx, p, datasource)
+	}
 	if p.EmbeddedApp == "" {
 		return nil
 	}

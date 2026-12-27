@@ -352,6 +352,39 @@ func (s *Store) put(ctx context.Context, key objectKey, value any, revision int6
 	return nil
 }
 
+// Each attempt is sealed. The revision timestamp below is for cleanup
+// only. The encrypted expiry governs authorization.
+func (s *Store) saveLoginAttempt(ctx context.Context, browser string, attempt webLoginAttempt, now int64) error {
+	key := loginAttemptKey(browser)
+	raw, err := s.seal(key, attempt)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ErrUnavailable
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='web-login-attempt' AND scope='system' AND owner='system' AND revision<=?`, now); err != nil {
+		return ErrUnavailable
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,?,?)`, key.Kind, key.Scope, key.Owner, key.ID, attempt.Expires, raw); err != nil {
+		return ErrUnavailable
+	}
+	return tx.Commit()
+}
+
+// Bound abandoned credentials without scanning account or chat records.
+// The kind + expiration prefix uses the existing primary-key index.
+func (s *Store) pruneWebSessions(ctx context.Context, now int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE rowid IN
+  (SELECT rowid FROM chatbi_objects WHERE kind=? AND scope<=? ORDER BY scope LIMIT 64)`, webSessionKind, webExpiryBucket(now))
+	if err != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
+
 // insertMobileScreen stores references only. One statement checks the source
 // revision and creates the private dashboard, never replacing a desktop edit.
 func (s *Store) insertMobileScreen(ctx context.Context, p Principal, d Dashboard, chat ID, rev int64) error {

@@ -56,6 +56,12 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 		slots: make(chan struct{}, limit), historySeats: make(chan struct{}, historyLimit), readQueue: make(chan struct{}, 200), version: version,
 		keySalt: hex.EncodeToString(salt[:]), keySince: time.Now().UnixMilli(),
 		initialUserPassword: os.Getenv("AGENTSQL_CHATBI_INITIAL_USER_PASSWORD")}
+	if service.Identity.webOIDCClientID != "" && service.Identity.webOIDCCallback != "" {
+		h.mux.HandleFunc("GET /sso/start", h.startWebLogin)
+		h.mux.HandleFunc("GET /sso/callback", h.webLoginPage)
+		h.mux.HandleFunc("POST /sso/callback", h.bounded(h.finishWebLogin))
+		h.mux.Handle("GET /ui/web-login.js", http.StripPrefix("/ui/", uiHandler()))
+	}
 	h.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{"status": "ok", "version": h.version, "service": "chatbi"}
 		if len(h.service.Identity.mobileAnchors) != 0 {
@@ -663,7 +669,16 @@ func (h *Handler) auth(next authorizedHandler) http.HandlerFunc {
 		}
 		p, err := h.service.Identity.Verify(r.Context(), token)
 		if err != nil {
+			// A failed live check still denies the request. On explicit
+			// sign-out, retire only the matching local session if present.
+			if r.Pattern == "POST /api/v1/login/logout" && strings.HasPrefix(token, webSessionPrefix) {
+				h.service.Identity.endLocalWebSession(r.Context(), token)
+			}
 			failure(w, err)
+			return
+		}
+		if p.webProof != "" && !webLoginRouteAllowed(r) {
+			writeJSON(w, 403, "Use the local account entry for this operation")
 			return
 		}
 		switch r.URL.Path {
@@ -789,7 +804,7 @@ func (h *Handler) userInfo(w http.ResponseWriter, r *http.Request, p Principal, 
 	oids := make([]ID, 0, len(p.User.Memberships))
 	variables := make([]map[string]any, 0)
 	for _, member := range p.User.Memberships {
-		if p.EmbeddedApp == "" || member.Workspace == p.Workspace {
+		if (p.EmbeddedApp == "" && p.webProof == "") || member.Workspace == p.Workspace {
 			oids = append(oids, member.Workspace)
 		}
 		if member.Workspace == p.Workspace {
@@ -807,7 +822,7 @@ func (h *Handler) userInfo(w http.ResponseWriter, r *http.Request, p Principal, 
 func (h *Handler) userWorkspaces(w http.ResponseWriter, _ *http.Request, p Principal, _ string) {
 	result := make([]map[string]any, 0, len(p.User.Memberships))
 	for _, membership := range p.User.Memberships {
-		if p.EmbeddedApp != "" && membership.Workspace != p.Workspace {
+		if (p.EmbeddedApp != "" || p.webProof != "") && membership.Workspace != p.Workspace {
 			continue
 		}
 		id, err := strconv.ParseInt(string(membership.Workspace), 10, 64)
