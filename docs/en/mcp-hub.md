@@ -211,7 +211,7 @@ Run a read-only query as an authorized salesperson and confirm they still see on
 - **After the deadline**, promote the new key ID and public key to `kid` and `public_key_pem`. Remove the entire `key_rotation` block, restart and verify that only the new key works. Complete this step before downgrading to v8.14 to avoid restoring the retired key.
 - **If a key is compromised**, suspend affected calls immediately. Remove the untrusted public key and verify the trusted configuration on every replica before resuming. Do not wait for the deadline.
 
-## 6. Notify the gateway of sign-out and deactivation (v8.16.0 in development)
+## 6. Notify the gateway of sign-out and deactivation (v8.16.0)
 
 An employee may sign in on a phone and a laptop. Signing out on the phone closes that login only. Disabling the employee in the application stops access on both devices. Both devices need a fresh login after reactivation. This option applies to direct CAS and CAS exchange. The application continues to own employees and groups without provisioning individual gateway logins.
 
@@ -259,3 +259,5 @@ The sender calls `POST /api/v1/auth/cas-session-events` with the Agent identity 
 Register two logins on replica A and query the same allowed table from B. After one logout, only the other login should succeed. Disable the account and confirm that both fail. After reactivation and a fresh login, only the new session should succeed. Disconnect the metadata database in an isolated test environment and check that issuance and results stop. Confirm the old sessions remain denied after recovery.
 
 Gateway state changes when the event commits. Events still awaiting delivery have no effect. Data already returned cannot be recalled. Notify each application separately. To roll back, disable the affected Agent, reconcile configuration across replicas and wait for old credentials to expire before considering reactivation. Preserve deactivation and logout records in metadata.
+
+Before upgrading, back up the metadata database and configuration and test the restore. Automatic rollback of this migration requires empty session event tables. If records exist, retain the backup and have an administrator reconcile disabled accounts, closed sessions and event receipts before approving a recovery plan. Do not drop tables or restore a stale snapshot directly. After recovery, confirm that every replica rejects old sessions before allowing fresh logins.

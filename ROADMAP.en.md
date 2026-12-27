@@ -12,7 +12,7 @@ Default rejection is the prerequisite for each database adaptation. Connection o
 
 ## Development plan for v8.11.0 through v8.20.0
 
-The current release is v8.15.0. Application teams can switch signing keys in batches and administrators can review progress for each application. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.16.0. A trusted application can close one login or disable an account across gateway replicas that share the same metadata primary. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
 
 | Version | User needs and features | Acceptance criteria |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ The current release is v8.15.0. Application teams can switch signing keys in bat
 **Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.16.0 · Send sign-outs and account changes to the MCP gateway
+
+An employee signs in to the orders app on a phone and a laptop. Signing out on the phone leaves the laptop session active. Disabling the account ends both sessions. With session events enabled, the application sends signed notifications. Once the gateway commits an event to the shared metadata primary, each replica uses the new state at its next check. Reactivation requires a fresh login. Enable events per application for direct CAS or CAS exchange. The application must deliver notifications and retry until confirmed. Back up metadata and configuration before upgrading. Existing session state or receipts block automatic rollback of this migration. Keep the backup and have an administrator approve the recovery plan. [Set up session events in section 6](docs/en/mcp-hub.md)
 
 ## v8.15.0 · Rotate CAS application signing keys in batches
 
