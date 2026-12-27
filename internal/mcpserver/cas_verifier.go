@@ -36,17 +36,19 @@ func CASBridgeUserID(tenantID, issuer, clientID, subject string) string {
 }
 
 type casBridgeVerifier struct {
-	cfg      config.MCPCASBridgeConfig
-	exchange CASExchangeSigner
-	key      *rsa.PublicKey
-	runtime  *bootstrap.Runtime
+	cfg                  config.MCPCASBridgeConfig
+	exchange             CASExchangeSigner
+	key                  *rsa.PublicKey
+	nextKey              *rsa.PublicKey
+	acceptFrom, retireAt int64
+	runtime              *bootstrap.Runtime
 }
 
 func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runtime) (*casBridgeVerifier, error) {
 	if !cfg.Enabled {
 		return nil, nil
 	}
-	key, err := cfg.VerificationKey()
+	keys, err := cfg.VerificationKeys()
 	if err != nil || !runtime.Pipeline.MatchesCASBridgeTarget(cfg.AgentID, cfg.TenantID, cfg.DatasourceID) {
 		return nil, errors.New("CAS bridge requires a matching reserved Agent and signing key")
 	}
@@ -56,10 +58,22 @@ func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runt
 	}
 	cfg.GroupRoleMap = mapping
 	cfg.PublicKeyPEM = ""
-	return &casBridgeVerifier{cfg: cfg, key: key, runtime: runtime}, nil
+	v := &casBridgeVerifier{cfg: cfg, key: keys[0], runtime: runtime}
+	if cfg.KeyRotation != nil {
+		start, end, err := cfg.RotationWindow()
+		if err != nil {
+			return nil, err
+		}
+		plan := *cfg.KeyRotation
+		plan.NextPublicKeyPEM = ""
+		v.cfg.KeyRotation = &plan
+		v.nextKey, v.acceptFrom, v.retireAt = keys[1], start.Unix(), end.Unix()
+	}
+	return v, nil
 }
 
 type casClaims struct {
+	nextKey      bool     // determined locally after signature verification
 	JTI          string   `json:"jti,omitempty"`
 	Issuer       string   `json:"iss"`
 	Audience     string   `json:"aud"`
@@ -99,6 +113,27 @@ func casObject(encoded string, target any, names ...string) bool {
 	return json.Unmarshal(raw, target) == nil
 }
 
+// Select exactly one key on the independently authenticated service. Never
+// fall back to a different slot or route if a key is unavailable or invalid.
+func (v *casBridgeVerifier) verificationKey(kid string, now int64) (*rsa.PublicKey, bool) {
+	plan := v.cfg.KeyRotation
+	if plan != nil {
+		if v.nextKey == nil || v.acceptFrom <= 0 || v.acceptFrom >= v.retireAt {
+			return nil, false
+		}
+		if kid == plan.NextKeyID && now >= v.acceptFrom {
+			return v.nextKey, true
+		}
+		if now >= v.retireAt {
+			return nil, false
+		}
+	}
+	if kid == v.cfg.KeyID {
+		return v.key, false
+	}
+	return nil, false
+}
+
 func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims, error) {
 	if v == nil || v.key == nil || !v.cfg.Enabled || v.cfg.AgentID != agentID || len(token) == 0 || len(token) > 16384 {
 		return casClaims{}, errCASAssertion
@@ -116,12 +151,13 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 		KeyID     string `json:"kid"`
 	}
 	if len(parts) != 3 || !casObject(parts[0], &header, "alg", "typ", "kid") ||
-		header.Algorithm != "RS256" || header.Type != typ || header.KeyID != v.cfg.KeyID {
+		header.Algorithm != "RS256" || header.Type != typ {
 		return casClaims{}, errCASAssertion
 	}
+	key, next := v.verificationKey(header.KeyID, now)
 	signature, ok := casSegment(parts[2])
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if !ok || rsa.VerifyPKCS1v15(v.key, crypto.SHA256, digest[:], signature) != nil {
+	if key == nil || !ok || rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
 		return casClaims{}, errCASAssertion
 	}
 	var c casClaims
@@ -132,6 +168,15 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 		c.IssuedAt <= 0 || c.NotBefore < c.IssuedAt || c.NotBefore > now || c.Expires <= now || c.Expires-c.IssuedAt > lifetime ||
 		len(c.Groups) == 0 || len(c.Groups) > 32 {
 		return casClaims{}, errCASAssertion
+	}
+	// Validate the original lifetime before reducing it. The exchange signer
+	// and the in-flight authorization recheck must honor the same cutoff.
+	if next && c.IssuedAt < v.acceptFrom {
+		return casClaims{}, errCASAssertion
+	}
+	c.nextKey = next
+	if !next && v.cfg.KeyRotation != nil {
+		c.Expires = min(c.Expires, v.retireAt)
 	}
 	seen := make(map[string]bool, len(c.Groups))
 	for _, group := range c.Groups {
@@ -146,27 +191,28 @@ func (v *casBridgeVerifier) claims(token, agentID string, now int64) (casClaims,
 // Verify is also called by verifiedHumanContext during execution. Revalidate
 // the assertion and reload the effective role graph on every such check.
 func (v *casBridgeVerifier) Verify(ctx context.Context, token, agentID string) (rbac.Principal, error) {
-	p, _, err := v.authenticate(ctx, token, agentID)
+	p, _, _, err := v.authenticate(ctx, token, agentID)
 	return p, err
 }
 
-func (v *casBridgeVerifier) authenticate(ctx context.Context, token, agentID string) (rbac.Principal, string, error) {
+func (v *casBridgeVerifier) authenticate(ctx context.Context, token, agentID string) (rbac.Principal, string, bool, error) {
 	var bound string
 	if v != nil && v.cfg.ExchangeAudience != "" {
 		if v.exchange == nil {
-			return rbac.Principal{}, "", errCASAssertion
+			return rbac.Principal{}, "", false, errCASAssertion
 		}
 		var err error
 		token, bound, err = v.exchange.OpenCAS(token, v.cfg.TenantID, agentID)
 		if err != nil || bound == "" {
-			return rbac.Principal{}, "", errCASAssertion
+			return rbac.Principal{}, "", false, errCASAssertion
 		}
 	}
 	c, err := v.claims(token, agentID, time.Now().Unix())
 	if err != nil || (bound != "" && bound != CASBridgeUserID(c.TenantID, c.Issuer, c.ClientID, c.Subject)) {
-		return rbac.Principal{}, "", errCASAssertion
+		return rbac.Principal{}, "", false, errCASAssertion
 	}
-	return v.authorize(ctx, c, agentID)
+	p, employee, err := v.authorize(ctx, c, agentID)
+	return p, employee, c.nextKey, err
 }
 
 func (v *casBridgeVerifier) authorize(ctx context.Context, c casClaims, agentID string) (rbac.Principal, string, error) {

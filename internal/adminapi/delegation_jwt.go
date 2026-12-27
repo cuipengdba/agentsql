@@ -81,13 +81,15 @@ func LoadDelegationJWT(m config.MCPConfig, tokenKey []byte) (*DelegationJWT, err
 	}
 	sort.Strings(ids)
 	for _, binding := range m.CASBindings() {
-		appKey, err := binding.VerificationKey()
+		appKeys, err := binding.VerificationKeys()
 		if err != nil {
 			return nil, bad
 		}
-		for _, key := range keys {
-			if appKey.Equal(key) {
-				return nil, bad
+		for _, appKey := range appKeys {
+			for _, key := range keys {
+				if appKey.Equal(key) {
+					return nil, bad
+				}
 			}
 		}
 	}

@@ -47,6 +47,8 @@ func (m MCPConfig) validateCASBindings(demo bool) error {
 		if len(m.CASBridges) == 0 || len(m.CASBridges) > 128 {
 			return errors.New("mcp.cas_bridges must contain 1 to 128 applications")
 		}
+	} else if !m.CASBridge.Enabled && m.CASBridge.KeyRotation != nil {
+		return errors.New("validate mcp.cas_bridge: key_rotation requires an enabled bridge")
 	} else if !m.CASBridge.Enabled && m.CASBridge.ExchangeAudience != "" {
 		return errors.New("validate mcp.cas_bridge: exchange requires an enabled bridge")
 	}
@@ -75,23 +77,26 @@ func (m MCPConfig) validateCASBindings(demo bool) error {
 		if m.CASBridges == nil {
 			continue
 		}
-		key, err := b.VerificationKey()
+		keys, err := b.VerificationKeys()
 		if err != nil {
 			return fmt.Errorf("validate %s: %w", field, err)
 		}
 		ns := [3]string{b.TenantID, b.Issuer, b.ClientID}
-		keyID := string(key.N.Bytes()) // VerificationKey enforces exponent 65537.
 		switch {
 		case agents[b.AgentID]:
 			return fmt.Errorf("validate %s: repeated Agent", field)
 		case namespaces[ns]:
 			return fmt.Errorf("validate %s: repeated tenant, issuer and client_id", field)
-		case publicKeys[keyID]:
-			return fmt.Errorf("validate %s: repeated application public key", field)
+		}
+		for _, key := range keys {
+			keyID := string(key.N.Bytes()) // VerificationKey enforces exponent 65537.
+			if publicKeys[keyID] {
+				return fmt.Errorf("validate %s: repeated application public key", field)
+			}
+			publicKeys[keyID] = true
 		}
 		agents[b.AgentID] = true
 		namespaces[ns] = true
-		publicKeys[keyID] = true
 	}
 	return nil
 }

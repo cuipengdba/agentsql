@@ -158,7 +158,7 @@ func (handler *Handler) agentEffectiveAccess(writer http.ResponseWriter, request
 		result.Grants = &grants
 	}
 	result.Current = evaluateAgentAccess(resolver, snapshot, agent, ast, input.SQL != "")
-	result.MCPIdentity = inspectMCPIdentity(handler.deps.Config, handler.deps.DelegationJWT, principal.TenantID, snapshot, result.Current)
+	result.MCPIdentity = inspectMCPIdentity(handler.deps, principal.TenantID, snapshot, result.Current)
 	if target := input.TableTarget; target != nil {
 		// Describe the saved rules even when this identity is paused. The
 		// independent key_state and effective_level still apply at runtime.

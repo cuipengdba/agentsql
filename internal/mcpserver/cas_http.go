@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/cuipengdba/agentsql/internal/bootstrap"
@@ -63,11 +64,12 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, or
 			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		principal, employee, err := verifier.authenticate(r.Context(), token, a.ID)
+		principal, employee, nextKey, err := verifier.authenticate(r.Context(), token, a.ID)
 		if err != nil {
 			writeHTTPError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
+		verifiedAt := time.Now()
 		ds := verifier.cfg.DatasourceID
 		if !casRPCAllowed(r, ds) {
 			writeHTTPError(w, http.StatusForbidden, "forbidden")
@@ -77,6 +79,8 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, or
 		issued := ""
 		if verifier.cfg.ExchangeAudience != "" {
 			issued = token
+		} else if verifier.cfg.KeyRotation != nil {
+			runtime.RecordCASKeyUse(a.TenantID, a.ID, ds, nextKey, verifiedAt)
 		}
 		ctx = withQueryTrace(ctx, w, a.TenantID, a.ID, issued)
 		ctx = pipeline.WithMCPBridge(ctx, a.ID, a.TenantID, ds, principal.UserID, employee)

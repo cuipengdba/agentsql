@@ -29,9 +29,18 @@ export interface MCPIdentityCheck {
   state: "pass" | "blocked" | "not_applicable";
 }
 
+export interface MCPKeyRotation {
+  phase: "scheduled" | "overlap" | "retired";
+  accept_from: string;
+  retire_at: string;
+  current_last_seen?: string;
+  next_last_seen?: string;
+}
+
 export interface MCPIdentityReview {
   mode: "direct" | "exchange" | "delegation" | "unavailable";
   checks: MCPIdentityCheck[];
+  key_rotation?: MCPKeyRotation;
 }
 
 export interface EffectiveAccessView {
