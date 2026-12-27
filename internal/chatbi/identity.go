@@ -93,6 +93,9 @@ func (user User) canUse(workspace ID) bool {
 
 type Principal struct {
 	mobileProof      string
+	webProof         string
+	webEndpoint      string
+	webSession       objectKey
 	User             User
 	Workspace        ID
 	EmbeddedApp      ID
@@ -225,6 +228,8 @@ func HashPassword(password string) (string, error) {
 }
 
 type Identity struct {
+	webOIDCClientID  string
+	webOIDCCallback  string
 	mobileAnchors    map[ID]ID
 	mobileGateway    *ControlledGateway
 	directoryGateway *ControlledGateway
@@ -372,6 +377,9 @@ func workspaceSelectionKey(token string) objectKey {
 }
 
 func (identity *Identity) Verify(ctx context.Context, token string) (Principal, error) {
+	if strings.HasPrefix(token, webSessionPrefix) {
+		return identity.verifyWebSession(ctx, webSessionKey(token), true)
+	}
 	deny := func() (Principal, error) { return Principal{}, ErrUnauthenticated }
 	if len(token) > 8192 {
 		return deny()
@@ -469,6 +477,19 @@ func (identity *Identity) Verify(ctx context.Context, token string) (Principal, 
 }
 
 func (identity *Identity) Logout(ctx context.Context, token string) error {
+	if strings.HasPrefix(token, webSessionPrefix) {
+		// The gateway can be down, the login disabled, or the user suspended.
+		// Those conditions must never prevent discarding a local credential.
+		key := webSessionKey(token)
+		if !key.valid() {
+			return ErrUnauthenticated
+		}
+		err := identity.store.delete(ctx, key, 1)
+		if errors.Is(err, ErrConflict) {
+			return nil // immutable, single-insert record already removed
+		}
+		return err
+	}
 	if _, err := identity.Verify(ctx, token); err != nil {
 		return err
 	}

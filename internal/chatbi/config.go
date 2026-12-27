@@ -18,6 +18,8 @@ import (
 )
 
 type Config struct {
+	WebOIDCClientID       string      `yaml:"web_oidc_client_id,omitempty"`
+	WebOIDCCallback       string      `yaml:"web_oidc_callback,omitempty"`
 	KeyMetrics            []KeyMetric `yaml:"key_metrics,omitempty"`
 	MobileOIDCAnchors     map[ID]ID   `yaml:"mobile_oidc_anchors,omitempty"`
 	Listen                string      `yaml:"listen"`
@@ -89,6 +91,9 @@ func LoadConfig(path string) (Config, error) {
 		if !member.Valid() || !source.Valid() || !strings.HasPrefix(config.Gateway, "https://") {
 			return config, errors.New("mobile_oidc_anchors requires positive member and source IDs and an HTTPS gateway")
 		}
+	}
+	if err := config.validateWebOIDC(); err != nil {
+		return config, err
 	}
 	return config, config.validateKeyMetrics()
 }
@@ -201,6 +206,9 @@ func (s *Store) ImportSnapshot(ctx context.Context, snapshot Snapshot) error {
 }
 
 func Assemble(ctx context.Context, config Config) (*Service, error) {
+	if err := config.validateWebOIDC(); err != nil {
+		return nil, err
+	}
 	if err := config.validateKeyMetrics(); err != nil {
 		return nil, err
 	}
@@ -240,6 +248,8 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 	}
 	service := &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}
 	service.keyMetrics = append([]KeyMetric(nil), config.KeyMetrics...)
+	identity.webOIDCClientID = config.WebOIDCClientID
+	identity.webOIDCCallback = config.WebOIDCCallback
 	identity.mobileAnchors = config.MobileOIDCAnchors
 	identity.mobileGateway = service.Gateway.(*ControlledGateway)
 	identity.directoryGateway = service.Gateway.(*ControlledGateway)

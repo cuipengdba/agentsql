@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -24,6 +25,9 @@ type MFAConfig struct {
 }
 
 type OIDCConfig struct {
+	WebQA           bool                `yaml:"web_qa"`
+	WebQACallback   string              `yaml:"web_qa_callback"`
+	WebQAClientID   string              `yaml:"web_qa_client_id"`
 	MobileQA        bool                `yaml:"mobile_qa"`
 	Enabled         bool                `yaml:"enabled"`
 	IssuerURL       string              `yaml:"issuer_url"`
@@ -72,6 +76,9 @@ func (config AuthConfig) Validate() error {
 }
 
 func (config OIDCConfig) validate() error {
+	if err := config.ValidateWebQA(); err != nil {
+		return err
+	}
 	if !config.Enabled {
 		return nil
 	}
@@ -96,6 +103,32 @@ func (config OIDCConfig) validate() error {
 	}
 	return validateRoleMap("oidc.group_role_map", config.GroupRoleMap)
 }
+
+// Web QA hands off authorization codes to exactly one configured application.
+// It cannot inherit the loopback HTTP exception used for local console tests.
+func (config OIDCConfig) ValidateWebQA() error {
+	if !config.WebQA {
+		return nil
+	}
+	if !config.Enabled || strings.TrimSpace(config.TenantID) == "" || strings.TrimSpace(config.ClientID) == "" {
+		return errors.New("oidc.web_qa requires enabled OIDC, tenant_id and client_id")
+	}
+	for name, raw := range map[string]string{"issuer_url": config.IssuerURL, "redirect_url": config.RedirectURL, "web_qa_callback": config.WebQACallback} {
+		u, err := url.Parse(raw)
+		if err != nil || !validOIDCURL(u) || !strings.HasPrefix(raw, "https://") || strings.ContainsAny(raw, "?#\\") {
+			return fmt.Errorf("oidc.%s requires an absolute HTTPS URL without query or fragment for web_qa", name)
+		}
+	}
+	if config.WebQACallback == config.RedirectURL || len(config.WebQACallback) > 1024 {
+		return errors.New("oidc.web_qa_callback must be a separate application callback at most 1024 bytes long")
+	}
+	if !webQAClientPattern.MatchString(config.WebQAClientID) {
+		return errors.New("oidc.web_qa_client_id requires 1 to 64 ASCII letters, numbers, dots, underscores or hyphens")
+	}
+	return nil
+}
+
+var webQAClientPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func validOIDCURL(parsed *url.URL) bool {
 	if parsed == nil || parsed.Host == "" || parsed.Hostname() == "" || parsed.User != nil || parsed.Opaque != "" || parsed.Fragment != "" {

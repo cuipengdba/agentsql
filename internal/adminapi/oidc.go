@@ -55,6 +55,9 @@ func newOIDCProviderWithClient(ctx context.Context, value config.OIDCConfig, cli
 	if client == nil {
 		return nil, errors.New("OIDC HTTP client is required")
 	}
+	if err := value.ValidateWebQA(); err != nil {
+		return nil, err
+	}
 	provider := &oidcProvider{config: value, client: client}
 	if value.ClientSecretEnv != "" {
 		provider.secret = os.Getenv(value.ClientSecretEnv)
@@ -70,6 +73,9 @@ func newOIDCProviderWithClient(ctx context.Context, value config.OIDCConfig, cli
 		return nil, errors.New("discovery issuer does not exactly match configured issuer")
 	}
 	for name, raw := range map[string]string{"authorization_endpoint": provider.metadata.AuthorizationEndpoint, "token_endpoint": provider.metadata.TokenEndpoint, "jwks_uri": provider.metadata.JWKSURI} {
+		if value.WebQA && !strings.HasPrefix(raw, "https://") {
+			return nil, fmt.Errorf("discovery %s requires HTTPS for web_qa", name)
+		}
 		if !config.ValidOIDCEndpoint(raw) {
 			return nil, fmt.Errorf("discovery %s is not an absolute HTTPS URL", name)
 		}
@@ -83,6 +89,10 @@ func newOIDCProviderWithClient(ctx context.Context, value config.OIDCConfig, cli
 }
 
 func (handler *Handler) oidcStart(writer http.ResponseWriter, request *http.Request) {
+	handler.startOIDC(writer, request, nil)
+}
+
+func (handler *Handler) startOIDC(writer http.ResponseWriter, request *http.Request, web *webQARequest) {
 	if handler.oidc == nil {
 		handler.fail(writer, http.StatusNotFound, "not found")
 		return
@@ -102,17 +112,27 @@ func (handler *Handler) oidcStart(writer http.ResponseWriter, request *http.Requ
 		handler.internal(writer, err)
 		return
 	}
-	encryptedVerifier, err := encryptMFASecret(handler.tokenKey, verifier)
-	if err != nil {
-		handler.internal(writer, err)
-		return
-	}
 	returnTo := request.URL.Query().Get("return_to")
 	if returnTo == "" {
 		returnTo = "/"
 	}
 	if !strings.HasPrefix(returnTo, "/") || strings.HasPrefix(returnTo, "//") || strings.ContainsAny(returnTo, "\r\n") {
 		handler.fail(writer, http.StatusBadRequest, "invalid return_to")
+		return
+	}
+	key, secret := handler.tokenKey, verifier
+	if web != nil {
+		web.Verifier = verifier
+		raw, err := json.Marshal(web)
+		if err != nil {
+			handler.internal(writer, err)
+			return
+		}
+		key, secret, returnTo = handler.webQAKey(webQAFlow), string(raw), webQAFlow
+	}
+	encryptedVerifier, err := encryptMFASecret(key, secret)
+	if err != nil {
+		handler.internal(writer, err)
 		return
 	}
 	expires := time.Now().UTC().Add(10 * time.Minute)
@@ -156,7 +176,16 @@ func (handler *Handler) oidcCallback(writer http.ResponseWriter, request *http.R
 		handler.fail(writer, http.StatusUnauthorized, "OIDC authorization failed")
 		return
 	}
-	verifier, err := decryptMFASecret(handler.tokenKey, transaction.PKCEVerifier)
+	var verifier string
+	var web *webQARequest
+	if transaction.ReturnTo == webQAFlow {
+		web, err = handler.webQAOpenFlow(writer, request, transaction.PKCEVerifier)
+		if err == nil {
+			verifier = web.Verifier
+		}
+	} else {
+		verifier, err = decryptMFASecret(handler.tokenKey, transaction.PKCEVerifier)
+	}
 	if err != nil {
 		handler.fail(writer, http.StatusUnauthorized, "OIDC authorization failed")
 		return
@@ -171,6 +200,10 @@ func (handler *Handler) oidcCallback(writer http.ResponseWriter, request *http.R
 	if err != nil {
 		handler.logger.Warn().Str("error_type", fmt.Sprintf("%T", err)).Msg("OIDC ID token rejected")
 		handler.fail(writer, http.StatusUnauthorized, "OIDC authorization failed")
+		return
+	}
+	if web != nil {
+		handler.webQACallback(writer, request, web, claims.Subject)
 		return
 	}
 	if transaction.ReturnTo == mobileReturn {
