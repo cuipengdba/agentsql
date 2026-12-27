@@ -15,6 +15,39 @@ mirror = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mirror)
 
 
+class PublicReferences(unittest.TestCase):
+    tag = "v8.12.0"
+    ref = "refs/tags/" + tag
+
+    def test_retries_transport_failure_and_timeout_then_reads_both_refs(self):
+        output = f"{'b' * 40}\t{self.ref}\n{'a' * 40}\t{self.ref}^{{}}\n"
+        results = [subprocess.CompletedProcess([], 128), subprocess.TimeoutExpired(["git"], 25),
+                   subprocess.CompletedProcess([], 0, stdout=output)]
+        with patch.object(mirror.subprocess, "run", side_effect=results) as run, patch.object(mirror.time, "sleep") as sleep:
+            self.assertEqual(mirror.refs(mirror.GITEE, self.tag), {self.ref: "b" * 40, self.ref + "^{}": "a" * 40})
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [3, 9])
+        self.assertEqual(run.call_count, 3)
+        for call in run.call_args_list:
+            self.assertIn("ls-remote", call.args[0])
+            self.assertIn("credential.helper=", call.args[0])
+            self.assertEqual(call.kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+
+    def test_successful_read_is_final_even_if_empty_or_divergent(self):
+        for output, expected in [("", {}), (f"{'a' * 40}\t{self.ref}\n", {self.ref: "a" * 40})]:
+            with patch.object(mirror.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=output)) as run, \
+                 patch.object(mirror.time, "sleep") as sleep:
+                self.assertEqual(mirror.refs(mirror.GITEE, self.tag), expected)
+                run.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_retry_limit_fails_closed(self):
+        with patch.object(mirror.subprocess, "run", return_value=subprocess.CompletedProcess([], 128)) as run, \
+             patch.object(mirror.time, "sleep"):
+            with self.assertRaisesRegex(mirror.MirrorError, "public Git references"):
+                mirror.refs(mirror.GITEE, self.tag)
+        self.assertEqual(run.call_count, 3)
+
+
 class ProjectDescription(unittest.TestCase):
     def setUp(self):
         self.tag = "v8.10.3"
