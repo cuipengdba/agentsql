@@ -54,14 +54,15 @@ type MetadataOptions struct {
 
 // Store owns the metadata and audit connections plus metadata-side encryption.
 type Store struct {
-	metaDB        *sql.DB
-	auditDB       *sql.DB
-	metaDriver    Dialect
-	auditDriver   Dialect
-	auditSeparate bool
-	cipher        *PasswordCipher
-	applyMu       sync.Mutex
-	redactionMu   sync.Mutex
+	controlReaders chan struct{}
+	metaDB         *sql.DB
+	auditDB        *sql.DB
+	metaDriver     Dialect
+	auditDriver    Dialect
+	auditSeparate  bool
+	cipher         *PasswordCipher
+	applyMu        sync.Mutex
+	redactionMu    sync.Mutex
 }
 
 // MetadataRegistryView is the metadata-only surface used by registry and relay tooling.
@@ -284,12 +285,20 @@ func openMetadataWithCipher(
 		return nil, closeDatabasesAfterError(nil, metadataDB, fmt.Errorf("prepare %s metadata database: %w", options.Driver, err))
 	}
 
+	// A control snapshot pins a connection until the live authorization
+	// checks and durable audit finish. Limit concurrent snapshots across
+	// all Fence handles so they cannot exhaust their own metadata pool.
+	var readers chan struct{}
+	if limit := metadataDB.Stats().MaxOpenConnections; limit > 0 {
+		readers = make(chan struct{}, limit-1)
+	}
 	opened := &Store{
-		metaDB:      metadataDB,
-		auditDB:     metadataDB,
-		metaDriver:  options.Driver,
-		auditDriver: options.Driver,
-		cipher:      passwordCipher,
+		controlReaders: readers,
+		metaDB:         metadataDB,
+		auditDB:        metadataDB,
+		metaDriver:     options.Driver,
+		auditDriver:    options.Driver,
+		cipher:         passwordCipher,
 	}
 	if !options.Audit.Separate {
 		return opened, nil
@@ -567,7 +576,10 @@ func (store *Store) Policies() *PolicyRepository {
 
 // Fence returns the reader/writer fence and runtime lease repository.
 func (store *Store) Fence() *FenceRepository {
-	return &FenceRepository{repositoryBase: repositoryBase{db: store.metaDB, dialect: store.metaDriver}}
+	return &FenceRepository{
+		repositoryBase: repositoryBase{db: store.metaDB, dialect: store.metaDriver},
+		readers:        store.controlReaders,
+	}
 }
 
 // Rules returns the rule repository.
