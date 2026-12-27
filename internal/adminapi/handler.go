@@ -1421,9 +1421,9 @@ func (handler *Handler) savePolicy(ctx context.Context, input policyInput, revis
 			if err != nil || agent.Level != "readonly" || agent.TenantID != ds.TenantID {
 				return model.Policy{}, errInvalidRowPolicy
 			}
-			if b := handler.deps.Config.EffectiveMCP().CASBridge; b.Enabled && b.AgentID == agent.ID {
+			if b, reserved := handler.deps.Config.EffectiveMCP().CASBindingForAgent(agent.ID); reserved {
 				configured, err := rowfilter.ParseMCPScope(*input.RowFilter)
-				if err != nil || len(configured.Users) != 0 || b.TenantID != ds.TenantID || b.DatasourceID != ds.ID {
+				if !b.Enabled || err != nil || len(configured.Users) != 0 || b.TenantID != ds.TenantID || b.DatasourceID != ds.ID {
 					return model.Policy{}, errInvalidRowPolicy
 				}
 			}

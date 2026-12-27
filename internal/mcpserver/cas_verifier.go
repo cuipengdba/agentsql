@@ -47,7 +47,7 @@ func newCASBridgeVerifier(cfg config.MCPCASBridgeConfig, runtime *bootstrap.Runt
 		return nil, nil
 	}
 	key, err := cfg.VerificationKey()
-	if err != nil || !runtime.Pipeline.IsCASBridgeAgent(cfg.AgentID) {
+	if err != nil || !runtime.Pipeline.MatchesCASBridgeTarget(cfg.AgentID, cfg.TenantID, cfg.DatasourceID) {
 		return nil, errors.New("CAS bridge requires a matching reserved Agent and signing key")
 	}
 	mapping := make(map[string][]string, len(cfg.GroupRoleMap))

@@ -187,7 +187,7 @@ type Ports struct {
 type Option func(*pipelineOptions) error
 
 type pipelineOptions struct {
-	bridge            bridgeTarget
+	bridges           map[string]bridgeTarget
 	ruleLayers        engine.RuleLayers
 	observer          DecisionObserver
 	demo              config.DemoConfig

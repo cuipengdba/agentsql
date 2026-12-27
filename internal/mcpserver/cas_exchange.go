@@ -60,7 +60,7 @@ func (v *casBridgeVerifier) exchangeProof(w http.ResponseWriter, r *http.Request
 		writeHTTPError(w, 401, "unauthorized")
 	}
 	values := r.Header.Values(casExchangeHeader)
-	if !ok || a.ID != v.cfg.AgentID || a.TenantID != v.cfg.TenantID || a.Level != "readonly" || a.TaskGrantID != "" ||
+	if !ok || !v.cfg.Enabled || v.exchange == nil || v.cfg.ExchangeAudience == "" || a.ID != v.cfg.AgentID || a.TenantID != v.cfg.TenantID || a.Level != "readonly" || a.TaskGrantID != "" ||
 		r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" || r.URL.ForceQuery ||
 		len(values) != 1 || len(r.Header.Values("Authorization")) != 1 ||
 		r.Header.Get("Authorization") != "Bearer "+identity.plainKey {

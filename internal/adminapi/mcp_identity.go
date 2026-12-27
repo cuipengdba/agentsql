@@ -45,7 +45,8 @@ func inspectMCPIdentity(cfg config.Config, issuer *DelegationJWT, tenant string,
 	}
 	a, ds := s.Agent, s.Datasource
 	mcp := cfg.EffectiveMCP()
-	cas, jwt := mcp.CASBridge, mcp.Delegation.JWT
+	cas, reserved := mcp.CASBindingForAgent(a.ID)
+	jwt := mcp.Delegation.JWT
 	agentOK := a.TenantID == tenant && hubBindingID.MatchString(tenant) && hubBindingID.MatchString(a.ID) &&
 		current.KeyState == "conditions_met" && current.EffectiveLevel == "readonly" && a.APIKeyHash != "" && a.TaskGrantID == ""
 	sourceOK := ds.TenantID == tenant && hubBindingID.MatchString(ds.ID) && (ds.DBType == "postgres" || ds.DBType == "mysql")
@@ -53,8 +54,7 @@ func inspectMCPIdentity(cfg config.Config, issuer *DelegationJWT, tenant string,
 	signed := jwt.Enabled && issuer != nil && issuer.issuer == jwt.Issuer && issuer.audience() == jwt.Audience && jwt.Audience != ""
 	// A reserved Agent never falls back to ordinary delegation, including
 	// when the operator selects another data source.
-	reserved := cas.Enabled && cas.AgentID == a.ID
-	bridge := reserved && cas.TenantID == tenant && a.TenantID == tenant
+	bridge := reserved && cas.Enabled && cas.TenantID == tenant && a.TenantID == tenant
 	binding := bridge && cas.DatasourceID == ds.ID && ds.TenantID == tenant && cas.Audience != "" && len(cas.GroupRoleMap) > 0
 	exchange := bridge && cas.ExchangeAudience != ""
 	mode := "unavailable"

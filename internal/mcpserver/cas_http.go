@@ -35,7 +35,7 @@ func casAssertionRouteGuard(next http.Handler) http.Handler {
 	})
 }
 
-func casBridgeMiddleware(runtime *bootstrap.Runtime, verifier *casBridgeVerifier, next, ordinary http.Handler) http.Handler {
+func casBridgeMiddleware(runtime *bootstrap.Runtime, bridges casRoutes, next, ordinary http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, ok := identityFromContext(r.Context())
 		if !ok {
@@ -44,6 +44,7 @@ func casBridgeMiddleware(runtime *bootstrap.Runtime, verifier *casBridgeVerifier
 		}
 		values := r.Header.Values(casAssertionHeader)
 		a := identity.agent
+		verifier := bridges[a.ID]
 		if !runtime.Pipeline.IsCASBridgeAgent(a.ID) && len(values) == 0 {
 			ordinary.ServeHTTP(w, r)
 			return

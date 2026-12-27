@@ -187,7 +187,11 @@ func assembleWithExecutorProvider(
 	}
 	pipelineOptions := []pipeline.Option{pipeline.WithObserver(metricsHub), pipeline.WithDemoConfig(cfg.Demo),
 		pipeline.WithManagedFileAccess(metadataStore.ManagedFileImports())}
-	if bridge := cfg.EffectiveMCP().CASBridge; bridge.Enabled {
+	for _, bridge := range cfg.EffectiveMCP().CASBindings() {
+		if !bridge.Enabled {
+			pipelineOptions = append(pipelineOptions, pipeline.WithDisabledCASBridgeAgent(bridge.AgentID))
+			continue
+		}
 		pipelineOptions = append(pipelineOptions, pipeline.WithCASBridgeTarget(bridge.AgentID, bridge.TenantID, bridge.DatasourceID))
 	}
 	if cfg.ManagedFiles.Enabled && cfg.ManagedFiles.PreviewCacheTTLSeconds != 0 {

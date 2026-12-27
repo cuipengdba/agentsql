@@ -177,6 +177,12 @@ func TestGatewayJWTConfig(t *testing.T) {
 	_, err = LoadDelegationJWT(m, key)
 	require.Error(t, err)
 	m.CASBridge.Enabled = false
+	previous := m.CASBridge
+	m.CASBridge = config.MCPCASBridgeConfig{}
+	m.CASBridges = []config.MCPCASBridgeConfig{previous}
+	_, err = LoadDelegationJWT(m, key)
+	require.Error(t, err)
+	m.CASBridges = nil
 	require.NoError(t, os.Chmod(m.Delegation.JWT.PrivateKeyFile, 0644))
 	_, err = LoadDelegationJWT(m, key)
 	require.Error(t, err)

@@ -272,14 +272,14 @@ func newHTTPHandlerWithRegistry(
 		return nil, nil, fmt.Errorf("create MCP HTTP handler: human delegation verifier is required")
 	}
 	mcpConfig := cfg.EffectiveMCP()
-	bridge, err := newCASBridgeVerifier(mcpConfig.CASBridge, runtime)
+	bridges, err := newCASRoutes(mcpConfig, runtime, resolvedOptions.exchange)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create MCP HTTP handler: %w", err)
 	}
 	humanGate := func(next http.Handler) http.Handler {
 		ordinary := humanDelegationMiddleware(mcpConfig.Delegation.RequireHumanToken, resolvedOptions.delegation, next,
 			sqlbotHTTPGate{verifier: resolvedOptions.sqlbot, runtime: runtime})
-		return casBridgeMiddleware(runtime, bridge, next, ordinary)
+		return casBridgeMiddleware(runtime, bridges, next, ordinary)
 	}
 	var oauthVerifier HumanDelegationVerifier
 	if mcpConfig.OAuth.Enabled {
@@ -381,13 +381,8 @@ func newHTTPHandlerWithRegistry(
 		),
 	)
 	mux := http.NewServeMux()
-	if mcpConfig.CASBridge.ExchangeAudience != "" {
-		if bridge == nil || resolvedOptions.exchange == nil || !mcpConfig.Delegation.JWT.Enabled ||
-			resolvedOptions.exchange.CASAudience() != bridge.cfg.Audience || !mcpConfig.Delegation.RequireHumanToken {
-			return nil, nil, fmt.Errorf("create MCP HTTP handler: missing or mismatched CAS exchange signer")
-		}
-		bridge.exchange = resolvedOptions.exchange
-		mux.Handle("POST "+casExchangePath, authMiddleware(authenticator, http.HandlerFunc(bridge.exchangeProof)))
+	if mcpConfig.HasCASExchange() {
+		mux.Handle("POST "+casExchangePath, authMiddleware(authenticator, bridges.exchangeHandler(runtime)))
 	}
 	mux.HandleFunc("GET /healthz", healthHandler(cfg, runtime))
 	mux.HandleFunc("GET /readyz", readinessHandler(runtime))
