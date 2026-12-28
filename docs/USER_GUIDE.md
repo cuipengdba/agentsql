@@ -17,7 +17,7 @@
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
-[v8.19.0 · 配置企业登录与个人连接](chatbi-web-sso.md) · 先在问数「用户管理 → 核对人员关联」确认员工身份。再用测试账号从企业门户进入问数，对授权表提问，核对可见行数和网关审计。退出本次问数会话后，企业门户仍可能保持登录。
+[v8.20.0 · 生成并解读验收报告](access-report.md) · 分别为 MySQL 和 PostgreSQL 准备计划与实测记录。运行 `agentsqlctl doctor access-report --plan ./plan.json --observations ./observed.json`。先查异常项，再用时间和审计号回看原始记录。
 
 ## 当前问数与网关使用
 

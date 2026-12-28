@@ -83,3 +83,5 @@ A complete match exits with code 0. A valid comparison with anomalies exits nonz
 | `unverified` | The observation failed. This cannot count as a successful denial. |
 
 Invalid files, missing evidence and inconsistent timestamps produce a nonzero exit and no report. Distinguish invalid inputs from anomalies in a valid report in your pipeline. Preserve the current output separately and verify the underlying audit trail. The digest compares synthetic test sets and cannot replace access enforcement or auditing.
+
+[Chinese](../access-report.md) · [Configure Q&A single sign-on](chatbi-web-sso.md)

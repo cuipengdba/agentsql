@@ -17,7 +17,7 @@ The console login page and the language button in the upper right corner after l
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.19.0 · Configure enterprise sign-in and personal bindings](chatbi-web-sso.md) · Confirm each employee’s identity in Users → Review identity. Then open Q&A from the portal as a test employee, ask about an authorized table and compare visible row counts with the gateway audit. Signing out of Q&A may leave the corporate portal signed in.
+[v8.20.0 · Generate and read an access report](access-report.md) · Prepare a separate plan and set of observations for MySQL and PostgreSQL. Run `agentsqlctl doctor access-report --plan ./plan.json --observations ./observed.json`. Review anomalies and use timestamps and audit IDs to find the original records.
 
 ## Current Q&A and gateway usage
 

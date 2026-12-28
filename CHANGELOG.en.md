@@ -2,6 +2,11 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.20.0]
+
+- An employee can read orders in Q&A. Which orders should they see in BI? Record synthetic order queries, restricted requests and revocation checks across Q&A, MCP and BI. The offline report separates planned differences from unexpected access, unexpected denials, mismatched order sets and unverified checks.
+- Run agentsqlctl doctor access-report for each database to compare a local plan with observations. When Q&A or BI should allow the first query, include history checks before and after revocation. The command opens no database connections and changes no grants. The report reflects the supplied records. Run separate checks in your deployment.
+
 ## [v8.19.0]
 
 - Employees can follow a portal link, sign in through corporate OIDC and open their linked Q&A account’s default workspace. The source picker shows only reviewed personal database connections they can currently access.

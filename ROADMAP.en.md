@@ -10,11 +10,11 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
-## Development plan for v8.11.0 through v8.20.0
+## Features and acceptance criteria for v8.11.0 through v8.20.0
 
-The current release is v8.19.0. Linked employees can open their default Q&A workspace from the enterprise portal with existing personal database permissions. The table tracks goals and acceptance criteria across ten versions. Check the release notes for each version’s supported scope.
+The current release is v8.20.0. Compare expected permissions with observations from Q&A, MCP and BI offline. The table lists features and acceptance criteria for these ten releases. Consult each version’s notes and records for results in specific environments.
 
-| Version | User needs and features | Acceptance criteria |
+| Version | Feature | Acceptance criteria |
 | --- | --- | --- |
 | v8.11.0 | In Agent access center → Effective access, select a data source to see the MCP-Hub identity mode, blocking checks and corrective steps. | Exercise direct, exchange and delegation with MySQL and PostgreSQL configurations. Clear stale results on selection changes, flag missing grants and never query business data. |
 | v8.12.0 | Check a service list offline before deployment. Identify duplicate services, reused credential references, invalid addresses and mode mismatches. | Use the same rules in the CLI and sample. Report only entry positions and reasons, with a CI exit code. Perform no network requests or secret lookups. |
@@ -25,11 +25,15 @@ The current release is v8.19.0. Linked employees can open their default Q&A work
 | v8.17.0 | Compare job roles across services and highlight expanded or reduced access, conflicts and unmapped roles before applying changes. | Test owner, regional manager and conflicting groups on both engines. Keep preview read-only and invalidate it when configuration changes. |
 | v8.18.0 | Bring the existing Q&A account linking and deactivation CLI workflow into the admin console with per-entry review and receipts. | Flag ambiguous identities and directory failures. Reject stale previews and prevent automatic account merging or reactivation. |
 | v8.19.0 | Let verified employees enter Q&A from the business application with single sign-on while retaining Q&A membership checks. | Test a first question, unlinked users, deactivation and workspace removal. Keep the existing administrator sign-in path. |
-| v8.20.0 | Compare expected and actual data scopes for the same employees across Q&A, MCP and BI in one acceptance report. | Use synthetic orders on both engines to test allowed and denied access, revocation and history. Distinguish expected differences from anomalies and retain only summaries, timestamps and audit IDs. |
+| v8.20.0 | Use `agentsqlctl doctor access-report` to compare synthetic order checks across Q&A, MCP and BI offline. | Check queries, restricted operations and revocation separately for each engine. For allowed Q&A and BI queries, check history before and after revocation. Distinguish planned differences, anomalies and unverified checks. |
 
-**Sequence**　Check both sides of each integration first. Use correlated audit records to diagnose cross-service requests. Verify isolation before adding rotation, revocation and role comparisons. Q&A sign-in depends on reviewed links. Test each entry point separately at the end.
+**Using these features**　Review employee identities and personal connections, then compare each role’s access across channels. Run query and revocation checks with synthetic orders and pass the plan and observations to the [offline report command](docs/en/access-report.md).
 
 **Scope and release criteria**　Include migration and rollback instructions for each version. Run execution changes against actual MySQL and PostgreSQL separately. Support for other databases stays unchanged. Each release requires CI on the same commit, signature checks, offline installation, upgrade and rollback on both architectures, verification of the static demo, GitHub, Gitee and images, plus backup and retention checks. Record customer CAS or MOVO testing separately.
+
+## v8.20.0 · Check data access across Q&A, MCP and BI
+
+An employee can read orders in Q&A. Which orders should they see in BI? Record synthetic order queries, restricted requests and revocation checks across Q&A, MCP and BI. The offline report separates planned differences from unexpected access, unexpected denials, mismatched order sets and unverified checks. Run agentsqlctl doctor access-report for each database to compare a local plan with observations. When Q&A or BI should allow the first query, include history checks before and after revocation. The command opens no database connections and changes no grants. The report reflects the supplied records. Run separate checks in your deployment. [Generate and read an access report](docs/en/access-report.md)
 
 ## v8.19.0 · Open Q&A from an enterprise portal
 
