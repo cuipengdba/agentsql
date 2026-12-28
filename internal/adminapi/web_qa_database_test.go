@@ -77,8 +77,8 @@ func TestWebQAOIDCPostgres(t *testing.T) {
 	reader := rand.Text()
 	_, err = pg.Exec(ctx, `CREATE ROLE qa_sso_reader LOGIN PASSWORD '`+reader+`' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 CREATE SCHEMA qa_sso_fixture;
-CREATE TABLE qa_sso_fixture.orders(order_id bigint,private_note text);
-INSERT INTO qa_sso_fixture.orders VALUES (101,'HIDDEN_NOTE'),(102,'HIDDEN_NOTE');
+CREATE TABLE qa_sso_fixture.orders(order_id bigint,status text,private_note text);
+INSERT INTO qa_sso_fixture.orders VALUES (101,'paid','HIDDEN_NOTE'),(102,'shipped','HIDDEN_NOTE');
 GRANT USAGE ON SCHEMA qa_sso_fixture TO qa_sso_reader;
 GRANT SELECT ON qa_sso_fixture.orders TO qa_sso_reader;`)
 	require.NoError(t, err)
@@ -102,6 +102,21 @@ GRANT SELECT ON qa_sso_fixture.orders TO qa_sso_reader;`)
 
 func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds model.Datasource, password, schema, table string, rowCount int) {
 	t.Helper()
+	// Independent identity stores keep a personal disconnect distinct from
+	// offboarding the underlying employee, on the same business fixture.
+	for _, name := range []string{"PersonalConnection", "CrossChannel"} {
+		if !t.Run(name, func(t *testing.T) {
+			scenario := cfg
+			scenario.Store.SQLitePath = filepath.Join(t.TempDir(), "scenario.db")
+			runWebQAScenario(t, ctx, scenario, ds, password, schema, table, rowCount, name == "CrossChannel")
+		}) {
+			return
+		}
+	}
+}
+
+func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds model.Datasource, password, schema, table string, rowCount int, cross bool) {
+	t.Helper()
 	cfg.Defaults.QPSPerAgent = 100
 	cfg.MCP.Delegation.RequireHumanToken = true
 	secret := []byte(adminTestSecret)
@@ -117,7 +132,11 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	db := runtime.Store
 	roles := rbac.NewService(db.RBAC())
 	require.NoError(t, roles.Bootstrap(ctx, "admin", "Synthetic-console-password-42"))
-	person, err := db.HumanAuth().CreateExternalIdentity(ctx, model.User{ID: "qa-sso-person", Username: "employee-console", DisplayName: "QA SSO", TenantID: rbac.DefaultTenantID}, "oidc", "employee-subject")
+	username := "employee-console"
+	if cross {
+		username = "business-login"
+	}
+	person, err := db.HumanAuth().CreateExternalIdentity(ctx, model.User{ID: "qa-sso-person", Username: username, DisplayName: "QA SSO", TenantID: rbac.DefaultTenantID}, "oidc", "employee-subject")
 	require.NoError(t, err)
 	require.NoError(t, db.RBAC().SetUserRoles(ctx, person.TenantID, person.ID, []string{rbac.OperatorRoleID}))
 	agentKey, hash, err := store.GenerateAPIKey()
@@ -155,8 +174,13 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	identity, issuer := webQATestProvider(t, ctx, "https://"+gateway.Listener.Addr().String()+"/api/v1/auth/oidc/callback", callback)
 	defer issuer.Close()
 	key := DeriveTokenKey(secret)
-	h := &Handler{deps: Deps{Runtime: runtime}, oidc: identity, tokenKey: key, rbac: roles}
+	h := &Handler{deps: Deps{Runtime: runtime, Config: cfg}, oidc: identity, tokenKey: key, rbac: roles}
 	mux := http.NewServeMux()
+	if cross {
+		identity.config.GroupRoleMap = map[string][]string{"sales": {rbac.OperatorRoleID}}
+		mux.HandleFunc("GET /api/v1/auth/oidc/start", h.oidcStart)
+		mux.HandleFunc("POST /api/v1/auth/delegation-token", h.delegationTokenIssue)
+	}
 	mux.HandleFunc("GET "+webQAStartPath, h.webQAStart)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", h.oidcCallback)
 	mux.HandleFunc("POST "+webQAExchangePath, h.webQAExchange)
@@ -245,6 +269,10 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 		require.Equal(t, want, reply.StatusCode, "%s %s", method, request.URL.Path)
 		return reply.Header.Get("Location"), raw
 	}
+	var mcp crossChannelMCP
+	if cross {
+		mcp = loginCrossChannelMCP(t, ctx, gateway, issuer, identity, human, agentKey, binding, call)
+	}
 	next, _ := call("GET", qaURL+"/sso/start", "", nil, 303)
 	require.True(t, strings.HasPrefix(next, gateway.URL+webQAStartPath+"?"))
 	next, _ = call("GET", next, "", nil, 302)
@@ -282,8 +310,12 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 			return data
 		},
 	}
-	record := session.askAndReopen(t, rowCount)
+	record, reopened := session.askAndReopen(t, rowCount)
 	require.Positive(t, modelCalls.Load())
+	if cross {
+		session.checkChannels(t, ctx, ds.DBType, rowCount, mcp, record, reopened)
+		return
+	}
 	calls := modelCalls.Load()
 	session.disableAndCheck(t, ctx, record.Chat)
 	require.Equal(t, calls, modelCalls.Load())
@@ -302,7 +334,7 @@ type webQATestSession struct {
 	api     func(method, path string, input any, want int) []byte
 }
 
-func (s webQATestSession) askAndReopen(t *testing.T, rowCount int) chatbi.Record {
+func (s webQATestSession) askAndReopen(t *testing.T, rowCount int) (chatbi.Record, chatbi.QueryData) {
 	t.Helper()
 	raw := s.api("POST", "chat/start", map[string]string{"datasource": "10", "question": "List order IDs"}, 200)
 	var chatReply struct{ Data chatbi.Chat }
@@ -329,16 +361,16 @@ func (s webQATestSession) askAndReopen(t *testing.T, rowCount int) chatbi.Record
 	require.False(t, bytes.Contains(raw, []byte("HIDDEN_NOTE")))
 	var reopened struct{ Data chatbi.Chat }
 	require.NoError(t, json.Unmarshal(raw, &reopened))
-	seen := false
+	var refreshed chatbi.QueryData
 	for _, record := range reopened.Data.Records {
 		if record.ID == answer.Data.ID {
 			require.NotNil(t, record.Data)
 			require.ElementsMatch(t, data.Data, record.Data.Data)
-			seen = true
+			refreshed = *record.Data
 		}
 	}
-	require.True(t, seen)
-	return answer.Data
+	require.Positive(t, refreshed.AuditID)
+	return answer.Data, refreshed
 }
 
 func (s webQATestSession) disableAndCheck(t *testing.T, ctx context.Context, chatID chatbi.ID) {

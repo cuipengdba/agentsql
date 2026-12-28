@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[v8.19.0 · Configure enterprise sign-in and personal bindings](chatbi-web-sso.md) · Web sign-in respects existing permissions on personal connections. Compare row counts across employees on an authorized MySQL or PostgreSQL test table. Sign-in grants no additional table, column or row access and issues no MCP credentials.
+[v8.20.0 · Generate and read an access report](access-report.md) · Two channels may each return two orders yet show different pairs. Compare digests of synthetic order ID sets against each channel’s planned scope. Keep an allowed empty result distinct from an access denial.
 
 ## Start with an orders table
 
