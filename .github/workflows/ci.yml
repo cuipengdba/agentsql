@@ -94,7 +94,7 @@ jobs:
           name: unsigned-android-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/agentsql_mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 30 || 7 }}
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.12'
