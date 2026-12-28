@@ -310,6 +310,11 @@ func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds m
 			return data
 		},
 	}
+	beforeChecks := modelCalls.Load()
+	preflight := session.api("GET", "agentsql/preflight/10", nil, 200)
+	require.True(t, bytes.Contains(preflight, []byte(`"tables":"ok"`)))
+	require.False(t, bytes.Contains(preflight, []byte("order_id")))
+	require.Equal(t, beforeChecks, modelCalls.Load())
 	record, reopened := session.askAndReopen(t, rowCount)
 	require.Positive(t, modelCalls.Load())
 	if cross {

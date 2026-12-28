@@ -125,6 +125,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/agentsql/login", h.nativeLogin)
 	h.mux.HandleFunc("GET /api/v1/agentsql/me/devices", h.auth(h.myDevices))
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/me/devices/{device}", h.auth(h.forgetDevice))
+	h.mux.HandleFunc("GET /api/v1/agentsql/preflight/{id}", h.bounded(h.auth(h.preflight)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/access-status/{id}", h.bounded(h.auth(h.accessStatus)))
 	h.mux.HandleFunc("POST /api/v1/login/logout", h.auth(h.logout))
 	h.mux.HandleFunc("POST /api/v1/agentsql/directory/{id}/{mode}/preview", h.bounded(h.auth(h.directoryOperation)))
@@ -207,7 +208,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/agentsql/files/setup", h.bounded(h.auth(h.fileSetup)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/files/setup", h.bounded(h.auth(h.fileSetup)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/files/save", h.bounded(h.auth(h.savePersonalFile)))
-	h.mux.HandleFunc("POST /api/v1/agentsql/files/ask", h.bounded(h.auth(h.askPersonalFile)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/files/ask", supportRef("askPersonalFile", h.bounded(h.auth(h.askPersonalFile))))
 	h.mux.HandleFunc("POST /api/v1/agentsql/files/delete", h.bounded(h.auth(h.deletePersonalFile)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/datasource/claim-import", h.bounded(h.auth(h.claimNativeFileDatasource)))
 	h.mux.HandleFunc("GET /api/v1/recommended_problem/get_datasource_recommended/{id}", h.boundedHistory(h.recommendedProblems))
@@ -235,7 +236,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/agentsql/metrics/available/{datasource}", h.boundedHistory(h.nativeAvailableMetrics))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/metrics", h.bounded(h.auth(h.nativeMetricSave)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/activate", h.bounded(h.auth(h.nativeMetricActivate)))
-	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/ask", h.bounded(h.auth(h.nativeAsk)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/ask", supportRef("nativeAsk", h.bounded(h.auth(h.nativeAsk))))
 	h.mux.HandleFunc("POST /api/v1/agentsql/chat/ask", h.bounded(h.auth(h.nativeAsk)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/mobile/questions", h.bounded(h.auth(h.mobileAsk)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/questions/{chat}/{request}", h.bounded(h.auth(h.mobileQuestionStatus)))
@@ -251,9 +252,9 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("PUT /api/v1/system/data-training", h.auth(h.saveExample))
 	h.mux.HandleFunc("DELETE /api/v1/system/data-training", h.auth(h.deleteExamples))
 	h.mux.HandleFunc("GET /api/v1/chat/list", h.boundedHistory(h.chats))
-	h.mux.HandleFunc("POST /api/v1/chat/start", h.bounded(h.auth(h.start)))
+	h.mux.HandleFunc("POST /api/v1/chat/start", supportRef("start", h.bounded(h.auth(h.start))))
 	h.mux.HandleFunc("POST /api/v1/chat/assistant/start", h.bounded(h.auth(h.start)))
-	h.mux.HandleFunc("POST /api/v1/chat/question", h.bounded(h.auth(h.question)))
+	h.mux.HandleFunc("POST /api/v1/chat/question", supportRef("question", h.bounded(h.auth(h.question))))
 	h.mux.HandleFunc("POST /api/v1/chat/rename", h.auth(h.rename))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data", h.boundedHistory(h.recordData))
 	h.mux.HandleFunc("GET /api/v1/chat/record/{id}/data_live", h.boundedHistory(h.recordData))
@@ -333,7 +334,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "directory-review.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
+		case "app.js", "preflight.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "directory-review.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -1243,6 +1244,7 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 		return nil
 	})
 	if err != nil {
+		code := supportFailure(w, p, err)
 		if !started {
 			failure(w, err)
 		} else {
@@ -1253,7 +1255,7 @@ func (h *Handler) question(w http.ResponseWriter, r *http.Request, p Principal, 
 			} else if errors.Is(err, errGatewayQueryShape) {
 				eventData["content"] = gatewayQueryShapeMessage
 				eventData["code"] = gatewayQueryShapeCode
-			} else if code := questionFailureCode(err); code != "" {
+			} else if code != "" {
 				eventData["code"] = code
 			}
 			_ = event(eventData)

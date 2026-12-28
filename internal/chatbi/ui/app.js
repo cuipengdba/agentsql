@@ -9,6 +9,7 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { addDirectoryReview } from './directory-review.js';
 import { setupUserVariableEditor } from './user-variables.js';
+import { setupPreflight } from './preflight.js';
 import { setupFileWorkspace } from './file-setup.js';
 import { renderSourceRelations } from './source-relations.js';
 import { recordID, setupExecutionDetails } from './execution.js';
@@ -287,7 +288,19 @@ Object.assign(copy.en,{
   askReload:'The request finished, but the result could not be read. Refresh history before resubmitting.',
   askInvalid:'Check the question and selected metric version.'
 });
+Object.assign(copy['zh-CN'],{
+  checkSource:'使用前检查',checkFiles:'检查 Excel 配置',
+  askDenied:'当前请求被拒绝，请联系管理员核对数据范围。',askApproval:'查询需要审批，请联系审批人确认后再操作。',askTimeout:'请求超时，请先查看历史确认结果，避免重复提交。'
+});
+Object.assign(copy.en,{
+  checkSource:'Check readiness',checkFiles:'Check Excel setup',
+  askDenied:'Request denied. Contact your administrator to check access.',askApproval:'Approval required. Check with an approver before proceeding.',askTimeout:'Timed out. Review history before resubmitting.'
+});
 function askFailureText(code,httpStatus){
+  if(httpStatus===401)return 'sessionExpired';
+  if(code==='pending_approval')return 'askApproval';
+  if(code==='access_denied')return 'askDenied';
+  if(code==='timed_out'||httpStatus===408||httpStatus===504)return 'askTimeout';
   switch(code){
     case 'session_expired':return 'sessionExpired';
     case 'model_failed':return 'askModelFailed';
@@ -329,9 +342,10 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
     $('login-error').textContent=t(fromModelSettings?'modelsLoginAgain':'sessionExpired');
   }
-  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
+  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reference=response.headers.get('X-AgentSQL-Reference');error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
+const preflight=setupPreflight({get:$,api,node,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 const filePanel=setupFileWorkspace({api,node,get:$,language:()=>lang,clearPreview:clearImportStage,
   session:()=>token&&isAdmin&&sourceVisible&&!$('workspace').hidden?token:''});
 const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
@@ -346,6 +360,7 @@ const metricVisibility=new MutationObserver(()=>{if($('welcome').hidden||$('work
 for(const target of [$('welcome'),$('workspace')])metricVisibility.observe(target,{attributes:true,attributeFilter:['hidden']});
 let conversationEpoch=0,conversationTarget=null;
 function clearConversation(){
+  preflight.clear();
   keyMetrics.clear();
   details.clear();knowledge.reset();metricIntent.invalidate();
   conversationEpoch++;current=null;conversationTarget=null;dashboard.setRecords(null);
@@ -507,7 +522,7 @@ async function enter(signingIn=false){
   }
   const sources=await api('/datasource/list');
   if(!Array.isArray(sources)||!token||token!==requestToken)throw new Error('sources');
-  sourceList=sources;
+  preflight.clear();$('check-files').hidden=!isAdmin;sourceList=sources;
   $('datasource').replaceChildren();$('term-sources').replaceChildren();$('example-source').replaceChildren();$('recommendation-source').replaceChildren();
   for(const source of sourceList){
     const label=source.name+' · '+source.type;
@@ -551,6 +566,7 @@ async function enter(signingIn=false){
   }
 }
 function show(chat){
+  preflight.clear();
   details.clear();
   $('welcome').hidden=true;$('conversation').replaceChildren();
   dashboard.setRecords(chat);
@@ -1838,6 +1854,7 @@ async function open(id){
   }
 }
 function loginFailure(reason){
+  preflight.clear();
   dashboard.setActor(null);
   token='';saveSession('');enterprise.hide();enterprise.setAdmin(false);isAdmin=false;sourceList=[];historyEpoch++;historyItems=[];
   $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
@@ -1897,7 +1914,7 @@ $('account-form').onsubmit=async event=>{
 };
 $('new-chat').onclick=()=>{if(controller)return;closeMenu();clearConversation();showQA();$('question').value='';status('');history().catch(()=>status(t('failed'),true));void loadSuggestions();$('question').focus();};
 $('history-search').oninput=()=>renderHistory();
-$('datasource').onchange=()=>{void loadSuggestions();};
+$('datasource').onchange=()=>{preflight.clear();void loadSuggestions();};
 $('semantics-nav').onclick=()=>{void showSemantics();};
 $('users-nav').onclick=()=>{userPage=1;void showUsers();};
 $('users-workspace').onchange=()=>{$('workspace-edit-name').value=$('users-workspace').selectedOptions[0]?.textContent||'';$('workspace-delete').disabled=$('users-workspace').value==='1';userCreateVariableEditor=null;void loadUsers();};
@@ -2206,7 +2223,8 @@ async function sendQuestion({source,question,draft,metric},sameInput){
   $('datasource').disabled=true;$('question-metric').disabled=true;
   conversationTarget=null;controller=new AbortController();const signal=controller.signal;
   const active=()=>epoch===conversationEpoch&&token===requestToken&&!signal.aborted;
-  let streaming=false,completed=false;
+  preflight.clear();
+  let streaming=false,completed=false,reference='';
   $('send').disabled=true;$('cancel').hidden=false;status(t('working'));
   try{
     if(!current){
@@ -2222,7 +2240,8 @@ async function sendQuestion({source,question,draft,metric},sameInput){
       await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version},'POST',signal);
     }else{
     const response=await fetch(apiRoot+'/chat/question',{method:'POST',headers:{'Content-Type':'application/json','X-SQLBOT-TOKEN':'Bearer '+requestToken},body:JSON.stringify({chat_id:chatID,question}),signal});
-    if(!response.ok)throw Object.assign(new Error('request'),{status:response.status});
+    reference=response.headers?.get('X-AgentSQL-Reference');
+    if(!response.ok)throw Object.assign(new Error('request'),{status:response.status,askCode:response.headers?.get('X-AgentSQL-Question-Issue')});
     streaming=true;
     if(!response.body)throw new Error('incomplete');
     const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',finished=false,streamID=null;
@@ -2273,7 +2292,9 @@ async function sendQuestion({source,question,draft,metric},sameInput){
         }else{clearConversation();void knowledge.load();}
       }
       const reason=error.failedID&&qaDisplay.log?t(message)+' '+t('traceFailed'):t(message);
-      status(completed&&!cancelled&&(!error.status||error.status>=500)?t('askReload'):reason,!cancelled);
+      const reload=completed&&!cancelled&&(!error.status||error.status>=500);
+      status(reload?t('askReload'):reason,!cancelled);
+      if(!cancelled)preflight.failure(error,reload?'askReload':message,reference);
     }
   }finally{
     controller=null;knowledge.freeze(false,!!current);$('send').disabled=false;$('cancel').hidden=true;

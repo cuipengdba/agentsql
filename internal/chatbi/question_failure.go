@@ -1,6 +1,12 @@
 package chatbi
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
+
+var errPendingApproval = errors.Join(ErrGateway, errors.New("approval required"))
+var errQueryDenied = errors.Join(ErrGateway, errors.New("query denied"))
 
 // Only fixed categories cross the stream or persist with a failed turn.
 // A transport failure is not evidence of a particular authorization decision.
@@ -12,6 +18,12 @@ func questionFailureCode(err error) string {
 		return managedCountIncompleteCode
 	case errors.Is(err, errGatewayQueryShape):
 		return gatewayQueryShapeCode
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timed_out"
+	case errors.Is(err, errPendingApproval):
+		return "pending_approval"
+	case errors.Is(err, errQueryDenied), errors.Is(err, ErrGatewaySourceDenied):
+		return "access_denied"
 	case errors.Is(err, ErrGateway):
 		return "gateway_unconfirmed"
 	case errors.Is(err, ErrModel):

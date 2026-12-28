@@ -13,6 +13,7 @@ import { agentLevelMeta, agentStatusMeta, configLabel } from "@/constants/labels
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { AgentAccessCeiling } from "./agents/AgentAccessCeiling";
+import { AccessReviewButton } from "./agents/AccessReview";
 import { AgentEffectiveAccess } from "./agents/AgentEffectiveAccess";
 import { apiErrorMessage, copyText, formatDateTime, httpStatus, isCanceled } from "./config/utils";
 
@@ -299,7 +300,7 @@ export function Agents() {
   ];
 
   return (
-    <PageContainer title="Agent 权限中心" subtitle="设置权限上限，管理 Agent 凭证、临时授权及访问审计" extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建 Agent</Button>}>
+    <PageContainer title="Agent 权限中心" subtitle="设置权限上限，管理 Agent 凭证、临时授权及访问审计" extra={<Space wrap>{principal && <AccessReviewButton key={JSON.stringify([principal.tenant_id,principal.id,principal.permissions])} principal={principal} />}<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建 Agent</Button></Space>}>
       <AgentAccessCeiling canManage={Boolean(principal?.permissions.includes("tenant.manage"))} canAudit={Boolean(principal?.permissions.includes("audit.view"))} />
       {failed ? <Alert className="cfg-inline-alert" type="error" showIcon message="Agent 列表加载失败" action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
       <div className="cfg-table"><Table<AgentView> rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} scroll={{ x: 1_480 }} /></div>
@@ -307,7 +308,7 @@ export function Agents() {
 
       <Drawer open={Boolean(inspecting)} title={inspecting ? `${tr("有效权限", "Effective access")} · ${inspecting.name}` : tr("有效权限", "Effective access")}
         width="min(860px, 100vw)" onClose={() => setInspecting(null)}>
-        {inspecting && <AgentEffectiveAccess key={inspecting.id} agentID={inspecting.id} permissions={principal?.permissions ?? []} />}
+        {inspecting && <AgentEffectiveAccess tenantID={principal?.tenant_id} key={inspecting.id} agentID={inspecting.id} permissions={principal?.permissions ?? []} />}
       </Drawer>
       <Modal open={createOpen} title="新建 Agent" width={620} destroyOnClose maskClosable={false} onCancel={() => { setCreateOpen(false); setCredential(""); }} footer={createStep === 0 ? [<Button key="cancel" onClick={() => setCreateOpen(false)}>取消</Button>, <Button key="submit" type="primary" loading={submitting} onClick={() => void submitCreate()}>创建并生成密钥</Button>] : [<Button key="done" type="primary" onClick={() => { setCreateOpen(false); setCredential(""); }}>我已妥善保存</Button>]}>
         <Steps current={createStep} items={[{ title: "基本信息" }, { title: "保存凭证" }]} />

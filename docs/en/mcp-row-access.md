@@ -12,6 +12,8 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
+[v8.20.1 · Open the illustrated review guide](access-review.md) · Check configuration and authorized metadata. Use synthetic orders to identify unexpected access, scope mismatches and missing evidence across three channels.
+
 [v8.20.0 · Generate and read an access report](access-report.md) · Two channels may each return two orders yet show different pairs. Compare digests of synthetic order ID sets against each channel’s planned scope. Keep an allowed empty result distinct from an access denial.
 
 ## Start with an orders table

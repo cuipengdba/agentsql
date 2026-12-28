@@ -25,6 +25,9 @@ func modelFailure(ctx context.Context, issue modelProbeIssue) error {
 func modelTransportFailure(ctx context.Context, err error) error {
 	var n net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &n) && n.Timeout()) {
+		if ctx.Value(modelProbeKey{}) != true {
+			return errors.Join(ErrModel, context.DeadlineExceeded)
+		}
 		return modelFailure(ctx, "timeout")
 	}
 	return modelFailure(ctx, "network")

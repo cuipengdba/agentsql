@@ -41,6 +41,10 @@ func TestFileLibraryFirstRunAndRevocation(t *testing.T) {
 		require.Equal(t, status, w.Code, w.Body.String())
 		return w.Body.String()
 	}
+	inspect := func(status int) string {
+		return deviceRequest(t, h, token, "GET", "agentsql/preflight/files", "", status)
+	}
+	inspect(404)
 	setup := `{"mode":"personal"}`
 	require.Contains(t, send("setup", "", 200), `"admin":false`)
 	send("setup", setup, 403)
@@ -51,11 +55,14 @@ func TestFileLibraryFirstRunAndRevocation(t *testing.T) {
 	p, err = svc.Identity.Verify(ctx, token)
 	require.NoError(t, err)
 	require.Contains(t, send("setup", "", 200), `"gateway":false`)
+	require.Contains(t, inspect(200), `"gateway":"offline"`)
 	send("setup", setup, 403)
 	probe.online = true
 	send("setup", `{"mode":"managed","datasource":"10"}`, 422)
 	require.Contains(t, send("setup", setup, 200), `"ready":true`)
 	send("setup", setup, 200)
+	require.Contains(t, inspect(200), `"model":"skip"`)
+	require.Contains(t, inspect(200), `"mode":"personal"`)
 	stage := fileStage{FilePath: "agentsql-file-123.csv", Original: "report.csv", Data: []byte("region,amount\neast,10.10\nwest,20\n"), Expires: time.Now().Add(time.Hour)}
 	sheets, err := parseFileImport(stage.Original, stage.Data)
 	require.NoError(t, err)
@@ -111,7 +118,12 @@ func TestFileLibraryFirstRunAndRevocation(t *testing.T) {
 	send("ask", ask, 404)
 	require.Contains(t, send("setup", `{"mode":"managed","datasource":"10"}`, 200), `"provisioner":true`)
 	require.Equal(t, ID("10"), svc.managedFileID(ctx, p))
+	require.Contains(t, inspect(200), `"managed":"ok"`)
 	probe.allowed = false
+	require.Contains(t, inspect(200), `"managed":"offline"`)
+	svc.ManagedFileDatasource = "111"
+	require.Contains(t, inspect(200), `"source":"unbound"`)
+	svc.ManagedFileDatasource = ""
 	require.Contains(t, send("setup", "", 200), `"ready":false`)
 	send("setup", setup, 409)
 }

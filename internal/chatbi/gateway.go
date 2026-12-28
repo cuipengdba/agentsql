@@ -279,6 +279,9 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	}
 	defer session.Close()
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: arguments(r)})
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, r, errors.Join(ErrGateway, context.DeadlineExceeded)
+	}
 	if err != nil || result == nil || result.IsError || len(result.Content) != 1 {
 		return nil, r, ErrGateway
 	}
@@ -296,6 +299,12 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	}
 	if name == "query" && r.Dialect == "pg" && envelope.Decision == "deny" && envelope.ErrorCode == "AUTH_BINDER_MODE_REQUIRED" {
 		return nil, r, errGatewayQueryShape
+	}
+	if name == "query" && envelope.Decision == "approve" {
+		return nil, r, errPendingApproval
+	}
+	if name == "query" && envelope.Decision == "deny" {
+		return nil, r, errQueryDenied
 	}
 	if (envelope.Decision != "allow" && !(name == "query" && envelope.Decision == "warn")) || len(envelope.Data) == 0 {
 		return nil, r, ErrGateway

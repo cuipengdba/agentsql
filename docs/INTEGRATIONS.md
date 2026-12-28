@@ -25,6 +25,8 @@ AGENTSQL_MCP_ACCEPTANCE_KEY="$DEMO_AGENT_KEY" python3 scripts/mcp-acceptance.py 
 
 [配置签发、验签与公钥轮换](mcp-delegation-jwt.md) · 应用可以在本地核对短期令牌的签发方、接收服务和有效期，只需获取公钥。智盾在每次请求中复核登录和权限，MySQL 与 PostgreSQL 继续按人过滤。
 
+[v8.20.1 · 查看自检和权限验收图解](access-review.md) · 自检只读取配置和授权元数据。使用合成订单独立采集三个入口的实测结果，找出意外放行、范围不符和缺失证据。
+
 [v8.20.0 · 生成并解读验收报告](access-report.md) · 先约定三个入口的预期范围。每条实测记录都需时间，允许访问时还需范围摘要和正整数审计号。MCP 不填历史重开记录。检查出错时记为 `error`，不要当作拒绝通过。
 
 ## v3.9.0 Oracle 与 SQL Server 受控读取

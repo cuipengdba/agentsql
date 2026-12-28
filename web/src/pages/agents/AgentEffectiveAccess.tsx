@@ -9,6 +9,7 @@ import { agentLevelMeta, configLabel } from "@/constants/labels";
 import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { formatDateTime, httpStatus } from "../config/utils";
+import { Link } from "react-router-dom";
 import { MCPComparisonCard } from "./MCPComparisonCard";
 import { MCPIdentityCard } from "./MCPIdentityCard";
 import { matchesReviewTarget, parseTableTarget, TablePolicyReview, TableTargetInput, tableReviewError } from "./TablePolicyReview";
@@ -65,7 +66,7 @@ function Assessment({ value, title, tr }: { value: EffectiveAccessAssessment; ti
   </Card>;
 }
 
-export function AgentEffectiveAccess({ agentID, permissions }: { agentID: string; permissions: string[] }) {
+export function AgentEffectiveAccess({ agentID, permissions, tenantID }: { agentID: string; permissions: string[]; tenantID?: string }) {
   const locale = useLocaleStore((state) => state.locale);
   const tr = (zh: string, en: string) => localeText(zh, en, locale);
   const [page, setPage] = useState(1);
@@ -174,6 +175,16 @@ export function AgentEffectiveAccess({ agentID, permissions }: { agentID: string
       description={byTable ? tableReviewError(failure, tr) : tr("权限快照无法读取，请检查权限、资源状态或策略规模。", "Check your permissions, resource status, or the size of the policy inventory.")} />}
     {view && <>
       <Typography.Text type="secondary">{tr("读取时间", "Read at")} {formatDateTime(view.read_at)} · {view.dialect}</Typography.Text>
+      <Alert type="info" showIcon message={tr("接入核对 · 仅配置推断", "Connection review · Configuration only")} description={<Space direction="vertical">
+        <span>{tr("租户", "Tenant")} {tenantID || "—"} · Agent {view.agent_id} · {tr("数据源", "Data source")} {view.datasource_id}</span>
+        <span>{tr("先核对身份关联和受信应用，再比较两个服务的岗位组映射。问数侧人员关联需由问数管理员独立查看。", "Check identity and trusted applications, then compare role mappings between two services. Only Q&A administrators review Q&A directory links.")}</span>
+        <span>{tr("逐表检查列授权和行限制。请用测试账号实测，并在权限验收中记录结果。", "Check column grants and row restrictions per table. Use a test account and record results in Access review.")}</span>
+        <Space wrap>
+          {permissions.includes("role.manage") && <Link to="/roles">{tr("角色映射核对", "Review roles")}</Link>}
+          {permissions.includes("strategy.manage") && <Link to="/policies">{tr("核对表列与行策略", "Review table, column and row policies")}</Link>}
+          {permissions.includes("audit.view") && <Link to={"/audit?agent_id=" + encodeURIComponent(view.agent_id)}>{tr("按 Agent 核对执行审计", "Review execution audits by agent")}</Link>}
+        </Space>
+      </Space>} />
       <MCPIdentityCard review={view.mcp_identity} locale={locale} dialect={view.dialect} readAt={view.read_at} />
       <MCPComparisonCard key={view.read_at} snapshot={view} permissions={permissions} locale={locale} />
       {byTable && view.table_match ? <TablePolicyReview match={view.table_match} policies={view.policies} tr={tr} /> :

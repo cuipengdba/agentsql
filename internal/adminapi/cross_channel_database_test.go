@@ -168,6 +168,7 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 		event, ok := s.channelAudits(t, ctx)[id]
 		require.True(t, ok)
 		require.Equal(t, "allow", event.Decision)
+		require.True(t, reviewCandidate(event, s.binding.TenantID, database, accessreport.Record{At: time.Now().UTC(), AuditID: id, Outcome: "allow"}))
 		require.Equal(t, &rowCount, event.RowsReturned)
 		require.ElementsMatch(t, want, ids)
 		observed = append(observed, accessreport.Record{Case: 1, Channel: channel, Phase: phase, Outcome: "allow", AuditID: id, Scope: accessreport.Scope(ids), At: time.Now().UTC()})
@@ -278,5 +279,27 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	result, err := accessreport.Compare(database, expected, observed)
 	require.NoError(t, err)
 	require.True(t, result.Passed)
+	// Send the same measured records through the operator's strict intake.
+	f := newAdminFixture(t)
+	token := taskGrantTestToken(t, f, rbac.DefaultTenantID, "isolated-review", []string{rbac.PermissionDatasourceManage, rbac.PermissionStrategyManage, rbac.PermissionRoleManage, rbac.PermissionUserManage})
+	files, err := json.Marshal([]any{map[string]any{"database": database, "records": expected}, map[string]any{"database": database, "records": observed}})
+	require.NoError(t, err)
+	status, body := f.request("POST", "/api/v1/access-reviews/compare", token, string(files))
+	require.Equal(t, 200, status)
+	var reply struct {
+		Data struct {
+			Passed  bool
+			Records []reviewRow
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &reply))
+	require.True(t, reply.Data.Passed)
+	require.Len(t, reply.Data.Records, len(observed))
+	for i, r := range reply.Data.Records {
+		got := r.Check
+		got.Record.AuditID = r.AuditID
+		require.Equal(t, result.Checks[i], got)
+	}
+	t.Logf("ACCESS_REVIEW_HTTP=PASS database=%s observations=%d preflight_model_calls=0", database, len(observed))
 	t.Logf("CROSS_CHANNEL=PASS database=%s records=%d distinct_allow_audits=%d same_employee=true", database, len(observed), len(used))
 }

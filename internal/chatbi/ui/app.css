@@ -122,3 +122,13 @@
   #source-import .file-compose input{flex-basis:120px}
   .import-sheet{padding:10px}
 }
+
+.check-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end}
+.check-actions button,#readiness button,#ask-support button{font-size:.83rem;padding:.4rem .65rem;white-space:nowrap}
+#readiness,#ask-support{padding:.8rem 1rem;border-radius:12px;border:1px solid var(--line);margin:.5rem 0;max-height:32vh;overflow:auto;font-size:.9rem}
+#readiness dl{display:grid;grid-template-columns:minmax(5em,1fr) 2fr;gap:.4rem}
+#readiness dd{margin:0;overflow-wrap:anywhere}
+#readiness .check-note{font-weight:650}
+#readiness small{display:block;margin-bottom:.5rem}
+#ask-support input{max-width:28rem;font:inherit;margin:.45rem .4rem .45rem 0}
+#ask-support summary{cursor:pointer}
