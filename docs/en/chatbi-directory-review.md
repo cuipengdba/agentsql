@@ -20,3 +20,5 @@ Select Check suspension. Only a unanimous disabled status across all linked sour
 
 - Check mappings before proceeding if names coincide, several accounts identify the same person, bindings change or the directory is unavailable. Other unlinked personal bindings must also return status to rule out duplicate ownership.
 - Preview again if the review expires or the person changes. If no receipt arrives, refresh Users and check account status and the management audit before deciding whether to retry.
+
+[Chinese](../chatbi-directory-review.md) · [Batch operations and recovery](CHATBI-DIRECTORY.md)

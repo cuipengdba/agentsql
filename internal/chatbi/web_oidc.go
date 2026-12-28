@@ -111,17 +111,6 @@ func webExpiryBucket(t int64) string {
 	return hex.EncodeToString(raw[:])
 }
 
-// Bound abandoned credentials without scanning account or chat records.
-// The kind + expiration prefix uses the existing primary-key index.
-func (s *Store) pruneWebSessions(ctx context.Context, now int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE rowid IN
-  (SELECT rowid FROM chatbi_objects WHERE kind=? AND scope<=? ORDER BY scope LIMIT 64)`, webSessionKind, webExpiryBucket(now))
-	if err != nil {
-		return ErrUnavailable
-	}
-	return nil
-}
-
 func (i *Identity) webConfigDigest() string {
 	if i == nil || i.directoryGateway == nil || len(i.signingKey) < 32 || i.webOIDCClientID == "" || len(i.webOIDCCallback) > 1024 {
 		return ""

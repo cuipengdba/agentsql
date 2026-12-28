@@ -12,7 +12,7 @@ Teams using Q&A can also [link gateway account status](CHATBI-DIRECTORY.md). Lin
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · The default delegation format remains available. Opt-in JWTs last at most five minutes. The gateway keeps the private key and checks authorization online.
 
-[Configure services, users and headers](mcp-hub.md) · Includes a backend reference adapter and isolated tests. Verify each service audience and credentials before deployment. Customer MOVO installations require separate integration testing.
+[v8.19.0 · Configure enterprise sign-in and personal bindings](chatbi-web-sso.md) · Web sign-in respects existing permissions on personal connections. Compare row counts across employees on an authorized MySQL or PostgreSQL test table. Sign-in grants no additional table, column or row access and issues no MCP credentials.
 
 ## Start with an orders table
 
