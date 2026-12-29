@@ -245,7 +245,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	}
 	system += " Use only columns listed for each referenced table. Preserve text filter values supplied in the question, including their original language, unless the supplied business vocabulary explicitly maps them to a stored value."
 	if dialect == "pg" {
-		system += " MANDATORY PostgreSQL syntax: every aggregate call must have the pg_catalog prefix, including pg_catalog.sum, pg_catalog.count, pg_catalog.avg, pg_catalog.min and pg_catalog.max. Bare SUM, COUNT or other unqualified function calls are not accepted. For example: SELECT region, pg_catalog.sum(amount) AS total_amount FROM public.sales GROUP BY region ORDER BY total_amount DESC LIMIT 3. Check this requirement before returning the JSON."
+		system += " MANDATORY PostgreSQL syntax: every aggregate call must have the pg_catalog prefix, including pg_catalog.sum, pg_catalog.count, pg_catalog.avg, pg_catalog.min and pg_catalog.max. Bare SUM, COUNT or other unqualified function calls are not accepted. Check this requirement before returning the JSON."
 	}
 	if len(history) > 3 {
 		return SQLGeneration{}, ErrModel
@@ -298,6 +298,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	if !validTemperature {
 		return SQLGeneration{}, ErrModel
 	}
+	contextText += singleRelationPrompt(dialect, columns)
 	payload := map[string]any{"model": config.Model, "stream": false, "temperature": temperature, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": "Authorized schema:\n" + string(schema) + contextText + "\nCurrent question:\n" + question}}}
 	if config.EnableThinking != nil && modelSupplier(config) != 1 && modelSupplier(config) != 3 {
 		return SQLGeneration{}, ErrModel
@@ -404,4 +405,28 @@ func firstModelJSON(content string) string {
 		}
 	}
 	return ""
+}
+
+// Give small models the literal FROM target when the current prompt contains
+// exactly one table. This changes no generated SQL or gateway decision.
+func singleRelationPrompt(dialect string, columns []Column) string {
+	if len(columns) == 0 {
+		return ""
+	}
+	c := columns[0]
+	if !enterpriseIdentifier.MatchString(c.Schema) || !enterpriseIdentifier.MatchString(c.Table) {
+		return ""
+	}
+	for _, other := range columns[1:] {
+		if c.Schema != other.Schema || c.Table != other.Table {
+			return ""
+		}
+	}
+	target := c.Schema + "." + c.Table
+	count := "COUNT(*)"
+	if dialect == "pg" {
+		count = "pg_catalog.count(*)"
+	}
+	return "\nThe only visible table is " + target + ". Always write FROM " + target +
+		" (keep both parts). For a total row count use SELECT " + count + " AS total_rows FROM " + target + "."
 }
