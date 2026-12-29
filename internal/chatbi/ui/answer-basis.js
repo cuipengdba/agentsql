@@ -193,4 +193,3 @@ export function compareBasis(pair,en){
   const fields=en?['Version','Aggregation','Date field & range','Filters','Cache']:['版本','聚合','时间字段与范围','筛选','缓存'];
   return fields.map((name,i)=>({name,card:a[i],answer:b[i],different:a[i]!==b[i]}));
 }
-

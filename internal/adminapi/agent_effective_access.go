@@ -30,6 +30,7 @@ func (target accessTableTarget) valid() bool {
 }
 
 type agentAccessInventoryPolicy struct {
+	Revision      int64    `json:"revision,omitempty"`
 	ID            string   `json:"id"`
 	ObjectType    string   `json:"object_type"`
 	ObjectName    string   `json:"object_name"`

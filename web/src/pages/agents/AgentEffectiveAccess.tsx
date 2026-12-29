@@ -10,6 +10,7 @@ import { localeText, useLocaleStore } from "@/i18n/locale";
 
 import { formatDateTime, httpStatus } from "../config/utils";
 import { Link } from "react-router-dom";
+import { PermissionOrigin } from "./PermissionOrigin";
 import { MCPComparisonCard } from "./MCPComparisonCard";
 import { MCPIdentityCard } from "./MCPIdentityCard";
 import { matchesReviewTarget, parseTableTarget, TablePolicyReview, TableTargetInput, tableReviewError } from "./TablePolicyReview";
@@ -186,6 +187,7 @@ export function AgentEffectiveAccess({ agentID, permissions, tenantID }: { agent
         </Space>
       </Space>} />
       <MCPIdentityCard review={view.mcp_identity} locale={locale} dialect={view.dialect} readAt={view.read_at} />
+      <PermissionOrigin key={view.agent_id+"/"+view.datasource_id+"/"+view.read_at} view={view} permissions={permissions} locale={locale}/>
       <MCPComparisonCard key={view.read_at} snapshot={view} permissions={permissions} locale={locale} />
       {byTable && view.table_match ? <TablePolicyReview match={view.table_match} policies={view.policies} tr={tr} /> :
         sql.trim() && <Alert type="info" showIcon message={tr("预判只读 PostgreSQL 表策略。权限、脱敏、动态规则和审计由真实执行链确认。", "Preview checks PostgreSQL table policies. Runtime confirms permissions, masking, dynamic rules and audit.")} />}
