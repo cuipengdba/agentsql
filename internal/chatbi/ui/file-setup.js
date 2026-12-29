@@ -58,7 +58,7 @@ export function setupFileWorkspace({api,get:$,node,language,session,clearPreview
       check(text('托管 PostgreSQL','Managed PostgreSQL'),managed?
         (!state.binding?text('未授权','No grant'):!state.provisioner?text('配置不匹配','Config mismatch'):pg?.name||text('已绑定','Bound')):
         personal&&files.length?text('未使用','Not used'):choices.length?text(choices.length+' 个可选',choices.length+' available'):text('未绑定','Not bound'),managed?(ready?'ok':'warn'):''),
-      check(text('默认模型','Default model'),state.model?text('已配置','Configured'):text('未配置','Not configured'),state.model?'ok':'')
+      check(text('默认模型','Default model'),personal?text('不适用','Not applicable'):state.model?text('已配置','Configured'):text('未配置','Not configured'),personal||state.model?'ok':'')
     );
     setup.replaceChildren(checks);
     title.textContent=ready?(personal?text('个人文件','Personal files'):text('托管数据库','Managed database')):selectable?text('待初始化','Set up'):text('需检查','Check required');

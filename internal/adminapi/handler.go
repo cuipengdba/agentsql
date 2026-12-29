@@ -249,6 +249,7 @@ func NewHandler(deps Deps, logger zerolog.Logger) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/agents", handler.agentsCreate)
 	mux.HandleFunc("GET /api/v1/agents/{id}", handler.agentsGet)
 	mux.HandleFunc("POST /api/v1/agents/{id}/effective-access", handler.agentEffectiveAccess)
+	mux.HandleFunc("POST /api/v1/access-reviews/{mode}", handler.accessReview)
 	mux.HandleFunc("GET /api/v1/agents/{id}/mcp-comparison-options", handler.mcpComparisonOptions)
 	mux.HandleFunc("POST /api/v1/agents/{id}/mcp-comparison", handler.mcpComparison)
 	mux.HandleFunc("PUT /api/v1/agents/{id}", handler.agentsUpdate)
@@ -504,7 +505,7 @@ func requiredPermission(method, path string) (string, bool) {
 		return rbac.PermissionDatasourceManage, true
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/task-read-grants/") && strings.HasSuffix(path, "/revoke"):
 		return rbac.PermissionQueryExecute, true
-	case strings.HasPrefix(path, "/api/v1/policies"), strings.HasPrefix(path, "/api/v1/policy-bundles"), strings.HasPrefix(path, "/api/v1/data-tags"), strings.HasPrefix(path, "/api/v1/rules"),
+	case strings.HasPrefix(path, "/api/v1/access-reviews/"), strings.HasPrefix(path, "/api/v1/policies"), strings.HasPrefix(path, "/api/v1/policy-bundles"), strings.HasPrefix(path, "/api/v1/data-tags"), strings.HasPrefix(path, "/api/v1/rules"),
 		strings.HasPrefix(path, "/api/v1/task-read-grants"),
 		strings.HasPrefix(path, "/api/v1/mask_rules"), strings.HasPrefix(path, "/api/v1/redaction"),
 		strings.HasPrefix(path, "/api/v1/integrations"):

@@ -1,12 +1,13 @@
 # AgentSQL documentation
 
-The current release is **v8.20.0**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.0), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
+The current release is **v8.20.1**. See the [official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1), [three usage modes](PRODUCT_MODES.md), and [Agent Effective Access](v6.0.0-effective-access.md) for the current scope.
 
 **Language:** [English](README.md) | [Simplified Chinese](../README.md)
 
 | scene | current document |
 | --- | --- |
 | Native Q&A, independent MCP gateway, and combined use | [Three usage modes](PRODUCT_MODES.md) |
+| Connection checks and access review | [Open the illustrated review guide](access-review.md) |
 | Compare queries, restricted requests and revocation across three channels | [Generate and read an access report](access-report.md) · [Configure Q&A single sign-on](chatbi-web-sso.md) |
 | Install and complete the first controlled query | [Get started quickly](GETTING_STARTED.md) |
 | Inspect Agent permissions and preview a ceiling | [Effective Access Center](v6.0.0-effective-access.md) |
@@ -44,7 +45,7 @@ The current release is **v8.20.0**. See the [official release notes](https://git
 | Task-level temporary authorization | [Temporary read-only authorization](task-read-grants.md) |
 | Architecture and Security Contracts | [Engineering Specifications](SPEC.md), [Safety Policy](../../SECURITY.en.md) |
 | Issuance and signature verification | [ delivery process ](RELEASE_ROUTINE.md), [ issuance process ](RELEASE_PROCESS.md), [ asset list ](RELEASE_ASSETS.md) |
-| Current release scope | [v8.20.0 official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.0), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
+| Current release scope | [v8.20.1 official release notes](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1), [Three-mode delivery verification](v5.20.0-delivery-baseline.md), [Roadmap](../../ROADMAP.en.md) |
 
 The English version is compared section by section with the same Chinese source document, retaining executable examples and historical evidence, without replacing the full text with an abstract. The operation and maintenance entrance of the current version is `OPERATIONS.md`.
 

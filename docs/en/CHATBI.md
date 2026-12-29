@@ -12,6 +12,8 @@ AgentSQL provides its own Q&A workspace, Go service, and model orchestration. Th
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
+[v8.20.1 · Open the illustrated review guide](access-review.md) · Check sources, gateway and model configuration when Q&A fails. Give support a reference. After a role change, compare visible orders and revoked access across Q&A, MCP and BI against one plan.
+
 [v8.20.0 · Generate and read an access report](access-report.md) · Use synthetic orders to record initial Q&A queries, restricted requests and revocation. When the plan allows the first query, also reopen history before and after revocation. Match these observations to the same case number in MCP and BI.
 
 ## Installation and startup

@@ -102,6 +102,14 @@ func index(rows []Record, actual bool) (map[key]Record, int, error) {
 	return entries, n, nil
 }
 
+func requiredPhase(channel, phase string, first Record) bool {
+	return (phase != "reopen" && phase != "revoked_reopen") || (channel != "mcp" && first.Outcome == "allow")
+}
+
+func reopenMatches(phase string, first, want Record) bool {
+	return phase != "reopen" || (want.Outcome == first.Outcome && want.Scope == first.Scope)
+}
+
 // Compare returns an error for ambiguous input, and a failing report for
 // valid evidence that differs from the plan. Input order is immaterial.
 func Compare(database string, expected, observed []Record) (Report, error) {
@@ -126,13 +134,13 @@ func Compare(database string, expected, observed []Record) (Report, error) {
 				different = true
 			}
 			for _, phase := range phases {
-				if (phase == "reopen" || phase == "revoked_reopen") && (channel == "mcp" || first.Outcome != "allow") {
+				if !requiredPhase(channel, phase, first) {
 					continue
 				}
 				k := key{who, channel, phase}
 				want, ok := plan[k]
 				got, found := events[k]
-				if !ok || !found || (phase == "reopen" && (want.Outcome != first.Outcome || want.Scope != first.Scope)) {
+				if !ok || !found || !reopenMatches(phase, first, want) {
 					return Report{}, invalid
 				}
 				if phase == "revoked" || phase == "revoked_reopen" {

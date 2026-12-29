@@ -2,6 +2,12 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.20.1]
+
+- Check sources, gateway and model configuration when Q&A fails. Give support a reference. After a role change, compare visible orders and revoked access across Q&A, MCP and BI against one plan.
+- Review the connection in Agent Access Center. Choose a new hire, transfer or departure preset. Collect synthetic observations per database, review audits, compare rounds and export Chinese printable reports or JSON. Preflight skips inference. Access review cannot change grants.
+- [Open the illustrated review guide](docs/en/access-review.md)
+
 ## [v8.20.0]
 
 - An employee can read orders in Q&A. Which orders should they see in BI? Record synthetic order queries, restricted requests and revocation checks across Q&A, MCP and BI. The offline report separates planned differences from unexpected access, unexpected denials, mismatched order sets and unverified checks.

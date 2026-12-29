@@ -10,9 +10,13 @@ AgentSQL combines an independent AI data Q&A agent and an independent MCP Server
 
 Default rejection is the prerequisite for each database adaptation. Connection or PG protocol compatibility does not equate to full production support, nor does it automatically qualify for PostgreSQL B2 column-level authorization or B5 cross-request transaction capabilities. Re-verification is required after changes to the vendor version, compatibility mode, driver, licensing, and deployment topology.
 
+## v8.20.1 · Connection checks and access review
+
+The current release is v8.20.1. Check sources, gateway and model configuration when Q&A fails. Give support a reference. After a role change, compare visible orders and revoked access across Q&A, MCP and BI against one plan. Review the connection in Agent Access Center. Choose a new hire, transfer or departure preset. Collect synthetic observations per database, review audits, compare rounds and export Chinese printable reports or JSON. Preflight skips inference. Access review cannot change grants. [Open the illustrated review guide](docs/en/access-review.md)
+
 ## Features and acceptance criteria for v8.11.0 through v8.20.0
 
-The current release is v8.20.0. Compare expected permissions with observations from Q&A, MCP and BI offline. The table lists features and acceptance criteria for these ten releases. Consult each version’s notes and records for results in specific environments.
+The table preserves the scope and acceptance criteria for these ten versions.
 
 | Version | Feature | Acceptance criteria |
 | --- | --- | --- |
