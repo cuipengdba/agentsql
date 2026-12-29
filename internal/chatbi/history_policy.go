@@ -121,6 +121,7 @@ func redactStaleRecord(record *Record) {
 	record.SQL = ""
 	record.SQLAnswer = ""
 	record.Metric = nil
+	record.Basis = nil
 	record.Chart = ""
 	record.Analysis = ""
 	record.PredictText = ""

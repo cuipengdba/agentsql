@@ -21,6 +21,7 @@ import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
 import { addMetricReviewLabels } from './metric-review.js';
 import { setupManagedMetrics } from './managed-metrics.js';
+import { questionReview, metricCalendar, renderBasis, compareBasis } from './answer-basis.js';
 import { addMetricIntentLabels, setupMetricIntent } from './metric-intent.js';
 
 const apiRoot = new URL('../api/v1', import.meta.url).pathname;
@@ -354,7 +355,7 @@ const firstQuery=setupFirstQuery({get:$,node,api,language:()=>lang,session:()=>t
 const preflight=setupPreflight({get:$,api,node,resetGuide:firstQuery.clear,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 const filePanel=setupFileWorkspace({api,node,get:$,language:()=>lang,clearPreview:clearImportStage,
   session:()=>token&&isAdmin&&sourceVisible&&!$('workspace').hidden?token:''});
-const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
+const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication,compareBasis,prepareMetric});
 let keyMetricSessionReady=false;
 const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
   workspace:()=>$('account-workspace').value,
@@ -409,6 +410,7 @@ function showMetricQuestions(){
   list.replaceChildren();
   const chosen=$('question-metric').selectedOptions[0];
   const metric=availableMetrics.get(chosen?.value);
+  metricIntent.draw(metric);
   if(metric && chosen.dataset.version===String(metric.version)){
     for(const question of metric.verified_questions || []){
       if(typeof question!=='string')continue;
@@ -460,6 +462,28 @@ async function loadSuggestions(){
     }
     $('suggestions').hidden=!$('suggestion-list').childElementCount;
   }catch{ /* Suggestions are optional; authorization failures never expose stale items. */ }
+}
+metricIntent.setReview(
+  questionReview({get:$,node,language:()=>lang,api,library:()=>knowledge.pick(),status,changed:()=>status(t('metricIntentChanged'),true)}),
+  metricCalendar({get:$,node,language:()=>lang,invalidate:metricIntent.invalidate})
+);
+async function prepareMetric({source,card}){
+  if(controller||!token)return;
+  const sourceID=String(source),owner=token;
+  if(!Array.from($('datasource').options).some(o=>o.value===sourceID)){status(t('metricIntentChanged'),true);return;}
+  if($('question').value&&!confirm(lang==='en'?'Replace your draft?':'替换当前草稿？'))return;
+  clearConversation();showQA();$('question').value='';$('datasource').value=sourceID;
+  const epoch=conversationEpoch;
+  await loadMetrics();
+  if(token!==owner||epoch!==conversationEpoch||$('datasource').value!==sourceID||controller||$('question').value)return;
+  const item=availableMetrics.get(String(card.id));
+  if(item?.version!==card.version||card.window&&!item.calendar_columns?.includes(card.window.column)||knowledge.pick()){
+    status(t('metricIntentChanged'),true);return;
+  }
+  $('question-metric').value=String(card.id);
+  showMetricQuestions();metricIntent.draw(item,card.window);
+  $('question').value=item.name;$('question').focus();
+  status(lang==='en'?'Review these conditions before sending.':'已带入看板口径，请核对后发送。');
 }
 function renderHistory(){
   const nav=$('history');nav.replaceChildren();
@@ -593,6 +617,7 @@ function show(chat){
     else if(!record.finish){answer.append(node('p',t('unfinished')));}
     else if(record.data){
       const data=record.data;
+      answer.append(renderBasis(record,node,lang==='en'));
       if(record.sql?.startsWith('SELECT 1 AS agentsql_visible_row FROM agentsql_files.')&&data.fields?.length===1&&data.fields[0]==='total'){
         answer.append(node('p',t('fileCountMethod'),'audit'));
       }
@@ -2248,7 +2273,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     }
     const chatID=current;$('welcome').hidden=true;
     if(metric){
-      await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version},'POST',signal);
+      await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version,...(metric.window?{window:metric.window}:{})},'POST',signal);
     }else{
     const response=await fetch(apiRoot+'/chat/question',{method:'POST',headers:{'Content-Type':'application/json','X-SQLBOT-TOKEN':'Bearer '+requestToken},body:JSON.stringify({chat_id:chatID,question}),signal});
     reference=response.headers?.get('X-AgentSQL-Reference');

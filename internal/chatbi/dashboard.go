@@ -285,6 +285,9 @@ func (service *Service) dashboardView(ctx context.Context, p Principal, id strin
 		if err != nil {
 			return DashboardView{}, err
 		}
+		if !withData && record.SQL == "" {
+			return DashboardView{}, ErrNotFound
+		}
 		if record.Metric != nil {
 			if view.Metrics == nil {
 				view.Metrics = make(map[string]metricRecord)

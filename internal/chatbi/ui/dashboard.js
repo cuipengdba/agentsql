@@ -1,9 +1,63 @@
 import { setupBIScreen, canPresent } from './bi-screen.js';
 import { chartSeries, renderChart, pieAllowed } from './chart.js';
 
-export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScreenPublication }) {
+export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScreenPublication, compareBasis, prepareMetric }) {
   let active = false, selected = null, items = [], records = [], results = {}, activeTab = '', preview = false;
-  let metricVersions = {};
+  let metricVersions = {}, health = {};
+  const lastSuccess=new Map();
+  function diagnose(shell,card){
+    const state=health[card.id];
+    if(!state)return;
+    const en=document.documentElement.lang==='en';
+    const tr=(a,b)=>en?b:a;
+    const key=selected.id+'/'+selected.revision+'/'+card.id;
+    const statusText={
+      ok:tr('已刷新','Refreshed'),empty:tr('有效空集','No rows'),timeout:tr('刷新超时','Refresh timed out'),
+      restricted:tr('访问受限','Restricted'),changed:tr('配置已变化','Configuration changed'),
+      unavailable:tr('依赖不可用或未能确认授权','Dependency or access unavailable')
+    };
+    if(state.last_success)lastSuccess.set(key,state.last_success);
+    if(state.status==='restricted'||state.status==='changed')lastSuccess.delete(key);
+    const success=lastSuccess.get(key);
+    const time=at=>at?new Date(at).toLocaleString():tr('未知','Unknown');
+    shell.append(node('p',statusText[state.status]+' · '+tr('最后成功 ','Last success ')+time(success),'dashboard-note'));
+    shell.append(node('small',tr('本次取数 ','Retrieved ')+time(state.last_success)+tr(' · 业务数据截至时间未知',' · Business watermark unknown'),'dashboard-audit'));
+    const metric=metricVersions[card.id];
+    if(!metric||!compareBasis||!results[card.id])return;
+    const matches=records.filter(r=>r.metric?.id===metric.id);
+    if(!matches.length){shell.append(node('small',tr('打开同指标的问数对话后可核对口径。','Open a conversation with the same metric to compare.')));return;}
+    const options=node('select'),check=node('button',tr('核对口径','Compare definitions')),panel=node('div');
+    options.setAttribute('aria-label',tr('对照回答','Answer to compare'));
+    for(const r of matches){
+      const option=node('option','#'+r.id+' · '+new Date(r.create_time).toLocaleString());option.value=String(r.id);options.append(option);
+    }
+    let turn=0;
+    options.onchange=()=>{turn++;panel.replaceChildren();};
+    check.type='button';
+    check.onclick=async()=>{
+      const epoch=viewEpoch,id=selected.id,n=++turn;
+      const live=()=>current(epoch)&&n===turn&&shell.isConnected;
+      panel.replaceChildren();
+      try{
+        const pair=await api('/agentsql/dashboards/'+encodeURIComponent(id)+'/compare',{revision:selected.revision,card:card.id,answer:options.value});
+        if(!live())return;
+        const rows=compareBasis(pair,en);if(!rows)throw Error('scope');
+        panel.append(node('strong',tr('看板 → 问数','Board → Answer')));
+        for(const row of rows)panel.append(node('p',row.name+' · '+row.card+' → '+row.answer,row.different?'basis-change':'dashboard-note'));
+        const use=node('button',tr('带入看板条件','Use board settings'));use.type='button';
+        use.onclick=async()=>{
+          if(!live())return;
+          use.disabled=true;
+          try{
+            const currentPair=await api('/agentsql/dashboards/'+encodeURIComponent(id)+'/compare',{revision:selected.revision,card:card.id,answer:options.value});
+            if(live())await prepareMetric(currentPair);
+          }catch{if(live())forgetBoard(id);}
+        };
+        panel.append(use);
+      }catch{if(live())forgetBoard(id);}
+    };
+    shell.append(options,check,panel);
+  }
   const $ = get;
   let viewEpoch = 0, suspended = null;
   const current = epoch => active && epoch === viewEpoch;
@@ -172,7 +226,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
   function clearEditor() {
     ++viewEpoch;
     closeSharing();
-    selected = null; results = {}; metricVersions = {}; activeTab = ''; preview = false;
+    selected = null; results = {}; metricVersions = {}; health = {}; activeTab = ''; preview = false;
     $('dashboard-editor').hidden = true; $('dashboard-name').value = '';
     $('dashboard-cards').replaceChildren(); tabs.replaceChildren();
   }
@@ -255,8 +309,9 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
         shell.append(text);
       } else {
         const data = results[card.id];
-        if (!data) shell.append(node('p', t('dashboardPending'), 'dashboard-note'));
-        else {
+        diagnose(shell,card);
+        if (!data && !health[card.id]) shell.append(node('p', t('dashboardPending'), 'dashboard-note'));
+        else if(data) {
           const metric = metricVersions[card.id];
           if (metric) shell.append(node('p', `${t('metricVersion')} · ${metric.name} · v${metric.version}`, 'dashboard-note'));
           const series = chartSeries(data, card.chart_selection);
@@ -292,7 +347,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
     if (restore) activeTab = draft.tab;
     if (activeTab && !selected.tabs.some(tab => tab.id === activeTab)) activeTab = '';
     if (!activeTab && !selected.cards.some(card => !card.tab_id) && selected.tabs.length) activeTab = selected.tabs[0].id;
-    results = view.results || {}; metricVersions = view.metrics || {};
+    results = view.results || {}; metricVersions = view.metrics || {}; health=view.card_status||{};
     $('dashboard-name').value = restore ? draft.name : selected.name;
     $('dashboard-editor').hidden = false;
     renderList(); renderTabs(); renderCards(); status('');
@@ -303,7 +358,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
     const epoch = viewEpoch;
     status(t('reading'));
     try {
-      const view = await api('/agentsql/dashboards/' + encodeURIComponent(id));
+      const view = await api('/agentsql/dashboards/' + encodeURIComponent(id) + '?card_status=true');
       if (!current(epoch)) return false;
       if (view.id !== id) throw Error('dashboard');
       activeTab = tab;
@@ -418,6 +473,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
         return;
       }
     }
+    if(Object.values(health).some(state=>!['ok','empty'].includes(state.status))){status(t('failed'),true);return;}
     const config = {format:'agentsql-dashboard-v1', name:selected.name, tabs:selected.tabs, cards:selected.cards};
     const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], {type:'application/json'}));
     const link = node('a'); link.href = url; link.download = 'agentsql-dashboard.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -451,7 +507,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
     generate: (answers, id) => screen.fromChat(answers, id),
     setRecords(chat) {
       if (!chat) {
-        hidden(); suspended = null; listSearch.value = '';
+        lastSuccess.clear();hidden(); suspended = null; listSearch.value = '';
       } else screen.close();
       records = (chat?.records || []).filter(record => record.finish && !record.error && !record.action && record.sql);
       if (active) renderRecordChoices();

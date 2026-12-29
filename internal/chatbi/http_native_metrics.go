@@ -8,6 +8,7 @@ import (
 )
 
 type availableMetric struct {
+	CalendarColumns []string `json:"calendar_columns,omitempty"`
 	metricRecord
 	TimeScope         string   `json:"time_scope"`
 	Annual            bool     `json:"annual_dimension,omitempty"`
@@ -83,7 +84,8 @@ func (h *Handler) nativeAvailableMetrics(w http.ResponseWriter, r *http.Request,
 		}
 		if _, err := version.Definition.authorizedSQL(binding, columns); err == nil {
 			items = append(items, availableMetric{
-				metricRecord:      metricRecord{metricSelection{metric.ID, metric.Active}, version.Definition.Name},
+				metricRecord:      metricRecord{metricSelection: metricSelection{ID: metric.ID, Version: metric.Active}, Name: version.Definition.Name},
+				CalendarColumns:   version.Definition.calendarColumns(columns),
 				TimeScope:         mobileMetricScope,
 				Annual:            annualMetric(version.Definition),
 				Aggregation:       version.Definition.Aggregate,
@@ -214,10 +216,11 @@ func (h *Handler) nativeMetricActivate(w http.ResponseWriter, r *http.Request, p
 
 func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal, token string) {
 	var input struct {
-		Chat     ID     `json:"chat_id"`
-		Question string `json:"question"`
-		Version  int    `json:"version"`
-		Model    *ID    `json:"model_id,omitempty"`
+		Chat     ID            `json:"chat_id"`
+		Question string        `json:"question"`
+		Version  int           `json:"version"`
+		Model    *ID           `json:"model_id,omitempty"`
+		Window   *metricWindow `json:"window,omitempty"`
 	}
 	if !readBody(w, r, &input) {
 		return
@@ -237,8 +240,8 @@ func (h *Handler) nativeAsk(w http.ResponseWriter, r *http.Request, p Principal,
 			failure(w, ErrInvalidMetric)
 			return
 		}
-		selection = &metricSelection{ID: ID(id), Version: input.Version}
-	} else if input.Version != 0 {
+		selection = &metricSelection{ID: ID(id), Version: input.Version, Window: input.Window}
+	} else if input.Version != 0 || input.Window != nil {
 		failure(w, ErrInvalidMetric)
 		return
 	}

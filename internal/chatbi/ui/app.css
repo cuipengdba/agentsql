@@ -147,3 +147,15 @@
 .first-examples small{flex-basis:100%}
 .first-options button:last-child{margin-inline-start:auto}
 .first-examples button:last-child{font-weight:700;border-color:currentColor}
+
+#question-choices,.metric-calendar:not([hidden]),.metric-calendar>div:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+#question-choices{flex-direction:column;align-items:stretch;max-height:74vh;overflow:auto;flex-wrap:nowrap}
+#question-choices p,#question-choices label{overflow-wrap:anywhere}
+#question-choices select,.metric-calendar select{max-width:100%}
+.metric-calendar{margin-top:8px;font-size:.87rem}
+.metric-calendar label{display:grid;gap:4px;max-width:100%}
+.metric-calendar input{min-width:9em}
+.answer-basis{padding:10px 14px;margin:10px 0;border:1px solid var(--line);border-radius:10px;line-height:1.65;font-size:.91rem;overflow-wrap:anywhere}
+.answer-basis summary{cursor:pointer;font-weight:600}
+.basis-change{font-weight:650;border-inline-start:3px solid currentColor;padding-inline-start:.65rem}
+

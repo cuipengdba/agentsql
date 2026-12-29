@@ -2,7 +2,7 @@
 export function addMetricIntentLabels(copy) {
   Object.assign(copy['zh-CN'], {
     metricIntentTitle: '确认本次计算口径',
-    metricIntentWarning: '问题与已验证问题不完全一致。按固定指标计算时，问题里额外的日期范围、筛选条件和分组不会生效。',
+    metricIntentWarning: '问题与已验证问题不完全一致。将按已发布定义和明确选择的日期计算，问题文字中的其他条件不会生效。',
     metricIntentQuestion: '你的问题',
     metricIntentMetric: '固定指标',
     metricIntentCancel: '取消',
@@ -13,7 +13,7 @@ export function addMetricIntentLabels(copy) {
   });
   Object.assign(copy.en, {
     metricIntentTitle: 'Choose how to calculate this answer',
-    metricIntentWarning: 'This wording does not match a verified question. The fixed metric ignores any extra date ranges, filters or grouping in your question.',
+    metricIntentWarning: 'This wording does not match a verified question. Only the published definition and explicitly selected dates apply. Extra conditions in the text do not apply.',
     metricIntentQuestion: 'Your question',
     metricIntentMetric: 'Fixed metric',
     metricIntentCancel: 'Cancel',
@@ -29,7 +29,7 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
   const picker = $('question-metric');
   const input = $('question');
   let pending = null;
-  let inputEpoch = 0;
+  let inputEpoch = 0, clarify, calendar;
 
   function close() {
     pending = null;
@@ -40,6 +40,7 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
 
   function invalidate() {
     inputEpoch++;
+    clarify?.clear();
     if (pending) close();
   }
 
@@ -53,10 +54,12 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
         String(item.id) !== id || !/^[1-9][0-9]{0,18}$/.test(id) ||
         !Number.isSafeInteger(item.version) || item.version < 1 || option.dataset.version !== String(item.version) ||
         typeof item.name !== 'string' || !item.name.trim())) return null;
+    const range=item?calendar?.read():undefined;
+    if(range===null)return null;
     return {
       ...context, inputEpoch, source, workspace: $('account-workspace').value,
       draft: input.value, question: input.value.trim(), item, option, metricName: item?.name,
-      metric: item ? {id, version: item.version} : null
+      metric: item ? {id, version: item.version, ...(range?{window:range}:{})} : null
     };
   }
 
@@ -67,7 +70,7 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
       now.workspace === review.workspace && now.source === review.source && now.token === review.token &&
       (!review.metric ? !now.metric : now.metricEpoch === review.metricEpoch && now.availableMetrics === review.availableMetrics &&
       now.item === review.item && now.metricName === review.metricName && now.option === review.option &&
-      now.metric?.id === review.metric.id && now.metric?.version === review.metric.version);
+      now.metric?.id === review.metric.id && now.metric?.version === review.metric.version && JSON.stringify(now.metric?.window)===JSON.stringify(review.metric.window));
   }
 
   function submit(send) {
@@ -75,13 +78,17 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
     const review = snapshot();
     if (!review) return status(t('metricIntentChanged'), true);
     if (review.controller || !review.token || !review.source || !sameInput(review)) return;
-    const execute = () => send({source: review.source, question: review.question,
+    const execute = (question=review.question) => send({source: review.source, question,
       draft: review.draft, metric: review.metric}, () => sameInput(review));
+    if (!review.metric && clarify) return clarify.check(review, () => {
+      const now = readContext();
+      return !now.controller && now.conversationEpoch === review.conversationEpoch && now.current === review.current && sameInput(review);
+    }, execute);
     // Exact, case-sensitive matches only. Never infer that an extra condition was understood.
     if (!review.metric || (Array.isArray(review.item.verified_questions) &&
         review.item.verified_questions.some(question => question === review.question))) return execute();
 
-    $('metric-intent-metric').textContent = review.item.name + ' · v' + review.metric.version;
+    $('metric-intent-metric').textContent = review.item.name + ' · v' + review.metric.version + (review.metric.window?' · '+review.metric.window.column+' ['+review.metric.window.start+', '+review.metric.window.end+')':'');
     $('metric-intent-question').textContent = review.question;
     pending = {review, execute};
     try {
@@ -123,5 +130,5 @@ export function setupMetricIntent({get: $, t, status, readContext, showMetricQue
   input.addEventListener('input', invalidate);
   picker.addEventListener('change', invalidate);
   $('datasource').addEventListener('change', invalidate);
-  return {submit, invalidate};
+  return {submit, invalidate, setReview(handler,dates){clarify=handler;calendar=dates;},draw(item,preset){calendar?.draw(item,preset);}};
 }

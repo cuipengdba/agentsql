@@ -58,7 +58,7 @@ test('reopening rechecks access before restoring a draft and never falls back to
   requests.shift().resolve([{id:a,name:a}]);await flush();
   assert.equal(get('dashboard-cards').children.length,0);
   const recheck=requests.shift();
-  assert.equal(recheck.url,'/agentsql/dashboards/'+a);
+  assert.equal(recheck.url,'/agentsql/dashboards/'+a+'?card_status=true');
   recheck.resolve(board(a));await again;
   assert.equal(get('dashboard-name').value,'unsaved');
   dashboard.hide();

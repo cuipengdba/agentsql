@@ -18,7 +18,7 @@ export function setupPreflight({get,node,api,session,admin,language,resetGuide})
     return b;
   }
   function failure(error,code,ref){
-    const id=String(ref||error.reference||error.failedID||'');
+    const id=String(ref||error.reference||'');
     const detail=node('details');
     detail.append(node('summary',tr('失败详情与排查编号','Failure details and reference')));
     const phases={
