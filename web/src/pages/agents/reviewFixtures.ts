@@ -126,7 +126,7 @@ export function delivery(report: Review, entries: Evidence, checked: Set<string>
       source:entries[key].source, audit_review: r.audit_id && r.status!=="unverified" && checked.has(key) ? "manual" : "unverified",
       change:delta?.[key] };
   });
-  return {version:"8.20.1", generated_at:new Date().toISOString(), database:report.database, cases:report.cases,
+  return {version:"8.20.2", generated_at:new Date().toISOString(), database:report.database, cases:report.cases,
     expected_differences:report.expected_differences, observations_match: report.passed, anomalies:report.anomalies,
     outstanding:rows.filter(r => r.audit_review==="unverified" || r.status!=="match" || r.change==="unverified").length, records:rows};
 }

@@ -144,3 +144,55 @@ func TestAccessBatchRequiresConsistentTargetAndCanonicalID(t *testing.T) {
 	_, err := b.Compare(now)
 	require.ErrorIs(t, err, ErrBaseline)
 }
+
+func TestAccessBatchFullScaleAndLegacyLimits(t *testing.T) {
+	plan, records := fixture()
+	for _, db := range []string{"mysql", "postgres"} {
+		var full []Record
+		receipt := Receipt{Format: ReceiptFormat, Database: db, Round: "first", Baseline: "grants"}
+		for n := 1; n <= 100; n++ {
+			for j, r := range records[:13] {
+				p := plan[j]
+				p.Case = n
+				full = append(full, p)
+				receipt.Records = append(receipt.Records, Observation{Case: n, Channel: r.Channel, Phase: r.Phase, Outcome: r.Outcome, Scope: r.Scope, At: r.At, AuditID: int64(9007199254740993 + len(full)), Agent: "fixture", Source: "db", Origin: "entry"})
+			}
+		}
+		receipt.Plan = PlanDigest(db, full)
+		slices.Reverse(receipt.Records)
+		b := Batch{Plan: encoded(t, map[string]any{"database": db, "records": full}), Round: receipt.Round, Baseline: receipt.Baseline, Files: []json.RawMessage{encoded(t, receipt)}}
+		now := records[0].At.Add(time.Minute)
+		start := time.Now()
+		report, err := b.Compare(now)
+		require.NoError(t, err)
+		require.True(t, report.Passed)
+		require.Equal(t, 1300, report.Matched)
+		t.Logf("BATCH_SCALE db=%s checks=%d bytes=%d elapsed=%v", db, report.Matched, len(b.Plan)+len(b.Files[0]), time.Since(start))
+		require.Less(t, len(b.Plan), MaxBytes)
+		exact := append(slices.Clone(b.Plan), []byte(strings.Repeat(" ", MaxBytes-len(b.Plan)))...)
+		_, _, err = Decode(exact, false)
+		require.NoError(t, err)
+		_, _, err = Decode(append(exact, ' '), false)
+		require.Error(t, err)
+		receipt.Records = append(receipt.Records, receipt.Records[0])
+		b.Files[0] = encoded(t, receipt)
+		_, err = b.Compare(now)
+		require.Error(t, err)
+	}
+}
+func TestAccessBatchErrorAndEqualSizeDifferentScope(t *testing.T) {
+	b, r, now := testBatch(t, "postgres")
+	r.Records[0].Scope = Scope([]int64{1, 3})
+	r.Records[1].Outcome = "error"
+	r.Records[1].Detail = "timeout"
+	b.Files = []json.RawMessage{encoded(t, r)}
+	report, err := b.Compare(now)
+	require.NoError(t, err)
+	require.False(t, report.Passed)
+	statuses := map[string]int{}
+	for _, entry := range report.Findings {
+		statuses[entry.Status]++
+	}
+	require.Equal(t, 1, statuses["scope_mismatch"])
+	require.Equal(t, 1, statuses["unverified"])
+}

@@ -54,7 +54,7 @@ func TestWebQAOIDCMySQL(t *testing.T) {
 	cfg := adminTestConfig(filepath.Join(t.TempDir(), "web-mysql.db"))
 	cfg.ColumnAuthorization = config.ColumnAuthorizationConfig{Enabled: true, InstanceID: "web-qa-mysql", MySQLSingleTableEnabled: true, MySQLTwoTableEnabled: true,
 		MySQLMetadataAccounts: map[string]config.MySQLMetadataAccount{ds.ID: {Username: "identity", PasswordEnv: meta}}}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	runWebQADatabase(t, ctx, cfg, ds, reader, "app", "scope_orders", 9)
 }
@@ -70,7 +70,7 @@ func TestWebQAOIDCPostgres(t *testing.T) {
 	}
 	port, err := strconv.Atoi(u.Port())
 	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	pg, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
@@ -108,23 +108,23 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	t.Helper()
 	// Independent identity stores keep a personal disconnect distinct from
 	// offboarding the underlying employee, on the same business fixture.
-	for _, name := range []string{"PersonalConnection", "CrossChannel", "SyntheticReceipts"} {
+	for _, name := range []string{"PersonalConnection", "CrossChannel", "SyntheticReceipts", "PrivateBI"} {
 		if !t.Run(name, func(t *testing.T) {
 			scenario := cfg
 			scenario.Store.SQLitePath = filepath.Join(t.TempDir(), "scenario.db")
 			relation := table
-			if name == "SyntheticReceipts" {
+			if name == "SyntheticReceipts" || name == "PrivateBI" {
 				relation = accessreport.FixtureTable
 				t.Setenv("AGENTSQL_SYNTHETIC_REVIEW", rbac.DefaultTenantID+"/web-reader/"+ds.ID)
 			}
-			runWebQAScenario(t, ctx, scenario, ds, password, schema, relation, rowCount, name != "PersonalConnection")
+			runWebQAScenario(t, ctx, scenario, ds, password, schema, relation, rowCount, name != "PersonalConnection", name == "PrivateBI")
 		}) {
 			return
 		}
 	}
 }
 
-func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds model.Datasource, password, schema, table string, rowCount int, cross bool) {
+func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds model.Datasource, password, schema, table string, rowCount int, cross, privateBI bool) {
 	t.Helper()
 	cfg.Defaults.QPSPerAgent = 100
 	cfg.MCP.Delegation.RequireHumanToken = true
@@ -330,7 +330,7 @@ func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	record, reopened := session.askAndReopen(t, rowCount)
 	require.Positive(t, modelCalls.Load())
 	if cross {
-		session.checkChannels(t, ctx, ds.DBType, rowCount, mcp, record, reopened)
+		session.checkChannels(t, ctx, ds.DBType, rowCount, mcp, record, reopened, privateBI)
 		return
 	}
 	calls := modelCalls.Load()

@@ -2,6 +2,16 @@
 
 **Language:** [English](CHANGELOG.en.md) | [Simplified Chinese](CHANGELOG.md)
 
+## [v8.20.2]
+
+[Illustrated guide](docs/en/qa-and-retests.md)
+
+- Distinguish personal Excel, managed Excel and databases. Reconcile sheet counts and suggest questions from visible fields.
+- Confirm ambiguous metrics, tables and dates. Inspect calculation details, diagnose individual dashboard cards and compare the same metric.
+- Look up a support reference for timings and guidance, recheck configuration and preview a sanitized text and JSON bundle.
+- Review permission origins, transfer scope and migration conflicts. Export a retest draft with independently defined expectations.
+- Capture synthetic order receipts in isolated environments. Check audit IDs in batches and separate duplicates, conflicts, expiry and gaps. Added offline `doctor access-batch`.
+
 ## [v8.20.1]
 
 - Check sources, gateway and model configuration when Q&A fails. Give support a reference. After a role change, compare visible orders and revoked access across Q&A, MCP and BI against one plan.

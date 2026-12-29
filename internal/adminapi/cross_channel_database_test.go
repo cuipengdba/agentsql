@@ -135,7 +135,7 @@ func (s webQATestSession) channelAudits(t *testing.T, ctx context.Context) map[i
 	return events
 }
 
-func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, database string, rowCount int, mcp crossChannelMCP, record chatbi.Record, reopened chatbi.QueryData) {
+func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, database string, rowCount int, mcp crossChannelMCP, record chatbi.Record, reopened chatbi.QueryData, privateBI bool) {
 	t.Helper()
 	// Expectations come solely from the two fixture seed scripts, independent
 	// of the order, count or contents returned through any of the channels.
@@ -148,11 +148,11 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	var expected, observed []accessreport.Record
 	for _, channel := range []string{"qa", "bi", "mcp"} {
 		for _, phase := range []string{"query", "restricted", "reopen", "revoked", "revoked_reopen"} {
-			if channel == "mcp" && strings.HasSuffix(phase, "reopen") {
+			if (channel == "mcp" || channel == "bi" && privateBI) && strings.HasSuffix(phase, "reopen") {
 				continue
 			}
 			item := accessreport.Record{Case: 1, Channel: channel, Phase: phase, Outcome: "deny"}
-			if phase == "query" || phase == "reopen" {
+			if (phase == "query" || phase == "reopen") && !(channel == "bi" && privateBI) {
 				item.Outcome = "allow"
 				item.Scope = scope
 			}
@@ -195,13 +195,34 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	require.NoError(t, json.Unmarshal(s.api("POST", "agentsql/dashboards", board, 200), &saved))
 	require.NotEmpty(t, saved.Data.ID)
 	boardPath := "agentsql/dashboards/" + saved.Data.ID
-	for _, phase := range []string{"query", "reopen"} {
-		var opened struct{ Data chatbi.DashboardView }
-		raw := s.api("GET", boardPath, nil, 200)
-		require.NoError(t, json.Unmarshal(raw, &opened))
-		require.Equal(t, saved.Data.ID, opened.Data.ID)
-		require.Len(t, opened.Data.Results, 1)
-		allowWeb("bi", phase, opened.Data.Results[cardID])
+	if privateBI {
+		// Verify the owner can open a real, unshared dashboard before testing
+		// that the independently authenticated employee cannot see it.
+		_, ownerToken, err := s.service.Identity.Login(ctx, "qa-admin", "Synthetic-QA-password-42")
+		require.NoError(t, err)
+		owner, err := s.service.Identity.Verify(ctx, ownerToken)
+		require.NoError(t, err)
+		require.NotEqual(t, s.person.User.ID, owner.User.ID)
+		private, err := s.service.SaveDashboard(ctx, owner, chatbi.Dashboard{Name: "Finance private", Cards: []chatbi.DashboardCard{{ID: "1", Kind: "text", Text: "HIDDEN_NOTE"}}})
+		require.NoError(t, err)
+		owned, err := s.service.Dashboard(ctx, owner, private.ID, true)
+		require.NoError(t, err)
+		require.Equal(t, "HIDDEN_NOTE", owned.Cards[0].Text)
+		boardPath = "agentsql/dashboards/" + private.ID
+		before := len(s.channelAudits(t, ctx))
+		refused := s.api("GET", boardPath, nil, 404)
+		require.NotContains(t, string(refused), "HIDDEN_NOTE")
+		require.Equal(t, before, len(s.channelAudits(t, ctx)))
+		observed = append(observed, accessreport.Record{Case: 1, Channel: "bi", Phase: "query", Outcome: "deny", At: time.Now().UTC()})
+	} else {
+		for _, phase := range []string{"query", "reopen"} {
+			var opened struct{ Data chatbi.DashboardView }
+			raw := s.api("GET", boardPath, nil, 200)
+			require.NoError(t, json.Unmarshal(raw, &opened))
+			require.Equal(t, saved.Data.ID, opened.Data.ID)
+			require.Len(t, opened.Data.Results, 1)
+			allowWeb("bi", phase, opened.Data.Results[cardID])
+		}
 	}
 	sql := "SELECT " + s.column + " FROM " + s.table
 	orders := mcp.read(t, sql, "allow")
@@ -255,7 +276,11 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	require.Equal(t, []string{"status"}, control.Result.Columns)
 	require.Len(t, control.Result.Rows, rowCount)
 	deny("qa", "restricted", deniedWeb("POST", "agentsql/chat/ask", input, 403))
-	deny("bi", "restricted", deniedWeb("GET", boardPath, nil, 403))
+	if privateBI {
+		deny("bi", "restricted", deniedWeb("GET", boardPath, nil, 404))
+	} else {
+		deny("bi", "restricted", deniedWeb("GET", boardPath, nil, 403))
+	}
 	deny("mcp", "restricted", func() int64 { return mcp.read(t, sql, "deny").AuditID })
 
 	// Restore the column before offboarding. A denial must not simply be
@@ -268,7 +293,9 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	deny("qa", "revoked", deniedWeb("POST", "agentsql/chat/ask", input, 401))
 	deny("qa", "revoked_reopen", deniedWeb("GET", "chat/"+string(record.Chat)+"/with_data", nil, 401))
 	deny("bi", "revoked", deniedWeb("GET", boardPath, nil, 401))
-	deny("bi", "revoked_reopen", deniedWeb("GET", boardPath, nil, 401))
+	if !privateBI {
+		deny("bi", "revoked_reopen", deniedWeb("GET", boardPath, nil, 401))
+	}
 	deny("mcp", "revoked", func() int64 {
 		reply := mcp(sql)
 		require.NoError(t, reply.err)
@@ -277,7 +304,7 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 		return 0
 	})
 	if s.column == accessreport.FixtureColumn {
-		s.checkSyntheticEvidence(t, ctx, database, expected, observed)
+		s.checkSyntheticEvidence(t, ctx, database, expected, observed, privateBI)
 	}
 	result, err := accessreport.Compare(database, expected, observed)
 	require.NoError(t, err)
@@ -309,7 +336,7 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 
 // Use actual audit events emitted by the three entry points. Revocation
 // before a query has no query audit and must stay unverified.
-func (s webQATestSession) checkSyntheticEvidence(t *testing.T, ctx context.Context, db string, expected, observed []accessreport.Record) {
+func (s webQATestSession) checkSyntheticEvidence(t *testing.T, ctx context.Context, db string, expected, observed []accessreport.Record, privateBI bool) {
 	t.Helper()
 	h := Handler{deps: Deps{Runtime: s.runtime}}
 	actor := rbac.Principal{TenantID: s.binding.TenantID, Permissions: []string{rbac.PermissionAuditView}}
@@ -343,7 +370,9 @@ func (s webQATestSession) checkSyntheticEvidence(t *testing.T, ctx context.Conte
 		batch.Files = append(batch.Files, raw)
 		captured[o.Channel+"/"+o.Phase] = true
 	}
-	for _, step := range []string{"qa/query", "bi/query", "mcp/query", "mcp/restricted"} {
+	require.Equal(t, !privateBI, captured["bi/query"])
+	require.Equal(t, map[bool]int{true: 11, false: 13}[privateBI], len(observed))
+	for _, step := range []string{"qa/query", "mcp/query", "mcp/restricted"} {
 		require.True(t, captured[step], step)
 	}
 	payload, err := json.Marshal(batch)
@@ -362,5 +391,5 @@ func (s webQATestSession) checkSyntheticEvidence(t *testing.T, ctx context.Conte
 		}
 		require.Equal(t, "matched", r.Audit)
 	}
-	t.Logf("SYNTHETIC_RECEIPTS=PASS database=%s collected=%d missing=%d channels=qa,mcp,bi partial_pass=false", db, len(batch.Files), len(expected)-len(batch.Files))
+	t.Logf("SYNTHETIC_RECEIPTS=PASS database=%s collected=%d missing=%d checks=%d private_bi=%v partial_pass=false", db, len(batch.Files), len(expected)-len(batch.Files), len(expected), privateBI)
 }
