@@ -37,6 +37,9 @@ func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := int64(accessreport.MaxBytes)
+	if mode == "batch" {
+		limit = accessreport.BatchMaxBytes
+	}
 	if mode == "compare" {
 		limit = 2*limit + 3
 	}
@@ -46,6 +49,10 @@ func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch mode {
+	case "capture":
+		h.captureReview(w, r, actor, raw)
+	case "batch":
+		h.batchReview(w, r, actor, raw)
 	case "evidence":
 		// Narrow the candidate set using the same tenant-scoped reader as Audit.
 		// Matching a reference is necessary, never sufficient for human review.
@@ -59,15 +66,13 @@ func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row := items[0]
-		lo, hi := row.At.Add(-time.Minute), row.At.Add(time.Minute)
-		tool := "query"
-		page, e := h.deps.Runtime.Store.AuditLogs().FilteredPage(r.Context(), model.AuditFilter{TimeStart: &lo, TimeEnd: &hi, MCPTool: &tool}, 1, 100)
+		page, e := h.deps.Runtime.Store.AuditLogs().FindReviewReferences(r.Context(), []int64{row.AuditID})
 		if e != nil {
 			h.internal(w, e)
 			return
 		}
 		found := false
-		for _, entry := range page.List {
+		for _, entry := range page {
 			if reviewCandidate(entry, actor.TenantID, db, row) {
 				found = true
 				break
@@ -84,7 +89,11 @@ func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 		for i, item := range records {
 			rows[i] = reviewRow{accessreport.Check{Record: item}, item.AuditID}
 		}
-		h.ok(w, map[string]any{"database": db, "records": rows})
+		reply := map[string]any{"database": db, "records": rows}
+		if mode == "plan" {
+			reply["plan_sha256"] = accessreport.PlanDigest(db, records)
+		}
+		h.ok(w, reply)
 	case "compare":
 		var files []json.RawMessage
 		if json.Unmarshal(raw, &files) != nil || len(files) != 2 {

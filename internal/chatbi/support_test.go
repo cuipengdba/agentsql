@@ -56,6 +56,8 @@ func TestSupportReferenceLookupAndIsolation(t *testing.T) {
 	require.Contains(t, a, `"category":"completed"`)
 	require.Contains(t, a, `"stage":"controlled_query"`)
 	require.Contains(t, a, `"stage":"model"`)
+	require.Contains(t, a, `"stage":"delivery"`)
+	require.NotContains(t, a, `"audit_id"`)
 	b := lookup(admin, second, 200)
 	require.Contains(t, b, `"category":"access_denied"`)
 	require.NotContains(t, b, `"stage":"controlled_query"`)

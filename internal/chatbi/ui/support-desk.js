@@ -7,7 +7,7 @@ const stages={
   authentication:['请求接入与认证','Request and authentication'],metadata:['可用表和字段','Metadata'],
   grounding:['业务语义与选表','Semantics and selection'],model:['模型生成','Model'],
   metric:['固定指标','Metric'],controlled_query:['受控网关查询（含数据库）','Gateway query incl. database'],
-  result_check:['结果复核','Result check']
+  delivery:['服务端写入响应','Server response write'],result_check:['结果复核','Result check']
 };
 const guidance={
   session_expired:['身份已失效。请本人重新登录后查历史。','Session expired. Sign in again and check history.'],
@@ -38,9 +38,13 @@ export function safeSupport(data,ref){
   return {format:'agentsql-support-v1',version:/^v?\d+\.\d+\.\d+$/.test(data.version)?data.version:'unknown',
     reference:'QA-'+ref,started:r.started,duration_ms:r.duration_ms,
     category:Object.hasOwn(guidance,r.category)?r.category:'unknown',steps,
-    database_ms:validMS(r.database_ms)?r.database_ms:null};
+    database_ms:validMS(r.database_ms)?r.database_ms:null,cache:['hit','miss','live'].includes(r.cache)?r.cache:'unknown'};
 }
 
+export function configSnapshot(c){
+  return {identity:'reviewer_only',source:c?.source==='ok',tables:c?.tables==='ok',gateway:c?.gateway==='ok',
+    model:['configured','key_optional'].includes(c?.model),mode:['personal','database','managed'].includes(c?.mode)?c.mode:'unknown'};
+}
 export function setupSupportDesk({node,get:$,language,api,session,admin}){
   const tr=(cn,en)=>language()==='en'?en:cn;
   const page=$('chat-settings'),root=node('details',undefined,'support-desk');
@@ -68,8 +72,10 @@ export function setupSupportDesk({node,get:$,language,api,session,admin}){
     const steps=record.steps.map(x=>tr(...stages[x.stage])+' · '+ms(x.duration_ms)+' · '+(x.status==='success'?tr('完成','Completed'):tr('未完成','Incomplete')));
     for(const entry of steps)timeline.append(node('li',entry));
     const db=tr('数据库耗时','Database duration')+' · '+(record.database_ms===null?tr('未提供','Unavailable'):ms(record.database_ms));
-    const lines=[record.reference+' · '+record.started+' · '+ms(record.duration_ms),...steps,db,tr(...advice)];
-    details.replaceChildren(node('strong',lines[0]),timeline,node('small',db),node('p',tr(...advice)));
+    const cached=record.cache==='hit'?tr('预览缓存命中，跳过业务库取数。','Preview cache hit. Business database read skipped.'):
+      record.cache==='miss'?tr('预览缓存未命中。','Preview cache miss.'):record.cache==='live'?tr('实时问数','Live query'):tr('缓存情况未知','Cache status unknown');
+    const lines=['AgentSQL '+record.version,record.reference+' · '+record.started+' · '+ms(record.duration_ms),...steps,db,cached,tr(...advice)];
+    details.replaceChildren(node('strong',lines[1]),timeline,node('small',db+' · '+cached),node('p',tr(...advice)));
     details.append(node('small',tr('仅显示已记录的步骤。缺少记录不能证明未执行。配置检查通过后，仍需由本人确认问数结果。','Only observed steps are listed. Missing events do not prove a query never ran. Recheck with the original user.')));
     const actions=node('div',undefined,'first-options');
     const target=advice[2]&&$(advice[2]);
@@ -80,10 +86,11 @@ export function setupSupportDesk({node,get:$,language,api,session,admin}){
       if(!source){recheck.textContent=tr('请先选择自己的数据源。','Select your own source first.');return;}
       const name=$('datasource').selectedOptions[0]?.textContent;
       if(!window.confirm(tr('仅检查你当前选择的数据源，不代表原用户，且不会重发问题。','Check only your currently selected source, not the original user. No resubmission.')+'\n'+name))return;
-      retest.disabled=true;
+      retest.disabled=true;snapshot=null;refresh();
       try{
         const c=await api('/agentsql/preflight/'+encodeURIComponent(source),undefined,'GET',request.signal);
         if(!active()||source!==$('datasource').value)return;
+        snapshot=configSnapshot(c);refresh();
         const tasks=[];
         if(c.source!=='ok'||c.tables!=='ok')tasks.push(tr('检查个人绑定和可查询表','Check personal binding and tables'));
         if(c.gateway!=='ok')tasks.push(tr('网关状态未确认','Gateway unconfirmed'));
@@ -94,14 +101,23 @@ export function setupSupportDesk({node,get:$,language,api,session,admin}){
     });
     const recheck=node('p');
     const preview=node('details'),label=node('summary',tr('预览脱敏支持包','Preview sanitized bundle'));
-    const pack=JSON.stringify(record,null,2);
-    preview.append(label,node('pre',lines.join('\n')+'\n\n'+pack));
+    let pack,text,snapshot=null;
+    const contents=node('pre');
+    const refresh=()=>{
+      pack=JSON.stringify({...record,configuration:snapshot},null,2);
+      const config=snapshot?['管理员当前配置复查（不代表原用户）',...['source','tables','gateway','model'].map((k,i)=>
+        ['数据源','授权表','网关','模型'][i]+' · '+(snapshot[k]?'已确认':'未确认'))]:['未执行管理员配置复查'];
+      text=[...lines,...config].join('\n');
+      contents.textContent=text+'\n\n'+pack;
+      preview.open=false;
+    };
+    refresh();preview.append(label,contents);
     const save=(ext,content)=>{
       if(!active())return;
       const href=URL.createObjectURL(new Blob([content],{type:ext==='json'?'application/json':'text/plain;charset=utf-8'}));
       const link=node('a');link.href=href;link.download=record.reference+'.'+ext;link.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
     };
-    preview.append(button(tr('下载说明','Save text'),()=>save('txt',lines.join('\n'))),button(tr('下载 JSON','Save JSON'),()=>save('json',pack)));
+    preview.append(button(tr('下载说明','Save text'),()=>save('txt',text)),button(tr('下载 JSON','Save JSON'),()=>save('json',pack)));
     actions.append(retest);details.append(actions,recheck,preview);
   }
   field.oninput=()=>{epoch++;request?.abort();details.replaceChildren();find.disabled=false;};

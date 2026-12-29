@@ -1382,7 +1382,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		trace.Steps = append(trace.Steps, timer.evidence.Summary.Steps...)
 		trace.Steps = append(trace.Steps, executionStep{timer.stage, time.Since(timer.since).Milliseconds(), state})
 		if runErr == nil && record.Data != nil && record.Data.AuditID > 0 {
-			trace.AuditID = record.Data.AuditID
+			trace.Cache = "live"
 		}
 	}
 	finished := time.Now().UTC()
@@ -1453,6 +1453,9 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	}
 	if err := metricUnchanged(ctx); err != nil {
 		return Record{}, err
+	}
+	if p.EmbeddedApp == "" && record.Action == "" && record.Data != nil && record.Data.AuditID > 0 && record.SQL != "" {
+		record.Basis = currentBasis(&record)
 	}
 	return record, nil
 }

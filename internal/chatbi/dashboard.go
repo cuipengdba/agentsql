@@ -271,6 +271,7 @@ func (service *Service) dashboardView(ctx context.Context, p Principal, id strin
 		return DashboardView{}, ErrNotFound
 	}
 	item.Revision = revision
+	ctx = context.WithValue(ctx, fixtureCardKey{}, true)
 	view := DashboardView{Dashboard: item, Results: map[string]QueryData{}}
 	allCards, err := dashboardAllCards(item.Cards)
 	if err != nil {

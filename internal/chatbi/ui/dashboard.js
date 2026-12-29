@@ -206,13 +206,13 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
              !/^[1-9][0-9]{0,18}$/.test(String(data.audit_id)))throw Error('projection');
           const series=card.kind!=='table'&&chartSeries(data);
           shell.append(series&&['bar','line'].includes(card.kind)?renderChart(series,card.kind):renderTable(data));
-          shell.append(node('small',t('audit')+' #'+data.audit_id,'dashboard-audit'));
+          shell.append(node('small',t('audit')+' #'+(data.audit_reference??data.audit_id),'dashboard-audit'));
           sharedPanel.append(shell);continue;
         }
         const series = data && chartSeries(data, card.chart_selection);
         if (series && (card.kind !== 'pie' || pieAllowed(series))) {
           shell.append(renderChart(series, card.kind));
-          shell.append(node('small', `${t('audit')} #${data.audit_id}`, 'dashboard-audit'));
+          shell.append(node('small', `${t('audit')} #${data.audit_reference??data.audit_id}`, 'dashboard-audit'));
         } else shell.append(node('p', label('sharedUnavailable'), 'dashboard-note'));
         sharedPanel.append(shell);
       }
@@ -318,7 +318,7 @@ export function setupDashboard({ api, t, node, get, setupScreenLinks, setupScree
           if (card.kind === 'table') shell.append(renderTable(data));
           else if (series && (card.kind !== 'pie' || pieAllowed(series))) shell.append(renderChart(series, card.kind));
           else shell.append(node('p', t('dashboardNoChart'), 'dashboard-note'));
-          shell.append(node('small', `${t('audit')} #${data.audit_id}`, 'dashboard-audit'));
+          shell.append(node('small', `${t('audit')} #${data.audit_reference??data.audit_id}`, 'dashboard-audit'));
         }
       }
       list.append(shell);

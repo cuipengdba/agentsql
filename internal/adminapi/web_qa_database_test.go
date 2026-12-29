@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/accessreport"
 	"github.com/cuipengdba/agentsql/internal/authorizedexecute"
 	"github.com/cuipengdba/agentsql/internal/bootstrap"
 	"github.com/cuipengdba/agentsql/internal/chatbi"
@@ -80,7 +81,10 @@ CREATE SCHEMA qa_sso_fixture;
 CREATE TABLE qa_sso_fixture.orders(order_id bigint,status text,private_note text);
 INSERT INTO qa_sso_fixture.orders VALUES (101,'paid','HIDDEN_NOTE'),(102,'shipped','HIDDEN_NOTE');
 GRANT USAGE ON SCHEMA qa_sso_fixture TO qa_sso_reader;
-GRANT SELECT ON qa_sso_fixture.orders TO qa_sso_reader;`)
+GRANT SELECT ON qa_sso_fixture.orders TO qa_sso_reader;
+CREATE TABLE qa_sso_fixture.agentsql_access_fixture(fixture_order_id bigint primary key, status text);
+INSERT INTO qa_sso_fixture.agentsql_access_fixture SELECT order_id,status FROM qa_sso_fixture.orders;
+GRANT SELECT ON qa_sso_fixture.agentsql_access_fixture TO qa_sso_reader;`)
 	require.NoError(t, err)
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
@@ -104,11 +108,16 @@ func runWebQADatabase(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	t.Helper()
 	// Independent identity stores keep a personal disconnect distinct from
 	// offboarding the underlying employee, on the same business fixture.
-	for _, name := range []string{"PersonalConnection", "CrossChannel"} {
+	for _, name := range []string{"PersonalConnection", "CrossChannel", "SyntheticReceipts"} {
 		if !t.Run(name, func(t *testing.T) {
 			scenario := cfg
 			scenario.Store.SQLitePath = filepath.Join(t.TempDir(), "scenario.db")
-			runWebQAScenario(t, ctx, scenario, ds, password, schema, table, rowCount, name == "CrossChannel")
+			relation := table
+			if name == "SyntheticReceipts" {
+				relation = accessreport.FixtureTable
+				t.Setenv("AGENTSQL_SYNTHETIC_REVIEW", rbac.DefaultTenantID+"/web-reader/"+ds.ID)
+			}
+			runWebQAScenario(t, ctx, scenario, ds, password, schema, relation, rowCount, name != "PersonalConnection")
 		}) {
 			return
 		}
@@ -151,9 +160,12 @@ func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	_, err = db.Policies().Create(ctx, model.Policy{ID: "web-orders", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "table", ObjectName: full, Action: "allow"})
 	require.NoError(t, err)
 	columns := "order_id"
+	if table == accessreport.FixtureTable {
+		columns = accessreport.FixtureColumn
+	}
 	policy, err := db.Policies().Create(ctx, model.Policy{ID: "web-columns", AgentID: agent.ID, DatasourceID: ds.ID, ObjectType: "column", ObjectName: full, Action: "allow", Columns: &columns})
 	require.NoError(t, err)
-	sql := "SELECT order_id FROM " + full
+	sql := "SELECT " + columns + " FROM " + full
 	if dialect == "mysql" {
 		_, err = runtime.BindMySQLColumnPolicy(ctx, policy.ID, policy.Revision, schema, table, []bootstrap.MySQLColumnGrant{{Column: columns, Usage: "output"}, {Column: columns, Usage: "reference"}})
 	} else {
@@ -303,7 +315,7 @@ func runWebQAScenario(t *testing.T, ctx context.Context, cfg config.Config, ds m
 	require.Equal(t, member.Workspace, who.Workspace)
 
 	session := webQATestSession{
-		runtime: runtime, gateway: gateway, service: service, person: who, binding: binding, table: full,
+		runtime: runtime, gateway: gateway, service: service, person: who, binding: binding, table: full, column: columns,
 		api: func(method, path string, input any, want int) []byte {
 			t.Helper()
 			_, data := call(method, qaURL+"/api/v1/"+path, token, input, want)
@@ -336,6 +348,7 @@ type webQATestSession struct {
 	person  chatbi.Principal
 	binding store.SQLBotBinding
 	table   string
+	column  string
 	api     func(method, path string, input any, want int) []byte
 }
 
@@ -357,7 +370,7 @@ func (s webQATestSession) askAndReopen(t *testing.T, rowCount int) (chatbi.Recor
 	found := map[string]bool{}
 	for _, row := range data.Data {
 		require.Len(t, row, 1)
-		found[fmt.Sprint(row["order_id"])] = true
+		found[fmt.Sprint(row[s.column])] = true
 	}
 	for index := 0; index < rowCount; index++ {
 		require.True(t, found[strconv.Itoa(101+index)])

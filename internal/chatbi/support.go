@@ -18,11 +18,13 @@ type supportSummary struct {
 	Steps      []executionStep `json:"steps"`
 	Category   string          `json:"category"`
 	DatabaseMS *int64          `json:"database_ms,omitempty"`
-	AuditID    int64           `json:"audit_id,omitempty,string"`
+	Cache      string          `json:"cache,omitempty"`
 }
 type supportRun struct {
 	supportSummary
-	start time.Time
+	start              time.Time
+	writeTime          time.Duration
+	wrote, writeFailed bool
 }
 type supportKey struct{}
 
@@ -44,42 +46,6 @@ func supportObject(workspace, ref ID) objectKey {
 	return objectKey{"support-summary", string(workspace), "workspace", string(ref)}
 }
 
-// Keep a bounded encrypted history independent of the conversation and
-// permission snapshots. Revision is for pruning only. Check the sealed time
-// again at read time, including after a configuration change.
-func (s *Store) saveSupport(ctx context.Context, workspace ID, summary supportSummary, window time.Duration) error {
-	if window <= 0 || !workspace.Valid() || !summary.Reference.Valid() {
-		return ErrUnavailable
-	}
-	key := supportObject(workspace, summary.Reference)
-	body, err := s.seal(key, summary)
-	if err != nil {
-		return err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return ErrUnavailable
-	}
-	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,?,?)`, key.Kind, key.Scope, key.Owner, key.ID, summary.Started.UnixMilli(), body); err != nil {
-		return ErrUnavailable
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND
- (revision<=? OR id IN (SELECT id FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? ORDER BY revision DESC,id DESC LIMIT -1 OFFSET 1024))`,
-		key.Kind, key.Scope, key.Owner, time.Now().Add(-window).UnixMilli(), key.Kind, key.Scope, key.Owner); err != nil {
-		return ErrUnavailable
-	}
-	return tx.Commit()
-}
-func (s *Store) pruneSupport(ctx context.Context, window time.Duration) error {
-	if window <= 0 {
-		_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='support-summary'`)
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='support-summary' AND revision<=?`, time.Now().Add(-window).UnixMilli())
-	return err
-}
-
 // Preserve streaming capability and ResponseController unwrapping. The
 // status only supplies a fallback for requests without a classified error.
 type supportWriter struct {
@@ -97,6 +63,20 @@ func (w *supportWriter) classify(err error) {
 		code = "unknown"
 	}
 	w.run.Category = code
+}
+func (w *supportWriter) Write(p []byte) (int, error) {
+	start := time.Now()
+	n, err := w.ResponseWriter.Write(p)
+	w.run.writeTime += time.Since(start)
+	w.run.wrote = true
+	if err != nil || n != len(p) {
+		w.run.writeFailed = true
+		w.run.Category = "interrupted"
+	}
+	if w.run.Category == "" {
+		w.run.Category = "completed"
+	}
+	return n, err
 }
 func (w *supportWriter) WriteHeader(code int) {
 	if w.run.Category == "" {
@@ -132,6 +112,13 @@ func (h *Handler) withSupport(w http.ResponseWriter, r *http.Request, p Principa
 	}
 	next(out, r, p, token)
 	run.DurationMS = time.Since(run.start).Milliseconds()
+	if run.wrote && len(run.Steps) < 10 {
+		status := "success"
+		if run.writeFailed {
+			status = "failed"
+		}
+		run.Steps = append(run.Steps, executionStep{"delivery", run.writeTime.Milliseconds(), status})
+	}
 	if r.Context().Err() != nil {
 		writer.classify(r.Context().Err())
 	}

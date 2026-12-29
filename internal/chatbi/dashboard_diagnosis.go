@@ -63,6 +63,7 @@ func (s *Service) boardSnapshot(ctx context.Context, p Principal, id string) (Da
 // The native owner view permits partial results. Presentations, exports,
 // shares, embedded clients and mobile keep the stricter atomic contract.
 func (s *Service) dashboardHealth(ctx context.Context, p Principal, id string) (dashboardHealth, error) {
+	ctx = context.WithValue(ctx, fixtureCardKey{}, true)
 	board, cards, guard, err := s.boardSnapshot(ctx, p, id)
 	if err != nil {
 		return dashboardHealth{}, err

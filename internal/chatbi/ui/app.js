@@ -40,8 +40,8 @@ Object.assign(copy.en, {
   semanticNav:'Business semantics',semanticTitle:'Business semantics',semanticIntro:'Terms and SQL examples provide context for authorized Q&A; they never bypass current database permissions.',semanticAdd:'Add',terms:'Terms',examples:'SQL examples',search:'Search',termWord:'Term',description:'Description',aliases:'Aliases (comma separated)',termSources:'Limit to datasources (optional)',exampleQuestion:'Example question',exampleSQL:'Example SQL',exampleSource:'Datasource',enabled:'Enabled',disabled:'Disabled',save:'Save',formCancel:'Cancel',previous:'Previous',next:'Next',edit:'Edit',remove:'Delete',disable:'Disable',enable:'Enable',noSemantic:'No records yet',semanticSaved:'Saved',semanticDeleted:'Deleted',confirmDelete:'Delete this record?',items:'items',newTerm:'Add term',editTerm:'Edit term',newExample:'Add SQL example',editExample:'Edit SQL example',sourceRequired:'Configure an authorized datasource first.'
 });
 Object.assign(copy.en, {sourceNav:'Datasources',sourceTitle:'Datasources',sourceIntro:'Explore your currently authorized datasources, tables, and fields. Previews still run through the controlled gateway.',sourceEmpty:'No datasources are available',tableEmpty:'No visible tables',fieldEmpty:'No visible fields',previewEmpty:'No rows returned for this preview',previewTitle:'Preview (up to 100 rows)',sourceLoading:'Loading metadata under current permissions…'});
-Object.assign(copy['zh-CN'], {suggestions:'推荐问题',positioning:'AgentSQL 提供独立问数页面，也可作为现有 SQLBot 的数据库安全网关。可用范围以当前发布说明为准。',renameChat:'重命名',deleteChat:'删除',renamePrompt:'对话名称（最多 64 个字）',deletePrompt:'确定删除这个对话？',invalidChatName:'对话名称须为 1–64 个字。',searchChats:'搜索对话',noMatchingChats:'没有匹配的对话'});
-Object.assign(copy.en, {suggestions:'Suggested questions',positioning:'AgentSQL has its own Q&A interface and can also secure database access for an existing SQLBot deployment. See the current release notes for verified scope.',renameChat:'Rename',deleteChat:'Delete',renamePrompt:'Conversation name (up to 64 characters)',deletePrompt:'Delete this conversation?',invalidChatName:'The conversation name must be 1–64 characters.',searchChats:'Search conversations',noMatchingChats:'No matching conversations'});
+Object.assign(copy['zh-CN'], {suggestions:'推荐问题',positioning:'首次使用？选择个人 Excel、托管 Excel 或已授权的业务库，再点「首次问数」查看示例。',renameChat:'重命名',deleteChat:'删除',renamePrompt:'对话名称（最多 64 个字）',deletePrompt:'确定删除这个对话？',invalidChatName:'对话名称须为 1–64 个字。',searchChats:'搜索对话',noMatchingChats:'没有匹配的对话'});
+Object.assign(copy.en, {suggestions:'Suggested questions',positioning:'New here? Use First query to explore personal Excel files, managed Excel files or an authorized business database.',renameChat:'Rename',deleteChat:'Delete',renamePrompt:'Conversation name (up to 64 characters)',deletePrompt:'Delete this conversation?',invalidChatName:'The conversation name must be 1–64 characters.',searchChats:'Search conversations',noMatchingChats:'No matching conversations'});
 Object.assign(copy['zh-CN'], {chartTable:'表格',chartBar:'柱状图',chartLine:'折线图',chartPie:'饼图'});
 Object.assign(copy.en, {chartTable:'Table',chartBar:'Bar',chartLine:'Line',chartPie:'Pie'});
 Object.assign(copy['zh-CN'], {dashboardNav:'仪表板',dashboardTitle:'仪表板',dashboardIntro:'保存画布配置。每次打开都按当前权限重新查询并审计。',dashboardNew:'新建仪表板',dashboardName:'名称',dashboardAddText:'添加文字',dashboardAddChart:'添加当前对话结果',dashboardCardTitle:'卡片标题',dashboardText:'文字',dashboardChart:'图表',dashboardPending:'保存后按当前权限加载结果。',dashboardNoChart:'这份结果不能生成所选图表。',dashboardEmpty:'暂无仪表板',dashboardSaving:'正在保存…',dashboardSaved:'已保存，并重新按当前权限读取。',dashboardDeleted:'仪表板已删除。',dashboardConfirmDelete:'确定删除这个仪表板？'});
@@ -608,7 +608,7 @@ function show(chat){
       answer.append(node('strong',t(record.action==='analysis'?'analyze':'predict')));
       const content=record.action==='analysis'?record.analysis:record.predict_content;
       answer.append(node('p',content||t('narrativeStale'),'narrative-history'));
-      if(content&&record.data)answer.append(node('small',`${t('audit')} #${record.data.audit_id}`,'dashboard-audit'));
+      if(content&&record.data)answer.append(node('small',`${t('audit')} #${record.data.audit_reference??record.data.audit_id}`,'dashboard-audit'));
       turn.append(answer);$('conversation').append(turn);continue;
     }
     const turn=node('article',undefined,'turn');turn.append(node('div',record.question,'question-text'));
@@ -635,7 +635,7 @@ function show(chat){
           dashboard.addAnswerCard(record.id, configuration);
         }));
       }
-      answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_id}`,'audit'));
+      answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_reference??data.audit_id}`,'audit'));
       if (screenSource(record)) {
         const generate = node('button',lang === 'en' ? 'Generate BI screen' : '生成 BI 大屏','export-button bi-generate');
         generate.type = 'button';
@@ -656,7 +656,7 @@ function show(chat){
           try{const data=await api('/agentsql/record/'+encodeURIComponent(String(record.id))+'/'+kind);
             if(!answer.isConnected)return;
             const exact = data.method === 'authorized_result_exact_decimal';
-            result.replaceChildren(node('strong',t(kind==='analysis'?'analyze':'predict')),node('p',data.content),node('small',`${t('narrativeScope')}: ${data.analyzed_rows}/${data.total_rows} · ${t('audit')} #${data.audit_id} · ${t(exact?'narrativeExactMethod':'narrativeMethod')}`));
+            result.replaceChildren(node('strong',t(kind==='analysis'?'analyze':'predict')),node('p',data.content),node('small',`${t('narrativeScope')}: ${data.analyzed_rows}/${data.total_rows} · ${t('audit')} #${data.audit_reference??data.audit_id} · ${t(exact?'narrativeExactMethod':'narrativeMethod')}`));
             if(!exact) result.append(node('small',t('narrativeCaution')));
             if(kind==='predict'){
               try{

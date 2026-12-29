@@ -176,12 +176,12 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	}
 	allowWeb := func(channel, phase string, data chatbi.QueryData) {
 		t.Helper()
-		require.Equal(t, []string{"order_id"}, data.Fields)
+		require.Equal(t, []string{s.column}, data.Fields)
 		require.False(t, data.Truncated)
 		ids := make([]int64, 0, len(data.Data))
 		for _, row := range data.Data {
 			require.Len(t, row, 1)
-			id, err := strconv.ParseInt(fmt.Sprint(row["order_id"]), 10, 64)
+			id, err := strconv.ParseInt(fmt.Sprint(row[s.column]), 10, 64)
 			require.NoError(t, err)
 			ids = append(ids, id)
 		}
@@ -203,9 +203,9 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 		require.Len(t, opened.Data.Results, 1)
 		allowWeb("bi", phase, opened.Data.Results[cardID])
 	}
-	sql := "SELECT order_id FROM " + s.table
+	sql := "SELECT " + s.column + " FROM " + s.table
 	orders := mcp.read(t, sql, "allow")
-	require.Equal(t, []string{"order_id"}, orders.Result.Columns)
+	require.Equal(t, []string{s.column}, orders.Result.Columns)
 	ids := make([]int64, 0, len(orders.Result.Rows))
 	for _, row := range orders.Result.Rows {
 		require.Len(t, row, 1)
@@ -260,7 +260,7 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 
 	// Restore the column before offboarding. A denial must not simply be
 	// caused by the previous restriction still being in force.
-	s.setCrossChannelColumn(t, ctx, database, "order_id")
+	s.setCrossChannelColumn(t, ctx, database, s.column)
 	restored := mcp.read(t, sql, "allow")
 	require.ElementsMatch(t, orders.Result.Rows, restored.Result.Rows)
 	_, err := s.runtime.Store.OffboardExternalUser(ctx, s.binding.TenantID, s.binding.AgentSQLUserID, rbac.BootstrapUserID)
@@ -276,6 +276,9 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 		require.False(t, bytes.Contains(reply.body, []byte("order_id")))
 		return 0
 	})
+	if s.column == accessreport.FixtureColumn {
+		s.checkSyntheticEvidence(t, ctx, database, expected, observed)
+	}
 	result, err := accessreport.Compare(database, expected, observed)
 	require.NoError(t, err)
 	require.True(t, result.Passed)
@@ -302,4 +305,62 @@ func (s webQATestSession) checkChannels(t *testing.T, ctx context.Context, datab
 	}
 	t.Logf("ACCESS_REVIEW_HTTP=PASS database=%s observations=%d preflight_model_calls=0", database, len(observed))
 	t.Logf("CROSS_CHANNEL=PASS database=%s records=%d distinct_allow_audits=%d same_employee=true", database, len(observed), len(used))
+}
+
+// Use actual audit events emitted by the three entry points. Revocation
+// before a query has no query audit and must stay unverified.
+func (s webQATestSession) checkSyntheticEvidence(t *testing.T, ctx context.Context, db string, expected, observed []accessreport.Record) {
+	t.Helper()
+	h := Handler{deps: Deps{Runtime: s.runtime}}
+	actor := rbac.Principal{TenantID: s.binding.TenantID, Permissions: []string{rbac.PermissionAuditView}}
+	plan, err := json.Marshal(map[string]any{"database": db, "records": expected})
+	require.NoError(t, err)
+	batch := accessreport.Batch{Plan: plan, Round: "initial", Baseline: "isolated"}
+	digest := accessreport.PlanDigest(db, expected)
+	req := httptest.NewRequestWithContext(ctx, "POST", "/api/v1/access-reviews/capture", nil)
+	captured := map[string]bool{}
+	for _, o := range observed {
+		if o.AuditID <= 0 {
+			continue
+		}
+		body, err := json.Marshal(map[string]any{"plan_sha256": digest, "round": batch.Round, "baseline": batch.Baseline, "audit_id": strconv.FormatInt(o.AuditID, 10), "case": o.Case, "phase": o.Phase})
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		h.captureReview(w, req, actor, body)
+		require.Equalf(t, 200, w.Code, "capture %s/%s audit %d", o.Channel, o.Phase, o.AuditID)
+		var reply struct{ Data accessreport.Receipt }
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &reply))
+		require.True(t, reply.Data.ValidateCapture())
+		r := reply.Data.Records[0]
+		require.Equal(t, o.Channel, r.Channel)
+		require.Equal(t, o.Scope, r.Scope)
+		require.Equal(t, o.Outcome, r.Outcome)
+		require.Equal(t, o.AuditID, r.AuditID)
+		require.NotContains(t, w.Body.String(), "HIDDEN_NOTE")
+		require.NotContains(t, w.Body.String(), "SELECT ")
+		raw, err := json.Marshal(reply.Data)
+		require.NoError(t, err)
+		batch.Files = append(batch.Files, raw)
+		captured[o.Channel+"/"+o.Phase] = true
+	}
+	for _, step := range []string{"qa/query", "bi/query", "mcp/query", "mcp/restricted"} {
+		require.True(t, captured[step], step)
+	}
+	payload, err := json.Marshal(batch)
+	require.NoError(t, err)
+	w := httptest.NewRecorder()
+	h.batchReview(w, req, actor, payload)
+	require.Equal(t, 200, w.Code)
+	var report struct{ Data accessreport.BatchReport }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &report))
+	require.Equal(t, len(batch.Files), report.Data.Matched)
+	require.False(t, report.Data.Passed)
+	for _, r := range report.Data.Findings {
+		if r.Sample == nil {
+			require.Equal(t, "missing", r.Audit)
+			continue
+		}
+		require.Equal(t, "matched", r.Audit)
+	}
+	t.Logf("SYNTHETIC_RECEIPTS=PASS database=%s collected=%d missing=%d channels=qa,mcp,bi partial_pass=false", db, len(batch.Files), len(expected)-len(batch.Files))
 }

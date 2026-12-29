@@ -42,6 +42,7 @@ var (
 
 // Request is one protected SQL operation.
 type Request struct {
+	FixtureChannel      string `json:"-"`
 	APIKey              string
 	DatasourceID        string
 	SQL                 string

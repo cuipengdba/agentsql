@@ -151,6 +151,10 @@
 #question-choices,.metric-calendar:not([hidden]),.metric-calendar>div:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:12px}
 #question-choices{flex-direction:column;align-items:stretch;max-height:74vh;overflow:auto;flex-wrap:nowrap}
 #question-choices p,#question-choices label{overflow-wrap:anywhere}
+#question-choices label:not([hidden]){display:grid;gap:6px}
+#question-choices select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px}
+#first-guide .first-options{margin-bottom:.75rem}
+#first-guide .first-examples small{flex-basis:100%;margin:.35rem 0}
 #question-choices select,.metric-calendar select{max-width:100%}
 .metric-calendar{margin-top:8px;font-size:.87rem}
 .metric-calendar label{display:grid;gap:4px;max-width:100%}

@@ -22,3 +22,12 @@ test('support bundle projects only approved values and omits raw fields',async()
   assert.throws(()=>safeSupport({summary:{...summary,steps:[{...summary.steps[0],...invalid}]}},'21'));
  }
 });
+
+test('configuration recheck is scoped to the reviewer and uses a closed vocabulary',async()=>{
+ const {configSnapshot,safeSupport}=await moduleReady;
+ const check=configSnapshot({source:'ok',tables:'PRIVATE',gateway:'ok',model:'configured',mode:'PRIVATE',employee:'PRIVATE',host:'PRIVATE'});
+ assert.deepEqual(check,{identity:'reviewer_only',source:true,tables:false,gateway:true,model:true,mode:'unknown'});
+ const r={reference:'21',started:'2026-12-29T00:00:00Z',steps:[{stage:'delivery',duration_ms:1,status:'success'}],duration_ms:8,category:'completed',cache:'hit'};
+ assert.equal(safeSupport({summary:r},'21').cache,'hit');
+ assert.equal(safeSupport({summary:{...r,cache:'PRIVATE'}},'21').cache,'unknown');
+});
