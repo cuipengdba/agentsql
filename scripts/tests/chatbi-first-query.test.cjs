@@ -31,12 +31,12 @@ function element(tag,textContent=''){
    replaceChildren(...items){this.children=items;},setAttribute(){},addEventListener(){},focus(){},dispatchEvent(){}};
 }
 const find=(el,text)=>el.textContent.includes(text)?el:el.children.map(c=>find(c,text)).find(Boolean);
-async function fixture(){
+async function fixture(mode='managed'){
  const {setupFirstQuery}=await moduleReady;
  const els={};const get=id=>els[id]??=element('div');
  let sent=0,checks=0,authorized=true,admin=false,confirm=false;
  const api=async url=>{
-  if(url.includes('preflight'))return {source:'ok',gateway:'ok',tables:'ok',model:'configured'};
+  if(url.includes('preflight'))return {mode,source:'ok',gateway:'ok',tables:'ok',model:'configured'};
   if(url.includes('/tableList/'))return [{checked:true,table_name:'orders',id:11}];
   if(url.endsWith('/10/11')){checks++;return authorized?fields:[];}
   assert.fail(url);
@@ -65,4 +65,17 @@ test('clicking a suggestion fills only, and stale field responses cannot submit'
   if(kind==='workspace')g.get('account-workspace').value='2';else g.revoke();
   await trial.onclick();assert.equal(g.sent(),0);assert.equal(g.get('question').value,'');
  }
+});
+
+test('business trial requests one checked field and confirms before a model call',async()=>{
+ const f=await fixture('database');await f.go();
+ const trial=f.item('Try one column');await trial.onclick();assert.equal(f.sent(),0);
+ f.confirm();await trial.onclick();
+ assert.equal(f.sent(),1);assert.equal(f.checks(),2);
+ assert.equal(f.get('question').value,'List only region from orders, at most 20 rows');
+ const revoked=await fixture('database');await revoked.go();revoked.confirm();revoked.revoke();
+ await revoked.item('Try one column').onclick();assert.equal(revoked.sent(),0);
+ const {tableQuestions}=await moduleReady;
+ const example=tableQuestions('orders',[{...fields[0],checked:false},fields[1]],'zh-CN','database')[0];
+ assert.equal(example.question,'只列出「orders」表的「dt」列，最多 20 条');
 });

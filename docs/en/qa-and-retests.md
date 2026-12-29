@@ -16,7 +16,7 @@ Choose **New conversation → First query**. To count the rows in a table, start
 
 Before import, check the read, header, blank, anomalous and usable row counts on each sheet. Keep `0012` as text. Repeated IDs are retained. Correct duplicate headers and mixed types first. Confirm import after reviewing the preview and reconcile the final receipt.
 
-Examples use visible fields. Clicking an example fills the editor. The readiness check does not invoke inference. A trial count asks for confirmation and may incur model charges. Check pending approvals, interruptions and truncation separately from a valid empty result.
+Examples use visible fields. Clicking an example fills the editor. The readiness check does not invoke inference. For a business database, choose “Try one column” and check the table and field. The question requests up to 20 values. A column policy may deny aggregates such as a total count. For a managed file, choose “Try a row count”. Both require confirmation and may incur model charges. Check pending approvals, interruptions and truncation separately from a valid empty result.
 
 ![Suggested questions for authorized fields](../../website/public/assets/promo/guided-first-query-zh.png)
 

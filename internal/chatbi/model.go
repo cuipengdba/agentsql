@@ -298,7 +298,7 @@ func (model OpenAIModel) GenerateWithDescriptions(ctx context.Context, config Mo
 	if !validTemperature {
 		return SQLGeneration{}, ErrModel
 	}
-	contextText += singleRelationPrompt(dialect, columns)
+	contextText += singleRelationPrompt(columns)
 	payload := map[string]any{"model": config.Model, "stream": false, "temperature": temperature, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": "Authorized schema:\n" + string(schema) + contextText + "\nCurrent question:\n" + question}}}
 	if config.EnableThinking != nil && modelSupplier(config) != 1 && modelSupplier(config) != 3 {
 		return SQLGeneration{}, ErrModel
@@ -409,7 +409,7 @@ func firstModelJSON(content string) string {
 
 // Give small models the literal FROM target when the current prompt contains
 // exactly one table. This changes no generated SQL or gateway decision.
-func singleRelationPrompt(dialect string, columns []Column) string {
+func singleRelationPrompt(columns []Column) string {
 	if len(columns) == 0 {
 		return ""
 	}
@@ -423,10 +423,10 @@ func singleRelationPrompt(dialect string, columns []Column) string {
 		}
 	}
 	target := c.Schema + "." + c.Table
-	count := "COUNT(*)"
-	if dialect == "pg" {
-		count = "pg_catalog.count(*)"
+	hint := "\nThe only visible table is " + target + ". Always write FROM " + target +
+		" (keep both parts)."
+	if len(columns) == 1 && enterpriseIdentifier.MatchString(c.Name) {
+		hint += " The only visible column is " + c.Name + "."
 	}
-	return "\nThe only visible table is " + target + ". Always write FROM " + target +
-		" (keep both parts). For a total row count use SELECT " + count + " AS total_rows FROM " + target + "."
+	return hint
 }

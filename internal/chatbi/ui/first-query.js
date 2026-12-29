@@ -20,7 +20,7 @@ export function importReceipt(preview,selected,lang) {
     (lang==='en'?'. Query results follow current filters and permissions.':'。查询结果另受筛选条件和当前权限限制。');
 }
 
-export function tableQuestions(name,fields,lang) {
+export function tableQuestions(name,fields,lang,mode) {
   const tr=(cn,en)=>lang==='en'?en:cn;
   const items=fields.filter(f=>f.checked===true&&typeof f.field_name==='string'&&f.field_name);
   if(!items.length)return [];
@@ -29,6 +29,11 @@ export function tableQuestions(name,fields,lang) {
   const group=pick(/^(?:varchar|char|text|character|string|enum)\b/i);
   const amount=pick(/^(?:decimal|numeric|float|double|real|money|float4|float8)\b/i);
   const out=[{question:tr('请统计「'+name+'」的总行数','Count rows in '+name),why:tr('可查询表','Visible table')}];
+  // A direct column projection works with a narrower grant than COUNT(*).
+  if(mode==='database'){
+    const field=items[0].field_name;
+    out.unshift({question:tr('只列出「'+name+'」表的「'+field+'」列，最多 20 条','List only '+field+' from '+name+', at most 20 rows'),why:tr('单列明细','Single column')});
+  }
   if(group)out.push({question:tr('按「'+group+'」分组统计「'+name+'」的行数','Count rows in '+name+' by '+group),why:tr('文本列','Text field')});
   if(time)out.push({question:tr('按「'+time+'」逐月统计「'+name+'」的行数','Count monthly rows in '+name+' by '+time),why:tr('时间列','Date field')});
   if(amount)out.push({question:tr('计算「'+name+'」中「'+amount+'」的平均值','Average '+amount+' in '+name),why:tr('数值列','Numeric field')});
@@ -108,7 +113,7 @@ export function setupFirstQuery({get:$,node,api,language,session,available,admin
           const table=tables.find(t=>String(t.id)===id);
           examples.replaceChildren();
           try{
-            const questions=tableQuestions(table.table_name,await loadFields(id,signal),language());
+            const questions=tableQuestions(table.table_name,await loadFields(id,signal),language(),check.mode);
             if(!current())return;
             if(!questions.length)return fail();
             const fill=async(question,send)=>{
@@ -119,7 +124,7 @@ export function setupFirstQuery({get:$,node,api,language,session,available,admin
               const gate=++round;
               select.disabled=true;
               try{
-                const fresh=tableQuestions(table.table_name,await loadFields(id,signal),language());
+                const fresh=tableQuestions(table.table_name,await loadFields(id,signal),language(),check.mode);
                 if(!active()||signal.aborted||round!==gate||select.value!==id)return;
                 if(!fresh.some(q=>q.question===question)||draft!==$('question').value)return fail();
                 if($('question-metric').value||$('knowledge-picker').value){
@@ -132,8 +137,10 @@ export function setupFirstQuery({get:$,node,api,language,session,available,admin
               }catch{if(active()&&!signal.aborted&&round===gate)fail();}
             };
             for(const q of questions)examples.append(button(q.why+' · '+q.question,()=>fill(q.question,false)));
+            const business=check.mode==='database';
+            if(business)examples.append(node('small',tr('试问只请求一列明细。列授权可能不支持统计，示例需按实际权限使用。','The trial requests one column. Column policies can restrict aggregate examples.')));
             examples.append(node('small',tr('上方示例仅填入问题。试问将通过当前账号发送，可能产生模型费用。','Examples only fill the editor. A trial sends the question as you and may incur model charges.')),
-              button(tr('试问一次总行数','Try a row count'),()=>fill(questions[0].question,true)));
+              button(business?tr('试问单列明细','Try one column'):tr('试问一次总行数','Try a row count'),()=>fill(questions[0].question,true)));
           }catch{if(current())fail();}
         };
         await select.onchange();
