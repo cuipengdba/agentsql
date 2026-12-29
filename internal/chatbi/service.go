@@ -68,6 +68,7 @@ type Record struct {
 }
 
 type Service struct {
+	supportDays           *int
 	keyMetrics            []KeyMetric
 	Store                 *Store
 	Identity              *Identity
@@ -1369,6 +1370,17 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		return nil
 	}
 	runErr := run()
+	if trace := supportFrom(ctx); trace != nil {
+		state := "success"
+		if runErr != nil {
+			state = "failed"
+		}
+		trace.Steps = append(trace.Steps, timer.evidence.Summary.Steps...)
+		trace.Steps = append(trace.Steps, executionStep{timer.stage, time.Since(timer.since).Milliseconds(), state})
+		if runErr == nil && record.Data != nil && record.Data.AuditID > 0 {
+			trace.AuditID = record.Data.AuditID
+		}
+	}
 	finished := time.Now().UTC()
 	record.Finish = true
 	record.FinishedAt = &finished

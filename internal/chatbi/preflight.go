@@ -135,6 +135,9 @@ func supportRef(route string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if id, err := newID(); err == nil {
 			w.Header().Set("X-AgentSQL-Reference", string(id))
+			now := time.Now()
+			trace := &supportRun{supportSummary: supportSummary{Reference: id, Route: route, Started: now.UTC()}, start: now}
+			r = r.WithContext(context.WithValue(r.Context(), supportKey{}, trace))
 			slog.Info("chatbi request", "reference", string(id), "stage", route)
 		}
 		next(w, r)
@@ -142,6 +145,7 @@ func supportRef(route string, next http.HandlerFunc) http.HandlerFunc {
 }
 
 func supportFailure(w http.ResponseWriter, p Principal, err error) string {
+	markSupportError(w, err)
 	code := questionFailureCode(err)
 	if ref := w.Header().Get("X-AgentSQL-Reference"); ref != "" {
 		slog.Info("chatbi incomplete", "reference", ref, "category", code)

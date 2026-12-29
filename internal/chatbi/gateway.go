@@ -363,6 +363,8 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			Rows      [][]string
 			Truncated *bool
 			RowCount  *int
+			// Never derive database duration by subtracting wall-clock times.
+			LatencyMS *int64
 		} `json:"result"`
 	}
 	if json.Unmarshal(raw, &result) != nil || result.AuditID <= 0 || result.Result == nil || len(result.Result.Columns) == 0 {
@@ -420,6 +422,9 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			}
 		}
 		data.Data = append(data.Data, item)
+	}
+	if trace := supportFrom(ctx); trace != nil && result.PreviewCache == nil && result.Result.LatencyMS != nil && *result.Result.LatencyMS >= 0 {
+		trace.DatabaseMS = result.Result.LatencyMS
 	}
 	if receipt, ok := ctx.Value(executionReceiptKey{}).(*executionSubmission); ok {
 		receipt.actual, receipt.target, receipt.audit = query, resolved.enterpriseTarget(), data.AuditID

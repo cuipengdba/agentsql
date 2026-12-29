@@ -132,3 +132,18 @@
 #readiness small{display:block;margin-bottom:.5rem}
 #ask-support input{max-width:28rem;font:inherit;margin:.45rem .4rem .45rem 0}
 #ask-support summary{cursor:pointer}
+.support-desk{border:1px solid var(--line);border-radius:1rem;margin:1rem 0;padding:1rem;overflow-wrap:anywhere;max-width:50rem}
+.support-desk summary{cursor:pointer;font-weight:650}
+.support-desk form{display:flex;flex-wrap:wrap;gap:.55rem;margin:.75rem 0}
+.support-desk input{flex:1;min-width:11rem}
+.support-desk button{margin:.2rem .3rem .2rem 0}
+.support-desk pre{max-height:19rem;overflow:auto;white-space:pre-wrap}
+.support-desk li{padding:.25rem 0;font-variant-numeric:tabular-nums}
+.first-guide{border:1px solid var(--line);border-radius:14px;max-height:38vh;overflow:auto;padding:1rem;margin:.65rem 0;overflow-wrap:anywhere}
+.first-options,.first-examples{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-top:.65rem}
+.first-path p{font-size:.9rem;margin:.6rem 0}
+.first-path select{max-width:100%}
+.first-guide button{font-size:.86rem;padding:.5rem .75rem;white-space:normal;text-align:left}
+.first-examples small{flex-basis:100%}
+.first-options button:last-child{margin-inline-start:auto}
+.first-examples button:last-child{font-weight:700;border-color:currentColor}

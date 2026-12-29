@@ -9,6 +9,8 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { addDirectoryReview } from './directory-review.js';
 import { setupUserVariableEditor } from './user-variables.js';
+import { setupSupportDesk } from './support-desk.js';
+import { setupFirstQuery, sheetCheck, importReceipt } from './first-query.js';
 import { setupPreflight } from './preflight.js';
 import { setupFileWorkspace } from './file-setup.js';
 import { renderSourceRelations } from './source-relations.js';
@@ -326,6 +328,7 @@ function askFailureText(code,httpStatus){
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
 function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll('.history-action').forEach(el=>{el.title=t(el.dataset.i18n)});document.querySelectorAll('[data-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.placeholder)});$('language').textContent=lang==='en'?'简体中文':'English';$('login-language').textContent=$('language').textContent;}
+copy['zh-CN'].firstWalk='首次问数';copy.en.firstWalk='First query';
 function theme(value){document.documentElement.dataset.theme=value;preference('agentsql-chatbi-theme',value);}
 theme(preference('agentsql-chatbi-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));translate();
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
@@ -342,10 +345,13 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
     $('login-error').textContent=t(fromModelSettings?'modelsLoginAgain':'sessionExpired');
   }
-  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reference=response.headers.get('X-AgentSQL-Reference');error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
+  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reference=response.headers.get('X-AgentSQL-Reference');error.reason=response.headers.get('X-AgentSQL-Model-Issue');error.fileIssue=response.headers.get('X-AgentSQL-File-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
-const preflight=setupPreflight({get:$,api,node,session:()=>token,admin:()=>isAdmin,language:()=>lang});
+const firstQuery=setupFirstQuery({get:$,node,api,language:()=>lang,session:()=>token,
+  admin:()=>isAdmin,available:()=>!!token&&!current&&!controller&&!$('workspace').hidden&&!$('composer-wrap').hidden,
+  openFiles:showSources});
+const preflight=setupPreflight({get:$,api,node,resetGuide:firstQuery.clear,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 const filePanel=setupFileWorkspace({api,node,get:$,language:()=>lang,clearPreview:clearImportStage,
   session:()=>token&&isAdmin&&sourceVisible&&!$('workspace').hidden?token:''});
 const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
@@ -374,6 +380,7 @@ const details=setupExecutionDetails({api,node,language:()=>lang,session:()=>toke
 document.addEventListener('visibilitychange',()=>{if(document.hidden)details.clear();});
 window.addEventListener('pagehide',details.clear);
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{details.clear();qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
+const supportDesk=setupSupportDesk({node,get:$,api,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 function refreshAccess(){
   clearConversation();
   $('welcome').hidden=semanticVisible;
@@ -538,7 +545,7 @@ async function enter(signingIn=false){
   dashboard.setActor(user);
   $('models-nav').hidden=!isAdmin;
   assistants.setAdmin(isAdmin);
-  chatSettings.setAdmin(isAdmin);
+  chatSettings.setAdmin(isAdmin);supportDesk.translate();
   assistants.setSources(sourceList);
   $('file-start').hidden=$('source-import').hidden=!isAdmin;
   $('db-setup-steps').hidden=!isAdmin;
@@ -1132,6 +1139,7 @@ function renderImportStage(sheets){
     const section=node('section',undefined,'import-sheet');
     const label=node('label'),check=node('input');check.type='checkbox';check.checked=true;check.className='import-sheet-choice';
     label.append(check,document.createTextNode(' '+sheet.sheetName+' · '+sheet.rows+' '+t('importRows')));section.append(label);
+    if(sheet.review)section.append(node('p',sheetCheck(sheet,lang),'file-hint'));
     const fields=node('div',undefined,'import-fields');
     for(const field of sheet.fields||[]){
       const item=node('label',undefined,'import-field'),select=node('select');select.dataset.fieldName=field.fieldName;
@@ -1191,7 +1199,10 @@ function fileImportIssue(step,code){
   return 'saveNetwork';
 }
 function importFailure(step,error){
-  const message=fileImportHint(fileImportIssue(step,error.status));
+  const issue=step==='preview'&&error.status===422?error.fileIssue:'';
+  const message=issue==='duplicate_header'?(lang==='en'?'Duplicate column name. Rename it and preview again.':'表头有重名列，请修改列名后重新预览。'):
+    issue==='uneven_row'?(lang==='en'?'Row width differs from the header. Check the file and preview again.':'数据行列数与表头不一致，请修正后重新预览。'):
+    fileImportHint(fileImportIssue(step,error.status));
   if(error.status===401&&!token)$('login-error').textContent=message;
   else if(step==='refresh')sourceStatus(message,true);
   else filePanel.message(message,true);
@@ -1241,7 +1252,7 @@ async function saveImport(event){
     filePanel.message(lang==='zh-CN'?'正在保存个人文件…':'Saving your file…');
     try{
       const file=await api('/agentsql/files/save',{filePath:stage.filePath,name,sheets});
-      if(active())filePanel.saved(file);
+      if(active())filePanel.saved(file,importReceipt(stage.data,sheets,lang));
     }catch(error){
       if(!active())return;
       if(error.status===409)filePanel.message(lang==='zh-CN'?'请检查名称是否重复或已达到 5 份文件的上限，重新检测后再试。':'Check for a duplicate name or the 5-file limit, then recheck.',true);
@@ -1267,7 +1278,7 @@ async function saveImport(event){
     if(owner!==token||!sourceVisible)return;
     void filePanel.load();
     $('source-search').value='';renderSourceList();renderAccessCheck();
-    sourceStatus(t('importDone'));
+    sourceStatus(t('importDone')+' '+importReceipt(stage.data,sheets,lang));
   }catch(error){
     if(active()||step==='refresh'&&owner===token&&sourceVisible||!token&&error.status===401)importFailure(step,error);
   }finally{if(filePanel.active(ticket))filePanel.lock(false);}
@@ -2201,7 +2212,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();void keyMetrics.load();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();void keyMetrics.load();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();supportDesk.translate();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
