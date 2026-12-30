@@ -61,6 +61,7 @@ type pipelineData struct {
 	EstScanRows        int64                   `json:"est_scan_rows,omitempty"`
 	ApprovalID         string                  `json:"approval_id,omitempty"`
 	AuditID            int64                   `json:"audit_id,omitempty"`
+	AuditReference     int64                   `json:"audit_reference,omitempty,string"`
 	Redact             mask.RedactReport       `json:"redact,omitempty"`
 	Status             string                  `json:"status,omitempty"`
 }
@@ -506,6 +507,7 @@ func (handlers *toolHandlers) process(ctx context.Context, request pipeline.Requ
 	binding, scoped := sqlbotScope(ctx)
 	if scoped {
 		request.DelegatedBindingID = binding.ID
+		request.FixtureChannel, _ = ctx.Value(fixtureChannelKey{}).(string)
 		request.ManagedPreviewScope, _ = ctx.Value(previewScopeKey{}).(string)
 	}
 	response, err := handlers.runtime.Pipeline.Process(ctx, request)
@@ -535,7 +537,7 @@ func pipelineToolResponse(response pipeline.Response, managedQuery, scopedQuery 
 	data := pipelineData{
 		Result: response.Result, Hits: response.Assessment.Hits,
 		EstScanRows: response.Assessment.EstScanRows, ApprovalID: response.ApprovalID,
-		AuditID: response.AuditID, Redact: response.Redact,
+		AuditID: response.AuditID, AuditReference: response.AuditID, Redact: response.Redact,
 	}
 	if response.Result != nil && (response.Decision == model.DecisionAllow || response.Decision == model.DecisionWarn) &&
 		len(response.Redact.TouchedColumns) == 0 && response.Redact.MaskedCells == 0 {

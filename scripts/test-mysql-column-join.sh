@@ -36,6 +36,8 @@ INSERT INTO app.scope_orders(order_id,tenant_code,owner_id,region,status,private
 (105,'OTHER','E101','EAST','paid','HIDDEN_NOTE'),(106,'ACME','E102','WEST','shipped','HIDDEN_NOTE'),
 (107,'acme','E101','EAST','paid','HIDDEN_NOTE'),(108,'ACME','e101','east','paid','HIDDEN_NOTE'),
 (109,'ACME','E101 ','EAST ','paid','HIDDEN_NOTE');
+CREATE TABLE app.agentsql_access_fixture(fixture_order_id BIGINT PRIMARY KEY, status VARCHAR(16) NOT NULL) ENGINE=InnoDB;
+INSERT INTO app.agentsql_access_fixture(fixture_order_id,status) SELECT order_id,status FROM app.scope_orders;
 CREATE TABLE app.customers(id BIGINT PRIMARY KEY, phone VARCHAR(24) NOT NULL) ENGINE=InnoDB;
 CREATE TABLE app.orders(id BIGINT PRIMARY KEY, customer_id BIGINT NOT NULL) ENGINE=InnoDB;
 INSERT INTO app.customers VALUES (1,'13800005678'),(2,'13800009876');

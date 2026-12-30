@@ -13,6 +13,7 @@ import {
   phases, preset, rowKey, sortedChecks, type Change, type Check, type Engine, type Evidence, type Fixture,
   type Outcome, type Review, type Row, type Selection,
 } from "./reviewFixtures";
+import { AccessBatch } from "./AccessBatch";
 import { printReview, channelNames, phaseNames, outcomes, findings, diffNames } from "./reviewDocument";
 
 function useText() {
@@ -237,6 +238,7 @@ function ReviewWorkspace({tenant,canAudit}:{tenant:string;canAudit:boolean}) {
       </Space>
     </Card>
     {!count?<Empty description={tr("添加用例或导入计划后开始采集。")}/>:<>
+      <AccessBatch key={encode(plan)} plan={plan} canAudit={canAudit} tr={tr} download={download}/>
       <Card size="small" title={tr("2 · 采集结果")+" · "+n+" / "+order.length}>
         <Space direction="vertical" style={wide}>
           <Space wrap>

@@ -584,3 +584,39 @@ func (s *Store) applyFileChange(ctx context.Context, p Principal, rev int64, lib
 	}
 	return auditID, nil
 }
+
+// Keep a bounded encrypted history independent of the conversation and
+// permission snapshots. Revision is for pruning only. Check the sealed time
+// again at read time, including after a configuration change.
+func (s *Store) saveSupport(ctx context.Context, workspace ID, summary supportSummary, window time.Duration) error {
+	if window <= 0 || !workspace.Valid() || !summary.Reference.Valid() {
+		return ErrUnavailable
+	}
+	key := supportObject(workspace, summary.Reference)
+	body, err := s.seal(key, summary)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ErrUnavailable
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO chatbi_objects(kind,scope,owner,id,revision,body) VALUES(?,?,?,?,?,?)`, key.Kind, key.Scope, key.Owner, key.ID, summary.Started.UnixMilli(), body); err != nil {
+		return ErrUnavailable
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? AND
+ (revision<=? OR id IN (SELECT id FROM chatbi_objects WHERE kind=? AND scope=? AND owner=? ORDER BY revision DESC,id DESC LIMIT -1 OFFSET 1024))`,
+		key.Kind, key.Scope, key.Owner, time.Now().Add(-window).UnixMilli(), key.Kind, key.Scope, key.Owner); err != nil {
+		return ErrUnavailable
+	}
+	return tx.Commit()
+}
+func (s *Store) pruneSupport(ctx context.Context, window time.Duration) error {
+	if window <= 0 {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='support-summary'`)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM chatbi_objects WHERE kind='support-summary' AND revision<=?`, time.Now().Add(-window).UnixMilli())
+	return err
+}

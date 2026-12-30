@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const maxSQLBotBrowserID = (1 << 53) - 1
@@ -390,7 +391,17 @@ func (h *Handler) datasourcePreview(w http.ResponseWriter, r *http.Request, p Pr
 	}
 	sql := "SELECT " + strings.Join(selected, ", ") + " FROM " + from + " LIMIT 100"
 	ctx, preview := previewContext(r.Context(), p, binding)
+	startedAt := time.Now()
 	result, err := h.service.query(ctx, p, binding, sql)
+	if run := supportFrom(ctx); run != nil {
+		status := "success"
+		if err != nil {
+			status = "failed"
+		} else if preview != nil && preview.info != nil {
+			run.Cache = preview.info.State
+		}
+		run.Steps = append(run.Steps, executionStep{"controlled_query", time.Since(startedAt).Milliseconds(), status})
+	}
 	if err != nil {
 		failure(w, err)
 		return

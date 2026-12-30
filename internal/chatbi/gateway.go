@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/cuipengdba/agentsql/internal/accessreport"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -53,11 +55,12 @@ type Binding struct {
 }
 
 type QueryData struct {
-	Fields     []string         `json:"fields"`
-	Data       []map[string]any `json:"data"`
-	FieldsInfo []FieldInfo      `json:"fields_info"`
-	AuditID    int64            `json:"audit_id"`
-	Truncated  bool             `json:"truncated"`
+	Fields         []string         `json:"fields"`
+	Data           []map[string]any `json:"data"`
+	FieldsInfo     []FieldInfo      `json:"fields_info"`
+	AuditID        int64            `json:"audit_id"`
+	AuditReference int64            `json:"audit_reference,omitempty,string"`
+	Truncated      bool             `json:"truncated"`
 }
 type FieldInfo struct {
 	Name    string `json:"name"`
@@ -205,7 +208,9 @@ func previewContext(ctx context.Context, p Principal, b Binding) (context.Contex
 	return context.WithValue(ctx, previewKey{}, out), out
 }
 
+type fixtureCardKey struct{}
 type gatewayTransport struct {
+	fixture         string
 	previewScope    string
 	gateway         *ControlledGateway
 	endpoint        *url.URL
@@ -236,6 +241,9 @@ func (transport gatewayTransport) RoundTrip(request *http.Request) (*http.Respon
 	clone.Header = request.Header.Clone()
 	clone.Header.Set("Authorization", "Bearer "+transport.agentKey)
 	clone.Header.Set("X-AgentSQL-User-Authorization", "Bearer "+transport.token)
+	if transport.fixture != "" {
+		clone.Header.Set(accessreport.ChannelHeader, transport.fixture)
+	}
 	if transport.previewScope != "" {
 		clone.Header.Set("X-AgentSQL-Managed-Preview", transport.previewScope)
 	}
@@ -269,6 +277,12 @@ func (gateway *ControlledGateway) call(ctx context.Context, p Principal, b Bindi
 	u, _ := url.Parse(gateway.Endpoint)
 	client := mcp.NewClient(&mcp.Implementation{Name: "agentsql-chatbi", Version: "1"}, nil)
 	transport := gatewayTransport{gateway: gateway, endpoint: u, agentKey: b.AgentKey, token: r.Token}
+	if os.Getenv("AGENTSQL_SYNTHETIC_REVIEW") != "" && name == "query" {
+		transport.fixture = "qa"
+		if ctx.Value(fixtureCardKey{}) == true {
+			transport.fixture = "bi"
+		}
+	}
 	if opt, ok := ctx.Value(previewKey{}).(*managedPreview); ok && opt != nil && name == "query" {
 		transport.previewScope = opt.scope
 	}
@@ -363,6 +377,8 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			Rows      [][]string
 			Truncated *bool
 			RowCount  *int
+			// Never derive database duration by subtracting wall-clock times.
+			LatencyMS *int64
 		} `json:"result"`
 	}
 	if json.Unmarshal(raw, &result) != nil || result.AuditID <= 0 || result.Result == nil || len(result.Result.Columns) == 0 {
@@ -393,7 +409,7 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			return QueryData{}, ErrGateway
 		}
 	}
-	data := QueryData{Fields: result.Result.Columns, Data: make([]map[string]any, 0, len(result.Result.Rows)), FieldsInfo: make([]FieldInfo, 0, len(result.Result.Columns)), AuditID: result.AuditID, Truncated: result.Result.Truncated != nil && *result.Result.Truncated}
+	data := QueryData{Fields: result.Result.Columns, Data: make([]map[string]any, 0, len(result.Result.Rows)), FieldsInfo: make([]FieldInfo, 0, len(result.Result.Columns)), AuditID: result.AuditID, AuditReference: result.AuditID, Truncated: result.Result.Truncated != nil && *result.Result.Truncated}
 	seen := map[string]bool{}
 	for index, name := range data.Fields {
 		if name == "" || seen[name] {
@@ -420,6 +436,9 @@ func (gateway *ControlledGateway) Query(ctx context.Context, p Principal, b Bind
 			}
 		}
 		data.Data = append(data.Data, item)
+	}
+	if trace := supportFrom(ctx); trace != nil && result.PreviewCache == nil && result.Result.LatencyMS != nil && *result.Result.LatencyMS >= 0 {
+		trace.DatabaseMS = result.Result.LatencyMS
 	}
 	if receipt, ok := ctx.Value(executionReceiptKey{}).(*executionSubmission); ok {
 		receipt.actual, receipt.target, receipt.audit = query, resolved.enterpriseTarget(), data.AuditID

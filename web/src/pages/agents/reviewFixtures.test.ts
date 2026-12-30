@@ -70,6 +70,7 @@ describe("three-channel acceptance",()=>{
     const entries=evidence(fromRound(r),r,"file");
     const summary=delivery(r,entries,new Set());
     expect(summary.outstanding).toBe(11);
+    expect(summary.version).toBe("8.20.2");
     expect(JSON.stringify(summary)).not.toContain("PRIVATE");
     const html=printReview(summary);
     expect(html).toContain("未核实");

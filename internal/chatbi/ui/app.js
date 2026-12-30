@@ -9,6 +9,8 @@ import { setupAssistants } from './assistants.js';
 import { setupChatSettings } from './chat-settings.js';
 import { addDirectoryReview } from './directory-review.js';
 import { setupUserVariableEditor } from './user-variables.js';
+import { setupSupportDesk } from './support-desk.js';
+import { setupFirstQuery, sheetCheck, importReceipt } from './first-query.js';
 import { setupPreflight } from './preflight.js';
 import { setupFileWorkspace } from './file-setup.js';
 import { renderSourceRelations } from './source-relations.js';
@@ -19,6 +21,7 @@ import { setupEnterpriseAccess } from './enterprise-access.js';
 import { setupDataPermissions } from './data-permissions.js';
 import { addMetricReviewLabels } from './metric-review.js';
 import { setupManagedMetrics } from './managed-metrics.js';
+import { questionReview, metricCalendar, renderBasis, compareBasis } from './answer-basis.js';
 import { addMetricIntentLabels, setupMetricIntent } from './metric-intent.js';
 
 const apiRoot = new URL('../api/v1', import.meta.url).pathname;
@@ -37,8 +40,8 @@ Object.assign(copy.en, {
   semanticNav:'Business semantics',semanticTitle:'Business semantics',semanticIntro:'Terms and SQL examples provide context for authorized Q&A; they never bypass current database permissions.',semanticAdd:'Add',terms:'Terms',examples:'SQL examples',search:'Search',termWord:'Term',description:'Description',aliases:'Aliases (comma separated)',termSources:'Limit to datasources (optional)',exampleQuestion:'Example question',exampleSQL:'Example SQL',exampleSource:'Datasource',enabled:'Enabled',disabled:'Disabled',save:'Save',formCancel:'Cancel',previous:'Previous',next:'Next',edit:'Edit',remove:'Delete',disable:'Disable',enable:'Enable',noSemantic:'No records yet',semanticSaved:'Saved',semanticDeleted:'Deleted',confirmDelete:'Delete this record?',items:'items',newTerm:'Add term',editTerm:'Edit term',newExample:'Add SQL example',editExample:'Edit SQL example',sourceRequired:'Configure an authorized datasource first.'
 });
 Object.assign(copy.en, {sourceNav:'Datasources',sourceTitle:'Datasources',sourceIntro:'Explore your currently authorized datasources, tables, and fields. Previews still run through the controlled gateway.',sourceEmpty:'No datasources are available',tableEmpty:'No visible tables',fieldEmpty:'No visible fields',previewEmpty:'No rows returned for this preview',previewTitle:'Preview (up to 100 rows)',sourceLoading:'Loading metadata under current permissions…'});
-Object.assign(copy['zh-CN'], {suggestions:'推荐问题',positioning:'AgentSQL 提供独立问数页面，也可作为现有 SQLBot 的数据库安全网关。可用范围以当前发布说明为准。',renameChat:'重命名',deleteChat:'删除',renamePrompt:'对话名称（最多 64 个字）',deletePrompt:'确定删除这个对话？',invalidChatName:'对话名称须为 1–64 个字。',searchChats:'搜索对话',noMatchingChats:'没有匹配的对话'});
-Object.assign(copy.en, {suggestions:'Suggested questions',positioning:'AgentSQL has its own Q&A interface and can also secure database access for an existing SQLBot deployment. See the current release notes for verified scope.',renameChat:'Rename',deleteChat:'Delete',renamePrompt:'Conversation name (up to 64 characters)',deletePrompt:'Delete this conversation?',invalidChatName:'The conversation name must be 1–64 characters.',searchChats:'Search conversations',noMatchingChats:'No matching conversations'});
+Object.assign(copy['zh-CN'], {suggestions:'推荐问题',positioning:'首次使用？选择个人 Excel、托管 Excel 或已授权的业务库，再点「首次问数」查看示例。',renameChat:'重命名',deleteChat:'删除',renamePrompt:'对话名称（最多 64 个字）',deletePrompt:'确定删除这个对话？',invalidChatName:'对话名称须为 1–64 个字。',searchChats:'搜索对话',noMatchingChats:'没有匹配的对话'});
+Object.assign(copy.en, {suggestions:'Suggested questions',positioning:'New here? Use First query to explore personal Excel files, managed Excel files or an authorized business database.',renameChat:'Rename',deleteChat:'Delete',renamePrompt:'Conversation name (up to 64 characters)',deletePrompt:'Delete this conversation?',invalidChatName:'The conversation name must be 1–64 characters.',searchChats:'Search conversations',noMatchingChats:'No matching conversations'});
 Object.assign(copy['zh-CN'], {chartTable:'表格',chartBar:'柱状图',chartLine:'折线图',chartPie:'饼图'});
 Object.assign(copy.en, {chartTable:'Table',chartBar:'Bar',chartLine:'Line',chartPie:'Pie'});
 Object.assign(copy['zh-CN'], {dashboardNav:'仪表板',dashboardTitle:'仪表板',dashboardIntro:'保存画布配置。每次打开都按当前权限重新查询并审计。',dashboardNew:'新建仪表板',dashboardName:'名称',dashboardAddText:'添加文字',dashboardAddChart:'添加当前对话结果',dashboardCardTitle:'卡片标题',dashboardText:'文字',dashboardChart:'图表',dashboardPending:'保存后按当前权限加载结果。',dashboardNoChart:'这份结果不能生成所选图表。',dashboardEmpty:'暂无仪表板',dashboardSaving:'正在保存…',dashboardSaved:'已保存，并重新按当前权限读取。',dashboardDeleted:'仪表板已删除。',dashboardConfirmDelete:'确定删除这个仪表板？'});
@@ -326,6 +329,7 @@ function askFailureText(code,httpStatus){
 copy.en.queryShapeUnsupported='The current PostgreSQL column authorization mode does not support this query shape.';
 copy['zh-CN'].queryShapeUnsupported='当前 PostgreSQL 列授权模式不支持这类查询。';
 function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll('.history-action').forEach(el=>{el.title=t(el.dataset.i18n)});document.querySelectorAll('[data-placeholder]').forEach(el=>{el.placeholder=t(el.dataset.placeholder)});$('language').textContent=lang==='en'?'简体中文':'English';$('login-language').textContent=$('language').textContent;}
+copy['zh-CN'].firstWalk='首次问数';copy.en.firstWalk='First query';
 function theme(value){document.documentElement.dataset.theme=value;preference('agentsql-chatbi-theme',value);}
 theme(preference('agentsql-chatbi-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));translate();
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
@@ -342,13 +346,16 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal){
     $('workspace').hidden=true;$('login').hidden=false;$('login-tools').hidden=false;
     $('login-error').textContent=t(fromModelSettings?'modelsLoginAgain':'sessionExpired');
   }
-  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reference=response.headers.get('X-AgentSQL-Reference');error.reason=response.headers.get('X-AgentSQL-Model-Issue');throw error;}
+  if(!response.ok){const error=new Error(t('failed'));error.status=response.status;error.reference=response.headers.get('X-AgentSQL-Reference');error.reason=response.headers.get('X-AgentSQL-Model-Issue');error.fileIssue=response.headers.get('X-AgentSQL-File-Issue');throw error;}
   const envelope=await response.json();if(envelope.code!==0)throw new Error(t('failed'));return envelope.data;
 }
-const preflight=setupPreflight({get:$,api,node,session:()=>token,admin:()=>isAdmin,language:()=>lang});
+const firstQuery=setupFirstQuery({get:$,node,api,language:()=>lang,session:()=>token,
+  admin:()=>isAdmin,available:()=>!!token&&!current&&!controller&&!$('workspace').hidden&&!$('composer-wrap').hidden,
+  openFiles:showSources});
+const preflight=setupPreflight({get:$,api,node,resetGuide:firstQuery.clear,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 const filePanel=setupFileWorkspace({api,node,get:$,language:()=>lang,clearPreview:clearImportStage,
   session:()=>token&&isAdmin&&sourceVisible&&!$('workspace').hidden?token:''});
-const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication});
+const dashboard=setupDashboard({api,t,node,get:$,setupScreenLinks,setupScreenPublication,compareBasis,prepareMetric});
 let keyMetricSessionReady=false;
 const keyMetrics=setupKeyMetrics({api,get:$,node,language:()=>lang,session:()=>keyMetricSessionReady?token:'',
   workspace:()=>$('account-workspace').value,
@@ -374,6 +381,7 @@ const details=setupExecutionDetails({api,node,language:()=>lang,session:()=>toke
 document.addEventListener('visibilitychange',()=>{if(document.hidden)details.clear();});
 window.addEventListener('pagehide',details.clear);
 const chatSettings=setupChatSettings({api,node,get:$,canOpen:()=>!controller,onChange:value=>{details.clear();qaDisplay.sql=!!value.show_sql;qaDisplay.log=!!value.show_log;}});
+const supportDesk=setupSupportDesk({node,get:$,api,session:()=>token,admin:()=>isAdmin,language:()=>lang});
 function refreshAccess(){
   clearConversation();
   $('welcome').hidden=semanticVisible;
@@ -402,6 +410,7 @@ function showMetricQuestions(){
   list.replaceChildren();
   const chosen=$('question-metric').selectedOptions[0];
   const metric=availableMetrics.get(chosen?.value);
+  metricIntent.draw(metric);
   if(metric && chosen.dataset.version===String(metric.version)){
     for(const question of metric.verified_questions || []){
       if(typeof question!=='string')continue;
@@ -453,6 +462,28 @@ async function loadSuggestions(){
     }
     $('suggestions').hidden=!$('suggestion-list').childElementCount;
   }catch{ /* Suggestions are optional; authorization failures never expose stale items. */ }
+}
+metricIntent.setReview(
+  questionReview({get:$,node,language:()=>lang,api,library:()=>knowledge.pick(),status,changed:()=>status(t('metricIntentChanged'),true)}),
+  metricCalendar({get:$,node,language:()=>lang,invalidate:metricIntent.invalidate})
+);
+async function prepareMetric({source,card}){
+  if(controller||!token)return;
+  const sourceID=String(source),owner=token;
+  if(!Array.from($('datasource').options).some(o=>o.value===sourceID)){status(t('metricIntentChanged'),true);return;}
+  if($('question').value&&!confirm(lang==='en'?'Replace your draft?':'替换当前草稿？'))return;
+  clearConversation();showQA();$('question').value='';$('datasource').value=sourceID;
+  const epoch=conversationEpoch;
+  await loadMetrics();
+  if(token!==owner||epoch!==conversationEpoch||$('datasource').value!==sourceID||controller||$('question').value)return;
+  const item=availableMetrics.get(String(card.id));
+  if(item?.version!==card.version||card.window&&!item.calendar_columns?.includes(card.window.column)||knowledge.pick()){
+    status(t('metricIntentChanged'),true);return;
+  }
+  $('question-metric').value=String(card.id);
+  showMetricQuestions();metricIntent.draw(item,card.window);
+  $('question').value=item.name;$('question').focus();
+  status(lang==='en'?'Review these conditions before sending.':'已带入看板口径，请核对后发送。');
 }
 function renderHistory(){
   const nav=$('history');nav.replaceChildren();
@@ -538,7 +569,7 @@ async function enter(signingIn=false){
   dashboard.setActor(user);
   $('models-nav').hidden=!isAdmin;
   assistants.setAdmin(isAdmin);
-  chatSettings.setAdmin(isAdmin);
+  chatSettings.setAdmin(isAdmin);supportDesk.translate();
   assistants.setSources(sourceList);
   $('file-start').hidden=$('source-import').hidden=!isAdmin;
   $('db-setup-steps').hidden=!isAdmin;
@@ -577,7 +608,7 @@ function show(chat){
       answer.append(node('strong',t(record.action==='analysis'?'analyze':'predict')));
       const content=record.action==='analysis'?record.analysis:record.predict_content;
       answer.append(node('p',content||t('narrativeStale'),'narrative-history'));
-      if(content&&record.data)answer.append(node('small',`${t('audit')} #${record.data.audit_id}`,'dashboard-audit'));
+      if(content&&record.data)answer.append(node('small',`${t('audit')} #${record.data.audit_reference??record.data.audit_id}`,'dashboard-audit'));
       turn.append(answer);$('conversation').append(turn);continue;
     }
     const turn=node('article',undefined,'turn');turn.append(node('div',record.question,'question-text'));
@@ -586,6 +617,7 @@ function show(chat){
     else if(!record.finish){answer.append(node('p',t('unfinished')));}
     else if(record.data){
       const data=record.data;
+      answer.append(renderBasis(record,node,lang==='en'));
       if(record.sql?.startsWith('SELECT 1 AS agentsql_visible_row FROM agentsql_files.')&&data.fields?.length===1&&data.fields[0]==='total'){
         answer.append(node('p',t('fileCountMethod'),'audit'));
       }
@@ -603,7 +635,7 @@ function show(chat){
           dashboard.addAnswerCard(record.id, configuration);
         }));
       }
-      answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_id}`,'audit'));
+      answer.append(node('div',`${data.data?.length||0} ${t('rows')} · ${t('audit')} #${data.audit_reference??data.audit_id}`,'audit'));
       if (screenSource(record)) {
         const generate = node('button',lang === 'en' ? 'Generate BI screen' : '生成 BI 大屏','export-button bi-generate');
         generate.type = 'button';
@@ -624,7 +656,7 @@ function show(chat){
           try{const data=await api('/agentsql/record/'+encodeURIComponent(String(record.id))+'/'+kind);
             if(!answer.isConnected)return;
             const exact = data.method === 'authorized_result_exact_decimal';
-            result.replaceChildren(node('strong',t(kind==='analysis'?'analyze':'predict')),node('p',data.content),node('small',`${t('narrativeScope')}: ${data.analyzed_rows}/${data.total_rows} · ${t('audit')} #${data.audit_id} · ${t(exact?'narrativeExactMethod':'narrativeMethod')}`));
+            result.replaceChildren(node('strong',t(kind==='analysis'?'analyze':'predict')),node('p',data.content),node('small',`${t('narrativeScope')}: ${data.analyzed_rows}/${data.total_rows} · ${t('audit')} #${data.audit_reference??data.audit_id} · ${t(exact?'narrativeExactMethod':'narrativeMethod')}`));
             if(!exact) result.append(node('small',t('narrativeCaution')));
             if(kind==='predict'){
               try{
@@ -1132,6 +1164,7 @@ function renderImportStage(sheets){
     const section=node('section',undefined,'import-sheet');
     const label=node('label'),check=node('input');check.type='checkbox';check.checked=true;check.className='import-sheet-choice';
     label.append(check,document.createTextNode(' '+sheet.sheetName+' · '+sheet.rows+' '+t('importRows')));section.append(label);
+    if(sheet.review)section.append(node('p',sheetCheck(sheet,lang),'file-hint'));
     const fields=node('div',undefined,'import-fields');
     for(const field of sheet.fields||[]){
       const item=node('label',undefined,'import-field'),select=node('select');select.dataset.fieldName=field.fieldName;
@@ -1191,7 +1224,10 @@ function fileImportIssue(step,code){
   return 'saveNetwork';
 }
 function importFailure(step,error){
-  const message=fileImportHint(fileImportIssue(step,error.status));
+  const issue=step==='preview'&&error.status===422?error.fileIssue:'';
+  const message=issue==='duplicate_header'?(lang==='en'?'Duplicate column name. Rename it and preview again.':'表头有重名列，请修改列名后重新预览。'):
+    issue==='uneven_row'?(lang==='en'?'Row width differs from the header. Check the file and preview again.':'数据行列数与表头不一致，请修正后重新预览。'):
+    fileImportHint(fileImportIssue(step,error.status));
   if(error.status===401&&!token)$('login-error').textContent=message;
   else if(step==='refresh')sourceStatus(message,true);
   else filePanel.message(message,true);
@@ -1241,7 +1277,7 @@ async function saveImport(event){
     filePanel.message(lang==='zh-CN'?'正在保存个人文件…':'Saving your file…');
     try{
       const file=await api('/agentsql/files/save',{filePath:stage.filePath,name,sheets});
-      if(active())filePanel.saved(file);
+      if(active())filePanel.saved(file,importReceipt(stage.data,sheets,lang));
     }catch(error){
       if(!active())return;
       if(error.status===409)filePanel.message(lang==='zh-CN'?'请检查名称是否重复或已达到 5 份文件的上限，重新检测后再试。':'Check for a duplicate name or the 5-file limit, then recheck.',true);
@@ -1267,7 +1303,7 @@ async function saveImport(event){
     if(owner!==token||!sourceVisible)return;
     void filePanel.load();
     $('source-search').value='';renderSourceList();renderAccessCheck();
-    sourceStatus(t('importDone'));
+    sourceStatus(t('importDone')+' '+importReceipt(stage.data,sheets,lang));
   }catch(error){
     if(active()||step==='refresh'&&owner===token&&sourceVisible||!token&&error.status===401)importFailure(step,error);
   }finally{if(filePanel.active(ticket))filePanel.lock(false);}
@@ -2201,7 +2237,7 @@ $('semantic-form').onsubmit=event=>{void saveSemantic(event);};
 $('semantic-search-form').onsubmit=event=>{event.preventDefault();semanticPage=1;void loadSemantics();};
 $('semantic-prev').onclick=()=>{if(semanticPage>1){semanticPage--;void loadSemantics();}};
 $('semantic-next').onclick=()=>{if(semanticPage<semanticTotalPages){semanticPage++;void loadSemantics();}};
-$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();void keyMetrics.load();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
+$('language').onclick=async()=>{const next=lang==='en'?'zh-CN':'en';if(token){try{await api('/user/language',{language:next},'PUT');}catch{status(t('failed'),true);return;}}lang=next;preference('agentsql-chatbi-language',lang);translate();knowledge.translate();void keyMetrics.load();if($('key-dialog').open)void loadAPIKeys();if(token&&!sourceList.length)status(t('empty'),true);renderHistory();assistants.language();chatSettings.language();supportDesk.translate();if(chatSettings.visible())return;if(dashboard.visible()){dashboard.language();}else if(usersVisible){userCreateVariableEditor?.refresh();void loadUsers();}else if(variablesVisible){$('variable-editor').querySelector('summary').textContent=t(variableEditingID===null?'variablesAdd':'variablesEdit');void loadVariables();}else if(modelsVisible){void loadModel();}else if(enterprise.visible()){enterprise.language();}else if(permissions.visible()){permissions.language();}else if(semanticVisible){semanticStatus('');hideSemanticForm();void loadSemantics();}else if(sourceVisible){void showSources();}else if(current&&!assistants.visible())open(current);};
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 $('login-theme').onclick=$('theme').onclick;
 $('login-language').onclick=$('language').onclick;
@@ -2237,7 +2273,7 @@ async function sendQuestion({source,question,draft,metric},sameInput){
     }
     const chatID=current;$('welcome').hidden=true;
     if(metric){
-      await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version},'POST',signal);
+      await api('/agentsql/metrics/'+encodeURIComponent(metric.id)+'/ask',{chat_id:chatID,question,version:metric.version,...(metric.window?{window:metric.window}:{})},'POST',signal);
     }else{
     const response=await fetch(apiRoot+'/chat/question',{method:'POST',headers:{'Content-Type':'application/json','X-SQLBOT-TOKEN':'Bearer '+requestToken},body:JSON.stringify({chat_id:chatID,question}),signal});
     reference=response.headers?.get('X-AgentSQL-Reference');

@@ -237,3 +237,16 @@ test('missing impact cannot be submitted, and a template reference cannot be par
   assert.match(js,/remove\.disabled=count>0/);
   assert.match(js,/if \(g\.template_id\) \{ targets\.append\(node\('span',text\)\); continue; \}/);
 });
+
+test('transfer path follows the ancestor and never exports actual identity or old results',async()=>{
+  const {sourcePath,enterpriseRetest}=await mod;
+  const p=policy();
+  p.grants=[{subject_type:'subtree',subject_id:'sale',scope:'self',resource_ids:['orders']}];
+  const user=p.members[1].user_id;
+  const path=sourcePath(p,{user_id:user,scope:'self',resource_id:'orders'});
+  assert.deepEqual(path[0].path,['north','sale']);
+  const plan=enterpriseRetest([{user_id:user,state:'transfer',own_cards:['private-card']},{state:'same'}],2);
+  assert.equal(plan.cases.length,1);assert.equal(plan.cases[0].expected,null);
+  assert.deepEqual(plan.cases[0].channels,['qa','bi']);
+  assert.ok(!JSON.stringify(plan).includes(user)&&!JSON.stringify(plan).includes('private-card'));
+});

@@ -124,7 +124,13 @@ func (h *Handler) enterpriseAccess(w http.ResponseWriter, r *http.Request, p Pri
 			return
 		}
 		changes, affected := enterpriseChanges(current, state)
-		okay(w, map[string]any{"revision": revision, "digest": proof, "decisions": decisions, "removed": removed, "changes": changes, "affected_users": affected})
+		effects := transferEffects(current, state)
+		h.service.attachOwnedCards(ctx, p, effects)
+		if h.currentIdentity(ctx, p, token) != nil || h.service.semanticAdmin(ctx, p) != nil {
+			failure(w, ErrUnauthenticated)
+			return
+		}
+		okay(w, map[string]any{"revision": revision, "digest": proof, "decisions": decisions, "removed": removed, "changes": changes, "affected_users": affected, "effects": effects})
 		return
 	}
 	if err := h.applyEnterprise(ctx, p, state, in.Digest, removed); err != nil {

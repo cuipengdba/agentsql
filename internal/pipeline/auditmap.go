@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cuipengdba/agentsql/internal/accessreport"
 	executor "github.com/cuipengdba/agentsql/internal/authorizedexecute"
 	"github.com/cuipengdba/agentsql/internal/mcptrace"
 	"github.com/cuipengdba/agentsql/internal/model"
@@ -77,13 +78,15 @@ func mapAuditLog(
 	if err != nil {
 		return model.AuditLog{}, err
 	}
-	if request.DelegatedUserID != "" || agent != nil && agent.TaskGrantID != "" {
+	fixture := syntheticAudit(request, agent, datasource, ast, response, auditDecision)
+	if fixture != nil || request.DelegatedUserID != "" || agent != nil && agent.TaskGrantID != "" {
 		var grantDetails auditEventDetails
 		if details != nil {
 			if err := json.Unmarshal([]byte(*details), &grantDetails); err != nil {
 				return model.AuditLog{}, fmt.Errorf("decode audit event details: %w", err)
 			}
 		}
+		grantDetails.Fixture = fixture
 		grantDetails.DelegatedUserID = request.DelegatedUserID
 		if request.DelegatedUserID != "" && request.MCPTool == "query" && mcptrace.Valid(request.MCPTraceID) && mcptrace.Valid(request.MCPCallID) {
 			grantDetails.MCPTraceID, grantDetails.MCPCallID = request.MCPTraceID, request.MCPCallID
@@ -138,6 +141,7 @@ func isStableAuditErrorCode(code string) bool {
 }
 
 type auditEventDetails struct {
+	Fixture           *accessreport.AuditFixture         `json:"fixture_review,omitempty"`
 	MCPTraceID        string                             `json:"mcp_trace_id,omitempty"`
 	MCPCallID         string                             `json:"mcp_call_id,omitempty"`
 	DelegatedUserID   string                             `json:"delegated_user_id,omitempty"`

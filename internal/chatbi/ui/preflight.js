@@ -1,10 +1,11 @@
 // All support text comes from this fixed vocabulary. Do not display server
 // errors, names, credentials or model responses here.
-export function setupPreflight({get,node,api,session,admin,language}) {
+export function setupPreflight({get,node,api,session,admin,language,resetGuide}) {
   const tr=(cn,en)=>language()==='en'?en:cn;
   const checks=get('readiness'),issue=get('ask-support');
   let ticket=0,request;
   function clear(){
+    resetGuide?.();
     ++ticket;
     request?.abort();
     checks.hidden=issue.hidden=true;
@@ -17,7 +18,7 @@ export function setupPreflight({get,node,api,session,admin,language}) {
     return b;
   }
   function failure(error,code,ref){
-    const id=String(ref||error.reference||error.failedID||'');
+    const id=String(ref||error.reference||'');
     const detail=node('details');
     detail.append(node('summary',tr('失败详情与排查编号','Failure details and reference')));
     const phases={

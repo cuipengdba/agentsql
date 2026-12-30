@@ -83,7 +83,7 @@ func (h *Handler) savePersonalFile(w http.ResponseWriter, r *http.Request, p Pri
 		writeJSON(w, 422, "Refresh the file preview and check the selected sheets")
 		return
 	}
-	parsed, err := parseFileImport(stage.Original, stage.Data)
+	parsed, err := parseQuestionFile(stage.Original, stage.Data)
 	if err != nil {
 		writeJSON(w, 422, "Invalid file")
 		return

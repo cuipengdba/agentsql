@@ -12,8 +12,12 @@ import { MySQLScopeColumns } from "./MCPScopeHelp";
 import { ImportError, casMigrationTemplate, migrationTemplate, parseMappingCSV, parseReceipt, previewMigration, readMappingFile, submitMigration } from "./mcpMigration";
 import type { Draft, Receipt, Review } from "./mcpMigration";
 import { parseScope, scopeError, scopeTranslate, scopeUpdate } from "./mcpScope";
+import { corrections, impact, mappingReview, retestDraft } from "./mappingReview";
+import type { Group, Item } from "./mappingReview";
 import type { ScopeRule, ScopeTarget } from "./mcpScope";
 
+const groups:Record<Group,string>={new:"新增",existing:"已存在",conflict:"冲突",unlinked:"未关联",missing:"依赖缺失",changed:"变更",removed:"撤回"};
+const names={added:"新增",narrowed:"收窄",same:"未变化",review:"需人工核对"};
 const full = { width: "100%" };
 const issueMessages = new Map([
   ["identity_unavailable", "请核对人员委托、MCP OAuth 或 CAS 桥接配置。仅共享 Agent Key 无法识别实际用户。"],
@@ -72,6 +76,7 @@ export function MigrationPreview({ result, locale, dialect }: { result: Migratio
         { title: tr(cas ? "外部组" : "用户 ID"), dataIndex: "user_id", width: "22%",
           render: (value: string) => <code>{cas ? value.replace(/^group:/, "") : value}</code> },
         { title: tr("变更前"), dataIndex: "before", render: scopeText },
+        { title: tr("范围判断"), render: (_,c) => tr(names[impact(c.before,c.after)]) },
         { title: tr("变更后"), dataIndex: "after", render: scopeText },
       ]} />
   </Space>;
@@ -104,7 +109,9 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [finished, setFinished] = useState<{ receipt: Receipt | null }>();
+  const [finished, setFinished] = useState<{ receipt: Receipt | null; plan:ReturnType<typeof retestDraft> }>();
+  const [focused,focus]=useState<Item[]>([]);
+  const [subset,setSubset]=useState<Item[]>();
   const [saved, setSaved] = useState(false);
   const csv = useRef<HTMLInputElement>(null);
   const receipt = useRef<HTMLInputElement>(null);
@@ -145,6 +152,8 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
     }
   };
   const upload = (file: File, kind: "csv" | "json") => void attempt(async () => {
+    focus(kind==="csv"?batch.filter(row=>row.issue):[]);
+    setSubset(undefined);
     setRows(undefined);
     setRollback(undefined);
     const text = await readMappingFile(file, kind);
@@ -155,10 +164,22 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
   const rule = rows && { ...settings, ...rows };
   const filter = rule && scopeUpdate(policy, target, rule)?.row_filter;
   const draft = rollback || (filter ? { row_filter: filter } : null);
+  const batch = review&&draft?mappingReview(existing||undefined,parseScope(draft.row_filter)!,review.result):[];
   const error = rule && scopeError(rule);
+  const recheck = () => {
+    if(!draft||!focused.length)return;
+    void attempt(async()=>{
+      const check=await previewMigration(policy,draft);
+      if(!alive.current)return;
+      const items=mappingReview(existing||undefined,parseScope(draft.row_filter)!,check.result);
+      setSubset(focused.map(row=>items.find(item=>item.kind===row.kind&&item.key===row.key)||
+        {...row,group:"unlinked" as const,issue:"missing_user_mapping"}));
+    });
+  };
   const receiptRule = rollback && parseScope(rollback.row_filter);
   const preview = () => {
     if (!draft) return;
+    setSubset(undefined);
     void attempt(async () => {
       const next = await previewMigration(policy, draft);
       if (alive.current) setReview(next);
@@ -169,7 +190,7 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
         review.draft.rollback_proof !== draft.rollback_proof) return;
     void attempt(async () => {
       const next = await submitMigration(review);
-      if (alive.current) setFinished({ receipt: next });
+      if (alive.current) setFinished({ receipt: next, plan:retestDraft(review.result.changes,target.dialect||"unknown",next?.revision??(review.result.revision+1)) });
     }, true);
   };
   const close = () => { if (!working.current) onClose(refresh.current); };
@@ -181,6 +202,7 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
   return <Drawer open title={tr("MCP 权限批量迁移")} width={790} maskClosable={false}
     keyboard={!busy && !mustSave} closable={!busy && !mustSave} onClose={close}
     footer={finished ? <Space>
+      <Button onClick={()=>download("agentsql-mcp-retest.json",JSON.stringify(finished.plan,null,2),"application/json")}>{tr("下载复测草稿")}</Button>
       {finished.receipt && <Button type="primary" icon={<DownloadOutlined />} onClick={() => {
         download("agentsql-mcp-rollback-r" + finished.receipt?.revision + ".json", JSON.stringify(finished.receipt), "application/json");
         setSaved(true);
@@ -244,6 +266,20 @@ export function MCPMigrationDrawer({ policy, target, locale, disabled, onBusy, o
           {error && <Alert type="warning" showIcon message={tr(error)} />}
         </>}
         {problem && <Alert type="error" showIcon message={problem} />}
+        {focused.length>0&&draft&&<Button disabled={blocked||!!error} onClick={recheck}>{tr("仅核对上次待修正项")}</Button>}
+        {subset&&<Alert type="info" message={tr("已刷新依赖，仅展示待修正项。提交前仍须重新预览整批。")}/>}
+        {(subset||batch).length>0&&<Space direction="vertical" style={full}>
+          <strong>{tr("映射批次核对")} · {target.agentID} → {target.datasourceID} → {policy.object_name}</strong>
+          <Space wrap>{(Object.keys(groups) as Group[]).map(g=><Tag key={g}>{tr(groups[g])} · {(subset||batch).filter(row=>row.group===g).length}</Tag>)}</Space>
+          <Table size="small" rowKey={item=>item.kind+"/"+item.key+"/"+item.index} dataSource={subset||batch}
+            pagination={{pageSize:6,hideOnSinglePage:true,showSizeChanger:false}} columns={[
+              {title:tr("按类型序号"),render:(_,item)=>item.kind+" · "+(item.index||"—")},
+              {title:"ID",dataIndex:"key"},
+              {title:tr("状态"),render:(_,item)=>tr(groups[item.group])},
+              {title:tr("核对建议"),render:(_,item)=>item.issue?tr(issueMessages.get(item.issue)||"需人工核对"):"—"}
+            ]}/>
+          {corrections(subset||batch).length>0&&<Button onClick={()=>download("agentsql-corrections.json",JSON.stringify(corrections(subset||batch),null,2),"application/json")}>{tr("下载待修正清单")}</Button>}
+        </Space>}
         {review && <MigrationPreview result={review.result} locale={locale} dialect={target.dialect} />}
         {review?.result.ready && <Checkbox disabled={blocked} checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>
           {tr(review.result.checks.cas_bridge

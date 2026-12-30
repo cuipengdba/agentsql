@@ -55,6 +55,7 @@ export interface EffectiveAccessView {
   table_match?: AccessTableMatch;
   policies: {
     id: string;
+    revision?: number;
     object_type: string;
     object_name: string;
     action: string;

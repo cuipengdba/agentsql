@@ -87,8 +87,14 @@ func (h *Handler) parseExcel(w http.ResponseWriter, r *http.Request, p Principal
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or oversized file upload")
 		return
 	}
-	sheets, err := parseFileImport(filename, data)
+	sheets, err := parseQuestionFile(filename, data)
 	if err != nil {
+		if errors.Is(err, errDuplicateFileHeader) {
+			w.Header().Set("X-AgentSQL-File-Issue", "duplicate_header")
+		}
+		if errors.Is(err, errUnevenFileRow) {
+			w.Header().Set("X-AgentSQL-File-Issue", "uneven_row")
+		}
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or unsupported CSV/XLSX file")
 		return
 	}
@@ -145,7 +151,7 @@ func (h *Handler) legacyUploadExcel(w http.ResponseWriter, r *http.Request, p Pr
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or oversized file upload")
 		return
 	}
-	sheets, err := parseFileImport(filename, data)
+	sheets, err := parseQuestionFile(filename, data)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, "Invalid or unsupported CSV/XLSX file")
 		return

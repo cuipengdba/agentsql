@@ -62,7 +62,7 @@ func planFileImport(stage fileStage, request FileImportRequest, now time.Time) (
 		stage.Expires.IsZero() || !stage.Expires.After(now) || len(request.Sheets) == 0 || len(request.Sheets) > 8 {
 		return fileImportPlan{}, errFileImport
 	}
-	parsed, err := parseFileImport(stage.Original, stage.Data)
+	parsed, err := parseQuestionFile(stage.Original, stage.Data)
 	if err != nil {
 		return fileImportPlan{}, err
 	}

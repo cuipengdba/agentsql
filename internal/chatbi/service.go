@@ -40,6 +40,7 @@ type Chat struct {
 }
 
 type Record struct {
+	Basis           *answerBasis  `json:"basis,omitempty"`
 	MobileRequestID string        `json:"mobile_request_id,omitempty"`
 	ID              ID            `json:"id"`
 	Chat            ID            `json:"chat_id"`
@@ -68,6 +69,7 @@ type Record struct {
 }
 
 type Service struct {
+	supportDays           *int
 	keyMetrics            []KeyMetric
 	Store                 *Store
 	Identity              *Identity
@@ -918,6 +920,9 @@ func (service *Service) ReadChat(ctx context.Context, p Principal, id ID, withDa
 				return Chat{}, ErrGateway
 			}
 			record.Data = &data
+			if p.EmbeddedApp == "" && record.Action == "" {
+				record.Basis = currentBasis(record)
+			}
 			if record.Action != "" && record.DataDigest != resultDigest(data) {
 				record.Data = nil
 				record.Analysis, record.PredictText = "", ""
@@ -1164,7 +1169,7 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		if metric != nil {
 			stage = "metric"
 			timer.next("metric")
-			generated.SQL, err = definition.Definition.authorizedSQL(binding, columns)
+			generated.SQL, err = definition.Definition.scopedSQL(binding, columns, metric.Window)
 			if err != nil {
 				return err
 			}
@@ -1364,11 +1369,22 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 		record.Data = &data
 		record.Chart = chartConfigForQuestion(question, &data)
 		if metric != nil {
-			record.Metric = &metricRecord{metricSelection: *metric, Name: definition.Definition.Name}
+			record.Metric = &metricRecord{metricSelection: *metric, Name: definition.Definition.Name, Aggregate: definition.Definition.Aggregate}
 		}
 		return nil
 	}
 	runErr := run()
+	if trace := supportFrom(ctx); trace != nil {
+		state := "success"
+		if runErr != nil {
+			state = "failed"
+		}
+		trace.Steps = append(trace.Steps, timer.evidence.Summary.Steps...)
+		trace.Steps = append(trace.Steps, executionStep{timer.stage, time.Since(timer.since).Milliseconds(), state})
+		if runErr == nil && record.Data != nil && record.Data.AuditID > 0 {
+			trace.Cache = "live"
+		}
+	}
 	finished := time.Now().UTC()
 	record.Finish = true
 	record.FinishedAt = &finished
@@ -1437,6 +1453,9 @@ func (service *Service) askTracked(ctx context.Context, p Principal, id ID, ques
 	}
 	if err := metricUnchanged(ctx); err != nil {
 		return Record{}, err
+	}
+	if p.EmbeddedApp == "" && record.Action == "" && record.Data != nil && record.Data.AuditID > 0 && record.SQL != "" {
+		record.Basis = currentBasis(&record)
 	}
 	return record, nil
 }

@@ -699,6 +699,7 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       if (!valid(c)) return;
       if (!isState(next) || next.revision <= c.state.revision) return failure(c,{},true);
       c.state = {revision:next.revision,policy:next.policy};
+      c.retest=enterpriseRetest(proof.result.effects||[],next.revision);
       c.busy = c.dirty = false;
       c.kind = 'grants';
       draw(c,'saved');
@@ -728,7 +729,25 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       node('small',tr('范围和键数相同也可能有变化，如部门调动或绑定更新。变更清单只列范围和键数，不展示实际键值。','A transfer or binding change may keep the same scope and key count. Only scope and counts are shown.')),
       table([tr('变化','Change'),tr('员工','Staff'),tr('表','Table'),tr('调整前','Before'),tr('调整后','After')],changes,tr('有效授权无变化。','No changes to effective grants.')));
     const changed = node('h2',tr('有效授权 ','Effective decisions ')+rows.length);
-    return block('panel',impact,changed,node('p',tr('匹配键数表示允许的员工或部门键数量，并非业务行数。预览十分钟有效。','Key count refers to employee or department keys, not database rows. Preview expires in ten minutes.')),
+    const effects=result.effects||[];
+    const states={
+      same:tr('未变化','Unchanged'),transfer:tr('转岗','Transfer'),added:labels.added,revoked:labels.removed,
+      expanded:tr('扩大','Wider'),narrowed:tr('收窄','Narrower'),review:tr('需人工核对','Manual review')
+    };
+    const summaryRows=effects.map(e=>{
+      const d=result.decisions.find(row=>row.user_id===e.user_id&&row.resource_id===e.resource_id);
+      const paths=d?sourcePath(p,d):[];
+      const routes=paths.map(path=>[
+        typeName(path.kind),path.path.length?path.path.join(' → '):path.subject,path.template
+      ].filter(Boolean).join(' · '));
+      return [states[e.state]||states.review,'#'+e.user_id+' → '+e.resource_id,
+        routes.join(' / ')||'—','−'+e.lost+' / +'+e.gained,
+        '#'+e.datasource_id+(e.binding_confirmed?' ✓':' ?'),(e.own_cards||[]).join(', ')||'—'];
+    });
+    const transfer=block('stack',node('h2',tr('转岗与权限来源','Transfers and grant paths')),
+      node('small',tr('减少和新增按授权键计数。仅列本人前 128 张卡片中同数据源的待复测引用，其他私有看板、历史导出和独立 MCP 服务请单独核对。','Counts are scope keys. Only your first 128 cards can supply same-source leads. Check private dashboards, exports and direct MCP separately.')),
+      table([tr('判断','Impact'),tr('员工与资源','Staff and resource'),tr('来源及部门继承','Grant and inherited departments'),tr('减少 / 新增','Lost / gained'),tr('问数绑定','Q&A binding'),tr('本人看板 / 卡片','My board / card')],summaryRows,'—'));
+    return block('panel',impact,transfer,changed,node('p',tr('匹配键数表示允许的员工或部门键数量，并非业务行数。预览十分钟有效。','Key count refers to employee or department keys, not database rows. Preview expires in ten minutes.')),
       table([tr('员工','Staff'),tr('表','Table'),tr('行范围','Rows'),tr('匹配键数','Keys')],rows,
         tr('当前预览没有任何有效授权。提交后所有成员及管理员都无法问数。','No effective grants. Applying will deny Q&A for everyone, including administrators.')),
       confirm,block('actions',submit,button(tr('返回编辑','Back to edit'),()=>navigate(c,'grants'))));
@@ -767,6 +786,14 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
       const rev=tr('版本 ','Revision ')+c.state.revision+(c.dirty ? tr(' · 未提交',' · Unsaved') : '');
       frame.append(tabs,block('bar',node('strong',rev),inspect));
     }
+    if(c.retest?.cases.length&&!c.busy&&!c.dirty&&!c.locked){
+      frame.append(node('p',tr('已按变更列出待复测项。请独立填写预期，草稿不能作为通过证明。','Review the affected cases and independently define expectations. Drafts do not prove verification.')),
+        button(tr('下载复测草稿','Download retest draft'),()=>{
+          if(!valid(c)||c.busy||c.locked||c.dirty||c.state.revision!==c.retest.revision)return;
+          const url=URL.createObjectURL(new Blob([JSON.stringify(c.retest,null,2)],{type:'application/json'}));
+          const a=document.createElement('a');a.href=url;a.download='agentsql-qa-retest.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        }));
+    }
     frame.append(c.notice);
     if (!c.locked && !c.busy && c.state) {
       if (c.kind === 'preview' && c.preview) frame.append(review(c));
@@ -792,4 +819,32 @@ export function setupEnterpriseAccess({api,node,get,canOpen,session,sources,lang
     });
   }
   return {show,hide,setAdmin,language:translate,visible:()=>Boolean(context)};
+}
+
+export function sourcePath(policy,decision){
+  const member=matchID(policy.members,decision.user_id);
+  if(!member)return [];
+  const chain=[];
+  for(let id=member.department_id;id&&chain.length<16;id=matchID(policy.departments,id)?.parent_id)chain.push(id);
+  const via=[];
+  for(const original of policy.grants){
+    const grant=resolvedGrant(policy,original);
+    if(!grant.resource_ids.includes(decision.resource_id)||grant.scope!==decision.scope)continue;
+    const key=grant.subject_id;
+    if(grant.subject_type==='user'?key===member.user_id:
+      grant.subject_type==='role'?member.role_ids.includes(key):
+      grant.subject_type==='department'?member.department_id===key:chain.includes(key)){
+      via.push({kind:grant.subject_type,subject:key,path:grant.subject_type==='subtree'?chain.slice(0,chain.indexOf(key)+1):[],template:grant.template_id});
+    }
+  }
+  return via;
+}
+
+export function enterpriseRetest(effects,revision){
+  return {format:'agentsql-retest-draft-v1',database:'postgres',revision,status:'pending',
+    cases:effects.filter(e=>e.state!=='same').map((e,i)=>({
+      case:'case-'+String(i+1).padStart(3,'0'),
+      impact:['added','revoked','transfer','expanded','narrowed'].includes(e.state)?e.state:'review',
+      channels:['qa',...(e.own_cards?.length?['bi']:[])],phases:['query','restricted','reopen','revoked','revoked_reopen'],expected:null
+    })),manual_review:['mcp','other_private_boards','historical_exports']};
 }

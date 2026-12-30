@@ -1,12 +1,13 @@
 # AgentSQL 文档
 
-当前发布版本为 **v8.20.1**。使用[正式发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
+当前发布版本为 **v8.20.2**。使用[正式发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.2)、[三种使用方式](PRODUCT_MODES.md)和[Agent 有效权限](v6.0.0-effective-access.md)查看当前范围。
 
 **语言 / Language:** [简体中文](README.md) | [English](en/README.md)
 
 | 场景 | 当前文档 |
 | --- | --- |
 | 独立问数、独立 MCP 网关、联合使用 | [三种使用方式](PRODUCT_MODES.md) |
+| 首问引导、口径核对与权限复测 | [查看使用图解](qa-and-retests.md) |
 | 企业接入自检与权限验收 | [查看自检和权限验收图解](access-review.md) |
 | 比较三个入口的查询范围、受限操作和撤权结果 | [生成并解读验收报告](access-report.md) · [配置企业问数登录](chatbi-web-sso.md) |
 | 安装并完成第一条受控查询 | [快速上手](GETTING_STARTED.md) |
@@ -45,7 +46,7 @@
 | 任务级临时授权 | [临时只读授权](task-read-grants.md) |
 | 架构与安全合同 | [工程规格](SPEC.md)、[安全政策](../SECURITY.md) |
 | 发行与签名核验 | [交付流程](RELEASE_ROUTINE.md)、[发行流程](RELEASE_PROCESS.md)、[资产清单](RELEASE_ASSETS.md) |
-| 当前版本说明 | [v8.20.1 正式发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
+| 当前版本说明 | [v8.20.2 正式发布说明](https://gitee.com/dbaer/agentsql/releases/tag/v8.20.2)、[三种部署交付验证](v5.20.0-delivery-baseline.md)、[路线图](../ROADMAP.md) |
 
 英文版按同一份中文源文档逐节对照，保留可执行示例与历史证据，不用摘要替代全文。当前版本的运维入口为 `OPERATIONS.md`。
 

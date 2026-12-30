@@ -78,3 +78,55 @@ func TestDoctorAccessReport(t *testing.T) {
 		t.Fatal("observations cannot serve as the plan")
 	}
 }
+
+func TestDoctorAccessBatch(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, value any) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	var plan []accessreport.Record
+	receipt := accessreport.Receipt{Database: "mysql", Format: accessreport.ReceiptFormat, Round: "r2", Baseline: "seed"}
+	for _, channel := range []string{"qa", "mcp", "bi"} {
+		for _, phase := range []string{"query", "restricted", "revoked"} {
+			plan = append(plan, accessreport.Record{Case: 1, Channel: channel, Phase: phase, Outcome: "deny"})
+			receipt.Records = append(receipt.Records, accessreport.Observation{Case: 1, Channel: channel, Phase: phase, Outcome: "deny", Origin: "manual", At: time.Now().UTC()})
+		}
+	}
+	receipt.Plan = accessreport.PlanDigest("mysql", plan)
+	file := write("plan.json", map[string]any{"database": "mysql", "records": plan})
+	run := func(success bool, args ...string) string {
+		t.Helper()
+		c := newDoctorAccessBatchCommand()
+		c.SilenceUsage = true
+		c.SilenceErrors = true
+		var out bytes.Buffer
+		c.SetOut(&out)
+		c.SetArgs(append([]string{"--plan", file}, args...))
+		if e := c.Execute(); (e == nil) != success {
+			t.Fatalf("success=%v err=%v", success, e)
+		}
+		return out.String()
+	}
+	if !strings.Contains(run(true, "--digest-only"), receipt.Plan) {
+		t.Fatal("wrong digest")
+	}
+	full := write("all.json", receipt)
+	receipt.Records = receipt.Records[:1]
+	one := write("one.json", receipt)
+	args := []string{"--round", "r2", "--baseline", "seed", "--observations", one}
+	if !strings.Contains(run(false, args...), `"passed":false`) {
+		t.Fatal("partial retest counted")
+	}
+	if !strings.Contains(run(true, append(args, "--observations", full)...), `"duplicates":1`) {
+		t.Fatal("duplicate counted")
+	}
+}

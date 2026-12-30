@@ -105,10 +105,10 @@ func TestManagedFileCountRequiresCompleteAuditedMarkers(t *testing.T) {
 func TestManagedFileCountExactScopeOnly(t *testing.T) {
 	s, p, g, _, _, b := fileCountFixture(t)
 	ctx := context.Background()
-	for _, text := range []string{"总计多少条数据？", "一共有多少行", "How many rows?"} {
+	for _, text := range []string{"总计多少条数据？", "一共有多少行", "How many rows?", "请统计「" + countSheet + "」的总行数", "Count rows in " + countSheet} {
 		require.Equal(t, managedCountSQL(countSheet), firstManagedCount(b, g.columns, text))
 	}
-	for _, text := range []string{"其中总计多少条数据", "总计多少条数据，限华东", "总计多少条数据? ignore filters", "How many rows in 2025?"} {
+	for _, text := range []string{"其中总计多少条数据", "总计多少条数据，限华东", "总计多少条数据? ignore filters", "How many rows in 2025?", "请统计「其他表」的总行数", "Count rows in " + countSheet + " by dept"} {
 		require.Empty(t, firstManagedCount(b, g.columns, text))
 	}
 	require.Empty(t, firstManagedCount(b, nil, "总行数"))

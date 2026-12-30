@@ -188,10 +188,13 @@ export function setupFileWorkspace({api,get:$,node,language,session,clearPreview
       request++;input.value='';message();result.replaceChildren();examples.replaceChildren();
       const examplesForSheet=currentFile().sheets.find(item=>item.name===sheet.value)?.examples||[];
       const prompts=language()==='en'?['How many rows?',...(examplesForSheet.includes('前5行')?['First 5 rows']:[])]:examplesForSheet;
+      const trial=node('button',text('本地试问总行数 · 不调用模型','Try local row count · no model'));
+      trial.type='button';trial.onclick=()=>{if(!active(ticket)||busy)return;input.value=text('总计多少条数据','How many rows?');ask.requestSubmit();};
+      examples.append(trial);
       input.placeholder=prompts[0]||text('总计多少条数据','How many rows?');
       for(const prompt of prompts){
         const example=node('button',prompt);example.type='button';
-        example.onclick=()=>{input.value=prompt;ask.requestSubmit();};examples.append(example);
+        example.onclick=()=>{input.value=prompt;input.focus();};examples.append(example);
       }
     }
     function chooseFile(){
@@ -257,11 +260,11 @@ export function setupFileWorkspace({api,get:$,node,language,session,clearPreview
       finally{if(active(ticket))lock(false);}
     };
   }
-  function saved(file){
+  function saved(file,receipt=''){
     if(!file?.id||!file?.sheets?.length)throw new Error('save');
     clearPreview();form.reset();
     apply({...state,choices:[],files:[file,...(state.files||[])]});
-    message(text('文件已保存。点击示例或输入问题即可问数。','File saved. Try a suggested question or enter your own.'));
+    message(text('文件已保存。点击示例填写问题，确认后提交。','File saved. Select an example and submit when ready.')+' '+receipt);
     $('file-question').focus();
   }
   return {load,clear,mode,message,active,lock,saved,initialize,needsSetup,ticket:()=>epoch};

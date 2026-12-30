@@ -1,8 +1,10 @@
-# v8.20.1 Connection checks and access review
+# v8.20.2 Connection checks and access review
 
 [Chinese](../access-review.md) · [Offline CLI and JSON reference](access-report.md) · [Compare applications](mcp-comparison.md)
 
 Should a salesperson see the same orders in Q&A and MCP? Should BI deny the same person access to Finance? Set expectations first and collect observations independently. The screenshots use synthetic accounts, orders and API responses on a local build. The public Q&A demo is static.
+
+[Guided Q&A, metric comparisons and access retests](qa-and-retests.md)
 
 ## 1. Check readiness
 
@@ -50,7 +52,7 @@ Complete all applicable observations. Expand the matrix. Returning orders `101,1
 
 ## 7. Review findings
 
-Unexpected access is listed first and blocks delivery. Expand a row for scope digests and remediation. Open the existing tenant audit view. Confirm the channel, time, request correlation, range and decision. Candidate matching checks up to 100 queries within one minute either side of the observation and requires a matching engine and decision. Missing, expired or unrelated evidence, missing permissions and IDs outside the safe browser integer range remain unverified. Manual confirmation has no effect on grants or comparison outcomes.
+Unexpected access is listed first and blocks delivery. Expand a row for scope digests and remediation. Open the existing tenant audit view. Confirm the channel, time, request correlation, range and decision. The service checks the tenant and exact ID, then verifies time within one minute, engine and decision. Batch review supports long decimal IDs as strings. For manual navigation in the legacy view, missing, expired or unrelated evidence, missing permissions and IDs outside the safe browser integer range remain unverified. Manual confirmation has no effect on grants or comparison outcomes.
 
 ## 8. Retest and hand over
 
@@ -60,4 +62,4 @@ Export structured JSON or download the Chinese HTML report and print it to PDF. 
 
 ## Upgrade and recovery
 
-Back up configuration, keys and metadata and verify recovery before upgrading from v8.20.0. Use the [existing deployment method](USER_GUIDE.md) to upgrade both services. No new report store or recreation of users, policies or connections is needed. Test login, bindings, readiness, queries, revocation and history before switching traffic. Preserve failure evidence and restore the previous release with its matching backup if necessary.
+Back up configuration, keys and metadata and verify recovery before upgrading from v8.20.1. Use the [existing deployment method](USER_GUIDE.md) to upgrade both services. No new report store or recreation of users, policies or connections is needed. Test login, bindings, readiness, queries, revocation and history before switching traffic. Preserve failure evidence and restore the previous release with its matching backup if necessary.

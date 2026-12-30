@@ -67,14 +67,14 @@
     <section id="top" class="hero section">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v8.20.1</div>
+          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> v8.20.2</div>
           <h1>独立 AI 问数<br>精细数据权限控制</h1>
           <p class="hero-lead">在 AgentSQL 工作台提问、追问，把多次问数的结果组合成个人 BI 大屏。查询按当前身份执行表行列权限、脱敏与审计。外部 AI 客户端可接入独立 MCP 安全网关。使用<a href="https://gitee.com/dbaer/agentsql/blob/main/docs/v5.4.0-design.md">已发布指标口径</a>可按固定规则汇总数据并查阅审计。</p>
-          <p class="release-note"><a href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1">v8.20.1 · 企业接入自检与权限验收</a></p>
+          <p class="release-note"><a href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.2">v8.20.2 · 首问引导、口径核对与权限复测</a></p>
           <div class="hero-actions">
             <a class="button button-primary" href="/demo/qa/">体验问数演示</a>
             <a class="button button-secondary" href="#product">查看权限控制</a>
-            <a class="button button-ghost" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1" target="_blank" rel="noopener noreferrer">下载 v8.20.1</a>
+            <a class="button button-ghost" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.2" target="_blank" rel="noopener noreferrer">下载 v8.20.2</a>
           </div>
           <p class="badge-line">Apache-2.0 开源 · 可自托管 · Linux amd64 / arm64 · <a href="https://gitee.com/dbaer/agentsql">Gitee 国内访问镜像</a></p>
         </div>
@@ -132,7 +132,7 @@
         <div class="section-heading"><h2 id="mcp-identity-title">企业登录与数据权限核对</h2></div>
         <div class="feature-grid access-grid">
           <article class="feature-card"><h3>从企业门户进入问数工作台</h3><p>员工从企业门户进入默认问数工作空间，选择自己已获授权的个人数据库连接。管理员保留独立登录入口。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/chatbi-web-sso.md">配置企业登录与个人连接 →</a></article>
-          <article class="feature-card"><h3>企业接入自检与权限验收</h3><p>自检只读取配置和授权元数据。使用合成订单独立采集三个入口的实测结果，找出意外放行、范围不符和缺失证据。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/access-review.md">查看自检和权限验收图解 →</a></article>
+          <article class="feature-card"><h3>首问引导、口径核对与权限复测</h3><p>从 Excel 或已授权业务库开始，选表后再试问。遇到同名指标或多个日期，先确认统计口径。转岗后合并问数、MCP 和 BI 的实测回执，按审计号复核，筛出仍需重测的项目。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/qa-and-retests.md">查看使用图解 →</a></article>
           <article class="feature-card"><h3>核对 JWT</h3><p>业务后台通过公钥核对签发方、接收服务和令牌有效期。网关在每次请求时复核当前权限。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-delegation-jwt.md">配置公钥与轮换 →</a></article>
           <article class="feature-card"><h3>对照两个岗位的结果</h3><p>用同一条查询检查 MySQL 或 PostgreSQL 订单表。让销售只看本人订单，经理只看负责区域，再验证撤权。</p><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/mcp-row-access.md">查看行权限示例 →</a></article>
         </div>
@@ -154,6 +154,14 @@
       <div class="container">
         <div class="section-heading"><h2 id="qa-gallery-title">AgentSQL 自有界面与功能示意</h2><p>从一条问数结果到一张经营大屏，查看数据权限和脱敏如何影响展示。</p></div>
         <div class="qa-gallery">
+          <figure class="qa-shot qa-screen">
+            <a class="media-frame" href="/assets/promo/guided-first-query-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/guided-first-query-zh.png" width="1460" height="965" loading="lazy" decoding="async" alt="选好数据源，第一句问什么？"></a>
+            <figcaption><strong>选好数据源，第一句问什么？</strong><span>选择授权表，按当前可见的文本、日期和数值字段生成示例。点示例只填入问题。 中文界面 · 合成演示</span><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/qa-and-retests.md">查看使用图解 →</a></figcaption>
+          </figure>
+          <figure class="qa-shot qa-screen">
+            <a class="media-frame" href="/assets/promo/review-batch-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/promo/review-batch-zh.png" width="1460" height="965" loading="lazy" decoding="async" alt="转岗后还有哪些权限没复测？"></a>
+            <figcaption><strong>转岗后还有哪些权限没复测？</strong><span>11 项只复测 1 项，重复上传也只算 1 项。选中其余 10 项导出清单。 中文界面 · 合成演示</span><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/qa-and-retests.md">查看使用图解 →</a></figcaption>
+          </figure>
           <figure class="qa-shot qa-screen">
             <a class="media-frame" href="/assets/screenshots/connect-db-700-zh.png" target="_blank" rel="noopener noreferrer"><img src="/assets/screenshots/connect-db-700-zh.png" width="1410" height="940" loading="lazy" decoding="async" alt="管理员在问数数据源页查看网关接入步骤"></a>
             <figcaption><strong>问数工作台怎么接入业务库？</strong><span>管理员先在网关配置业务库，再给问数账号绑定已授权的数据源。CSV 和 XLSX 导入是单独的入口。</span><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/main/docs/CHATBI.md">查看模型设置与数据库接入步骤 →</a></figcaption>
@@ -291,7 +299,7 @@
         <div class="license-panel callout">
           <div class="docs-callout-copy"><h3>部署与安全文档</h3><p><a href="https://gitee.com/dbaer/agentsql/blob/main/docs/DEPLOY.md">部署与离线安装</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/USER_GUIDE.md">控制台使用手册</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/SQLBOT.md">SQLBot 接入</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/RELEASE_ASSETS.md">签名校验</a> · <a href="https://gitee.com/dbaer/agentsql/blob/main/docs/v5.6.0-design.md">归档和验签审计证据</a></p></div>
           <p class="release-focus">企业接入自检与权限验收</p>
-          <div class="license-links"><a class="button button-secondary" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.1" target="_blank" rel="noopener noreferrer">Gitee 发行版（v8.20.1）</a><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/download/v8.20.1/agentsql-v8.20.1-android.apk">下载 Android 企业安装包（GitHub）</a><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/v8.20.1/docs/CHATBI.md">安装与验签说明 · 尚未做真机测试</a></div>
+          <div class="license-links"><a class="button button-secondary" href="https://gitee.com/dbaer/agentsql/releases/tag/v8.20.2" target="_blank" rel="noopener noreferrer">Gitee 发行版（v8.20.2）</a><a class="button button-secondary" href="https://github.com/cuipengdba/agentsql/releases/download/v8.20.2/agentsql-v8.20.2-android.apk">下载 Android 企业安装包（GitHub）</a><a class="usage-link" href="https://gitee.com/dbaer/agentsql/blob/v8.20.2/docs/CHATBI.md">安装与验签说明 · 尚未做真机测试</a></div>
         </div>
       </div>
     </section>
@@ -360,11 +368,11 @@
         <div class="section-heading"><p class="kicker">开始使用</p><h2>快速开始</h2><p>在 Docker 与依赖网络已就绪时通常数分钟可完成（受网络环境影响）。GHCR tag 会自动匹配 linux/amd64 或 linux/arm64；源码路径仍以仓库 README 为准。</p></div>
         <div class="quick-grid">
           <article class="terminal-card"><div class="terminal-head"><span>GHCR</span><span>amd64 / arm64</span></div><pre><code><span class="comment"># Docker 自动选择当前平台镜像</span>
-docker pull ghcr.io/cuipengdba/agentsql:v8.20.1
+docker pull ghcr.io/cuipengdba/agentsql:v8.20.2
 
 <span class="comment"># 推荐使用仓库 quickstart 生成凭据并启动</span>
-curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.20.1/scripts/quickstart.sh -o quickstart.sh
-sh quickstart.sh --version v8.20.1</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
+curl -fsSL https://gitee.com/dbaer/agentsql/raw/v8.20.2/scripts/quickstart.sh -o quickstart.sh
+sh quickstart.sh --version v8.20.2</code></pre><div class="terminal-foot">默认仅绑定 <code>127.0.0.1:7780</code></div></article>
           <article class="terminal-card"><div class="terminal-head"><span>本地自建演示</span><span>合成数据</span></div><pre><code><span class="comment"># 复制演示环境样例并替换占位凭据</span>
 cp examples/docker/demo.env.example demo/demo.env
 
@@ -399,7 +407,7 @@ bash ./demo/reset.sh
 
     <section id="roadmap" class="section" aria-labelledby="roadmap-title">
       <div class="container">
-        <div class="section-heading"><p class="kicker">版本记录</p><h2 id="roadmap-title">验收与使用范围</h2><p>已发布的详细变更与验收保留在 <a href="https://gitee.com/dbaer/agentsql/releases" target="_blank" rel="noopener noreferrer">Gitee 发行版</a>；当前支持边界以上方能力矩阵和 v8.20.1 发布说明为准。</p></div>
+        <div class="section-heading"><p class="kicker">版本记录</p><h2 id="roadmap-title">验收与使用范围</h2><p>已发布的详细变更与验收保留在 <a href="https://gitee.com/dbaer/agentsql/releases" target="_blank" rel="noopener noreferrer">Gitee 发行版</a>；当前支持边界以上方能力矩阵和 v8.20.2 发布说明为准。</p></div>
         <ol class="roadmap">
           <li><span>使用建议</span><strong>先查问数配置，再用转岗模板核对可见订单和撤权结果</strong></li>
         </ol>

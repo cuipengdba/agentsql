@@ -55,11 +55,13 @@ type ManagedMetric struct {
 }
 
 type metricSelection struct {
-	ID      ID  `json:"id"`
-	Version int `json:"version"`
+	Window  *metricWindow `json:"window,omitempty"`
+	ID      ID            `json:"id"`
+	Version int           `json:"version"`
 }
 
 type metricRecord struct {
+	Aggregate string `json:"aggregate,omitempty"`
 	metricSelection
 	Name string `json:"name"`
 }

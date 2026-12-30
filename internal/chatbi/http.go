@@ -126,6 +126,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("GET /api/v1/agentsql/me/devices", h.auth(h.myDevices))
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/me/devices/{device}", h.auth(h.forgetDevice))
 	h.mux.HandleFunc("GET /api/v1/agentsql/preflight/{id}", h.bounded(h.auth(h.preflight)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/support/lookup", h.bounded(h.auth(h.supportLookup)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/access-status/{id}", h.bounded(h.auth(h.accessStatus)))
 	h.mux.HandleFunc("POST /api/v1/login/logout", h.auth(h.logout))
 	h.mux.HandleFunc("POST /api/v1/agentsql/directory/{id}/{mode}/preview", h.bounded(h.auth(h.directoryOperation)))
@@ -201,7 +202,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/datasource/editField", h.bounded(h.auth(h.editDatasourceFieldComment)))
 	h.mux.HandleFunc("GET /api/v1/datasource/exportDsSchema/{id}", h.bounded(h.auth(h.exportManagedFileRemarks)))
 	h.mux.HandleFunc("POST /api/v1/datasource/uploadDsSchema/{id}", h.bounded(h.auth(h.importManagedFileRemarks)))
-	h.mux.HandleFunc("POST /api/v1/datasource/previewData/{id}", h.bounded(h.auth(h.datasourcePreview)))
+	h.mux.HandleFunc("POST /api/v1/datasource/previewData/{id}", supportRef("preview", h.bounded(h.auth(h.datasourcePreview))))
 	h.mux.HandleFunc("POST /api/v1/datasource/parseExcel", h.bounded(h.auth(h.parseExcel)))
 	h.mux.HandleFunc("POST /api/v1/datasource/importToDb", h.bounded(h.auth(h.importToDb)))
 	h.mux.HandleFunc("POST /api/v1/datasource/uploadExcel", h.bounded(h.auth(h.legacyUploadExcel)))
@@ -233,11 +234,12 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/agentsql/examples/{id}/enabled", h.auth(h.nativeEnableExample))
 	h.mux.HandleFunc("GET /api/v1/agentsql/metrics", h.auth(h.nativeMetricList))
 	h.mux.HandleFunc("GET /api/v1/agentsql/metrics/{id}", h.auth(h.nativeMetricRead))
+	h.mux.HandleFunc("POST /api/v1/agentsql/question-options/{datasource}", h.boundedHistory(h.clarifyQuestion))
 	h.mux.HandleFunc("GET /api/v1/agentsql/metrics/available/{datasource}", h.boundedHistory(h.nativeAvailableMetrics))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/metrics", h.bounded(h.auth(h.nativeMetricSave)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/activate", h.bounded(h.auth(h.nativeMetricActivate)))
 	h.mux.HandleFunc("POST /api/v1/agentsql/metrics/{id}/ask", supportRef("nativeAsk", h.bounded(h.auth(h.nativeAsk))))
-	h.mux.HandleFunc("POST /api/v1/agentsql/chat/ask", h.bounded(h.auth(h.nativeAsk)))
+	h.mux.HandleFunc("POST /api/v1/agentsql/chat/ask", supportRef("nativeAsk", h.bounded(h.auth(h.nativeAsk))))
 	h.mux.HandleFunc("POST /api/v1/agentsql/mobile/questions", h.bounded(h.auth(h.mobileAsk)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/questions/{chat}/{request}", h.bounded(h.auth(h.mobileQuestionStatus)))
 	h.mux.HandleFunc("GET /api/v1/agentsql/mobile/screens", h.boundedHistory(h.mobileScreens))
@@ -279,6 +281,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	h.mux.HandleFunc("POST /api/v1/agentsql/dashboards/{id}/append", h.boundedHistory(h.appendScreen))
 	h.mux.HandleFunc("GET /api/v1/agentsql/dashboards", h.auth(h.dashboardList))
 	h.mux.HandleFunc("POST /api/v1/agentsql/dashboards", h.auth(h.dashboardSave))
+	h.mux.HandleFunc("POST /api/v1/agentsql/dashboards/{id}/compare", h.boundedHistory(h.compareCard))
 	h.mux.HandleFunc("GET /api/v1/agentsql/dashboards/{id}", h.boundedHistory(h.dashboardRead))
 	h.mux.HandleFunc("PUT /api/v1/agentsql/dashboards/{id}", h.auth(h.dashboardSave))
 	h.mux.HandleFunc("DELETE /api/v1/agentsql/dashboards/{id}", h.auth(h.dashboardDelete))
@@ -334,7 +337,7 @@ func NewHandlerWithLimit(service *Service, version string, limit int) (http.Hand
 	assets := http.StripPrefix("/ui/", uiHandler())
 	h.mux.HandleFunc("GET /ui/{asset}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("asset") {
-		case "app.js", "preflight.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "directory-review.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
+		case "app.js", "support-desk.js", "answer-basis.js", "first-query.js", "preflight.js", "file-setup.js", "login-session.js", "model-form.js", "chart.js", "dashboard.js", "bi-screen.js", "bi-screen.css", "assistants.js", "chat-settings.js", "user-variables.js", "directory-review.js", "source-relations.js", "data-permissions.js", "enterprise-access.js", "enterprise-access.css", "managed-metrics.js", "metric-intent.js", "metric-review.js", "knowledge.js", "knowledge.css", "key-metrics.js", "key-metrics.css", "execution.js", "execution.css", "screen-links.js", "screen-qr.js", "screen-publication.js", "app.css", "mark.svg":
 			assets.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -474,6 +477,7 @@ func okay(w http.ResponseWriter, value any) {
 	writeJSON(w, 200, map[string]any{"code": 0, "data": value, "msg": nil})
 }
 func failure(w http.ResponseWriter, err error) {
+	markSupportError(w, err)
 	status, message := http.StatusServiceUnavailable, "service could not complete this request"
 	switch {
 	case errors.Is(err, ErrUnauthenticated):
@@ -689,7 +693,7 @@ func (h *Handler) auth(next authorizedHandler) http.HandlerFunc {
 				return
 			}
 		}
-		next(w, r, p, token)
+		h.withSupport(w, r, p, token, next)
 	}
 }
 

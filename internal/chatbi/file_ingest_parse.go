@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"path"
@@ -26,6 +27,8 @@ const (
 )
 
 var errFileImport = errors.New("file data exceeds supported import bounds")
+var errDuplicateFileHeader = fmt.Errorf("duplicate header: %w", errFileImport)
+var errUnevenFileRow = fmt.Errorf("column count mismatch: %w", errFileImport)
 
 type FileField struct {
 	Name string `json:"fieldName"`
@@ -38,6 +41,8 @@ type FileSheet struct {
 	Preview []map[string]any `json:"data"`
 	Count   int              `json:"rows"`
 	Rows    [][]string       `json:"-"`
+	Review  *sheetReview     `json:"review,omitempty"`
+	skipped int
 }
 
 // parseFileImport is the bounded, inert first stage of managed file ingestion.
@@ -49,7 +54,8 @@ func parseFileImport(filename string, data []byte) ([]FileSheet, error) {
 	}
 	switch {
 	case strings.HasSuffix(strings.ToLower(filename), ".csv"):
-		rows, err := parseCSVRows(data)
+		var skipped int
+		rows, err := parseCSVRows(data, &skipped)
 		if err != nil {
 			return nil, err
 		}
@@ -57,6 +63,7 @@ func parseFileImport(filename string, data []byte) ([]FileSheet, error) {
 		if err != nil {
 			return nil, err
 		}
+		sheet.skipped = skipped
 		return []FileSheet{sheet}, nil
 	case strings.HasSuffix(strings.ToLower(filename), ".xlsx"):
 		return parseXLSXSheets(data)
@@ -172,7 +179,7 @@ func parseXLSSheets(data []byte) (result []FileSheet, err error) {
 	return result, nil
 }
 
-func parseCSVRows(data []byte) ([][]string, error) {
+func parseCSVRows(data []byte, skipped *int) ([][]string, error) {
 	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		return nil, errFileImport
 	}
@@ -181,7 +188,20 @@ func parseCSVRows(data []byte) ([][]string, error) {
 	reader.FieldsPerRecord = -1
 	rows := make([][]string, 0, 32)
 	for {
+		start := reader.InputOffset()
 		row, err := reader.Read()
+		// Count only the empty lines skipped by encoding/csv before this
+		// record. Embedded newlines in quoted fields are data.
+		for prefix := data[start:reader.InputOffset()]; len(prefix) > 0; {
+			if prefix[0] == '\n' {
+				prefix = prefix[1:]
+			} else if len(prefix) > 1 && prefix[0] == '\r' && prefix[1] == '\n' {
+				prefix = prefix[2:]
+			} else {
+				break
+			}
+			*skipped++
+		}
 		if err == io.EOF {
 			break
 		}
@@ -204,7 +224,10 @@ func fileSheetFromRows(name string, rows [][]string) (FileSheet, error) {
 	headers := rows[0]
 	seen := make(map[string]bool, len(headers))
 	for _, header := range headers {
-		if header == "" || strings.TrimSpace(header) != header || len([]byte(header)) > 63 || !validFileText(header) || seen[strings.ToLower(header)] {
+		if seen[strings.ToLower(header)] {
+			return FileSheet{}, errDuplicateFileHeader
+		}
+		if header == "" || strings.TrimSpace(header) != header || len([]byte(header)) > 63 || !validFileText(header) {
 			return FileSheet{}, errFileImport
 		}
 		seen[strings.ToLower(header)] = true
@@ -212,7 +235,7 @@ func fileSheetFromRows(name string, rows [][]string) (FileSheet, error) {
 	result := FileSheet{Name: name, Count: len(rows) - 1, Rows: make([][]string, 0, len(rows)-1)}
 	for _, row := range rows[1:] {
 		if len(row) != len(headers) {
-			return FileSheet{}, errFileImport
+			return FileSheet{}, errUnevenFileRow
 		}
 		for _, value := range row {
 			if len(value) > 65536 || !validFileText(value) {
@@ -539,7 +562,7 @@ func parseFileSheetXML(body []byte, shared []string) ([][]string, error) {
 	}
 	for index := 1; index < len(rows); index++ {
 		if len(rows[index]) > width {
-			return nil, errFileImport
+			return nil, errUnevenFileRow
 		}
 		padded := make([]string, width)
 		copy(padded, rows[index])

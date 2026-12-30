@@ -29,7 +29,7 @@ func firstManagedCount(binding Binding, columns []Column, question string) strin
 		return ""
 	}
 	switch strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(question), "？"), "?")) {
-	case "总计多少条数据", "一共有多少条数据", "总共有多少条数据", "有多少条数据", "一共有多少行", "总行数", "how many rows", "how many rows are there", "total row count":
+	case "请统计「" + columns[0].Table + "」的总行数", "count rows in " + columns[0].Table, "总计多少条数据", "一共有多少条数据", "总共有多少条数据", "有多少条数据", "一共有多少行", "总行数", "how many rows", "how many rows are there", "total row count":
 	default:
 		return ""
 	}
@@ -60,9 +60,10 @@ func managedCountResult(result QueryData) (QueryData, error) {
 		}
 	}
 	return QueryData{
-		AuditID:    result.AuditID,
-		Fields:     []string{"total"},
-		FieldsInfo: []FieldInfo{{Name: "total", Numeric: true}},
-		Data:       []map[string]any{{"total": strconv.Itoa(len(result.Data))}},
+		AuditID:        result.AuditID,
+		AuditReference: result.AuditID,
+		Fields:         []string{"total"},
+		FieldsInfo:     []FieldInfo{{Name: "total", Numeric: true}},
+		Data:           []map[string]any{{"total": strconv.Itoa(len(result.Data))}},
 	}, nil
 }

@@ -18,6 +18,7 @@ import (
 )
 
 type Config struct {
+	SupportDays           *int        `yaml:"support_retention_days,omitempty"`
 	WebOIDCClientID       string      `yaml:"web_oidc_client_id,omitempty"`
 	WebOIDCCallback       string      `yaml:"web_oidc_callback,omitempty"`
 	KeyMetrics            []KeyMetric `yaml:"key_metrics,omitempty"`
@@ -66,6 +67,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if config.SecretEnv == "" {
 		config.SecretEnv = "AGENTSQL_CHATBI_SECRET"
+	}
+	if config.SupportDays != nil && (*config.SupportDays < 0 || *config.SupportDays > 7) {
+		return config, errors.New("ChatBI support_retention_days must be between 0 and 7")
 	}
 	if config.MaxDataRequests == 0 {
 		config.MaxDataRequests = 16
@@ -247,6 +251,10 @@ func Assemble(ctx context.Context, config Config) (*Service, error) {
 		transport.TLSClientConfig.RootCAs = roots
 	}
 	service := &Service{Store: store, Identity: identity, Gateway: &ControlledGateway{Endpoint: config.Gateway, AllowHTTP: config.AllowGatewayHTTP, Transport: transport}, Model: OpenAIModel{RequestTimeout: time.Duration(config.ModelRequestTimeoutMS) * time.Millisecond}, ManagedFileDatasource: config.ManagedFileDatasource}
+	service.supportDays = config.SupportDays
+	if err := store.pruneSupport(ctx, service.supportWindow()); err != nil {
+		return fail(ErrUnavailable)
+	}
 	service.keyMetrics = append([]KeyMetric(nil), config.KeyMetrics...)
 	identity.webOIDCClientID = config.WebOIDCClientID
 	identity.webOIDCCallback = config.WebOIDCCallback

@@ -71,7 +71,7 @@ func (c *bindingReviewCache) take(t string, p rbac.Principal) (bindingReview, bo
 func bindingPolicyView(snapshot store.AgentAccessSnapshot) []agentAccessInventoryPolicy {
 	result := agentAccessInventory{Policies: make([]agentAccessInventoryPolicy, 0, len(snapshot.Policies))}
 	for _, row := range snapshot.Policies {
-		item := agentAccessInventoryPolicy{ID: row.ID, ObjectType: row.ObjectType, ObjectName: row.ObjectName, Action: row.Action, RowFilter: row.RowFilter != nil}
+		item := agentAccessInventoryPolicy{Revision: row.Revision, ID: row.ID, ObjectType: row.ObjectType, ObjectName: row.ObjectName, Action: row.Action, RowFilter: row.RowFilter != nil}
 		if row.Columns != nil || row.ObjectType == "column" {
 			item.ColumnScope = "configured"
 			switch {

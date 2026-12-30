@@ -25,7 +25,7 @@ This example depends on the column grants in `examples/docker/demo-seed.yaml`. F
 
 [Configure signing, verification and rotation](mcp-delegation-jwt.md) · Applications can verify the issuer, target resource and expiry of a short-lived token locally using a public key. The gateway checks current sessions and access on every request for MySQL and PostgreSQL.
 
-[v8.20.1 · Open the illustrated review guide](access-review.md) · Check configuration and authorized metadata. Use synthetic orders to identify unexpected access, scope mismatches and missing evidence across three channels.
+[v8.20.2 · Guided Q&A, metric comparisons and access retests](qa-and-retests.md) · Q&A administrators can look up a request, recheck their configuration and preview a sanitized support bundle. Review grant origins and migration conflicts in the gateway. Receipt capture is opt-in for isolated synthetic environments. Missing evidence and untested items stay pending.
 
 [v8.20.0 · Generate and read an access report](access-report.md) · Agree on the expected scope for each channel first. Include a timestamp for every observation. Allowed requests also need a scope digest and a positive audit ID. Omit history checks for MCP. Record a failed check as `error` to distinguish it from a denial.
 

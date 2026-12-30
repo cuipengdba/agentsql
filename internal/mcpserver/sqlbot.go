@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/cuipengdba/agentsql/internal/accessreport"
 	"github.com/cuipengdba/agentsql/internal/bootstrap"
 	"github.com/cuipengdba/agentsql/internal/model"
 	"github.com/cuipengdba/agentsql/internal/parser"
@@ -23,6 +24,7 @@ import (
 
 type sqlbotScopeContextKey struct{}
 type previewScopeKey struct{}
+type fixtureChannelKey struct{}
 
 // The extra discriminator can only narrow reuse. Identity and current authority
 // come from the verified delegation, never from a browser-supplied value.
@@ -84,6 +86,9 @@ func (gate sqlbotHTTPGate) serve(writer http.ResponseWriter, request *http.Reque
 	}
 	ctx := context.WithValue(request.Context(), delegatedHumanContextKey{}, delegatedHuman{userID: principal.UserID, tenantID: principal.TenantID})
 	ctx = context.WithValue(ctx, sqlbotScopeContextKey{}, b)
+	if values := request.Header.Values(accessreport.ChannelHeader); len(values) == 1 && (values[0] == "qa" || values[0] == "bi") && accessreport.FixtureEnabled(b.TenantID, b.AgentID, b.DatasourceID) {
+		ctx = context.WithValue(ctx, fixtureChannelKey{}, values[0])
+	}
 	if scope := previewScope(request, b); scope != "" {
 		ctx = context.WithValue(ctx, previewScopeKey{}, scope)
 	}
